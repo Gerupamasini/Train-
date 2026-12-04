@@ -1,0 +1,12 @@
+# This is an Asset Catalog Definition file for Blender.
+VERSION 1
+
+e4037d08-df86-591d-9248-bcebaac4950a:Train/Body:Train-Body
+feb725a9-8a2d-56b0-a1b2-e8691ed81873:Train/Bogies:Train-Bogies
+1650d889-4747-5cbf-9915-f80e6b8caf7e:Train/Doors:Train-Doors
+d53f4bda-a51d-5152-a8ac-232bfae94b1f:Train/Front:Train-Front
+02f378af-8f4c-5301-a8ae-974ace0df8be:Train/Interior:Train-Interior
+e95cb62b-bfd2-50e0-9887-ab1068fa9e62:Train/Roof:Train-Roof
+b51da6b2-fad0-5417-925e-28dcbd138834:Train/Side:Train-Side
+c1b3e0d4-cb77-5c08-8c45-170c0dc9e1f3:Train/Underfloor:Train-Underfloor
+96c25c54-e9a4-56fc-bfb8-e093ebcaedbf:Train/Windows:Train-Windows
