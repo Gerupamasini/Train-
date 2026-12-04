@@ -8,7 +8,8 @@ script places it with a transform.  Identical parts share one mesh
 file (see `write_library`) holds each part type once, at the origin, marked
 as an asset for the Blender Asset Browser.
 
-Modules: roof, front, side, glazing, underfloor, bogie, interior.
+Modules: roof, front, side, glazing, underfloor, bogie, interior, wheelset
+(any gauge / wheel size), hsr_bogie (Shinkansen bolsterless bogies).
 
 Local frames (metres, +Z up):
   roof      origin on the roof surface under the part centre, +X along the car
@@ -94,6 +95,11 @@ DEFAULTS = {
     "sunvisor": ((40, 40, 40), 0.3, 0.0),
     "farebox": ((80, 90, 100), 0.5, 0.2),
     "fare_screen": ((10, 10, 10), 0.2, 0.0),
+    # high-speed bogies (hsr_bogie)
+    "bogie_frame": ((92, 52, 38), 0.6, 0.1),
+    "damper": ((160, 164, 166), 0.45, 0.2),
+    "brake_disc": ((150, 146, 140), 0.35, 0.9),
+    "coupling": ((225, 225, 220), 0.45, 0.1),
 }
 
 
@@ -224,9 +230,19 @@ def write_library(objs, path, catalogs, train=""):
                 lib.asset_data.tags.new(t, skip_if_exists=True)
         out.append(lib)
     bpy.data.libraries.write(path, set(out), path_remap="RELATIVE_ALL", compress=True)
+    # one catalog file for the whole library folder: keep the catalogs that
+    # other trains' libraries already use (ids are derived from the path)
     cats = os.path.join(os.path.dirname(path), "blender_assets.cats.txt")
+    known = dict(cat_ids)
+    if os.path.exists(cats):
+        with open(cats) as f:
+            for ln in f:
+                ln = ln.strip()
+                if ln and not ln.startswith("#") and not ln.startswith("VERSION") and ln.count(":") >= 2:
+                    cid, cpath = ln.split(":")[:2]
+                    known.setdefault(cpath, cid)
     lines = ["# This is an Asset Catalog Definition file for Blender.", "VERSION 1", ""]
-    for cpath, cid in sorted(cat_ids.items()):
+    for cpath, cid in sorted(known.items()):
         lines.append(f"{cid}:{cpath}:{cpath.replace('/', '-')}")
     with open(cats, "w") as f:
         f.write("\n".join(lines) + "\n")
