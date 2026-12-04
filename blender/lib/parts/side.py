@@ -3,6 +3,8 @@
 Local frame: origin on the outer side surface, +Y out of the side, +X along
 the car, +Z up.  Build for the +Y side; the -Y side is the same part turned
 180 deg about Z."""
+import math
+
 from lib import bl
 
 
@@ -41,15 +43,36 @@ def side_dest(coll, M, w=0.38, h=0.20):
                      M["dest_led_side"])]
 
 
-def rain_gutter(coll, M, length, embed=0.004, out=0.024, lip=0.006, h=0.030, role="body"):
+def rain_gutter(coll, M, length, embed=0.004, out=0.024, lip=0.006, h=0.030, role="body", hook=0, rise=0.022,
+                rb=0.006):
     """L-section rain gutter (水切り) strip right under a cant edge.  Origin:
     on the side surface at the cant-edge height, centred along its length;
-    the strip top is 4 mm below it."""
+    the strip top is 4 mm below it.  hook = +1 / -1 bends the strip's +X / -X
+    end up the side by `rise` (inner bend radius rb), as the gutters over the
+    cab doors end towards the car end (photo 100-46); 0 leaves it straight."""
     zt, zb = -0.004, -0.004 - h
+    ro = rb + h
+    x0, x1 = -length / 2, length / 2
+    if hook > 0:
+        x1 -= ro
+    elif hook < 0:
+        x0 += ro
     sec = [(0.0, zb), (out, zb), (out, zt), (out - lip, zt), (out - lip, zb + 0.007), (0.0, zb + 0.007)]
-    ob = bl.prism("RainGutter", coll, [(y - embed, z) for y, z in sec], "YZ", -length / 2, length / 2, M[role])
+    ob = bl.prism("RainGutter", coll, [(y - embed, z) for y, z in sec], "YZ", x0, x1, M[role])
     bl.bevel_mod(ob, 0.0025, 2, 40)
-    return [ob]
+    out_ = [ob]
+    if hook:
+        xe = hook * length / 2
+        cx, cz = xe - hook * ro, zt + rb
+        angs = [math.radians(90 * i / 8) for i in range(9)]
+        pts = [(cx + hook * ro * math.sin(a), cz - ro * math.cos(a)) for a in angs]
+        pts += [(xe, cz + rise), (xe - hook * h, cz + rise)]
+        pts += [(cx + hook * rb * math.sin(a), cz - rb * math.cos(a)) for a in reversed(angs)]
+        # reaches 30 mm into the side: above the cant edge the body falls back
+        end = bl.prism("RainGutterHook", coll, pts, "XZ", -embed - 0.03, out - lip, M[role])
+        bl.bevel_mod(end, 0.002, 2, 40)
+        out_.append(end)
+    return out_
 
 
 def door_drip(coll, M, length, h=0.02, proud=0.018, role="body"):

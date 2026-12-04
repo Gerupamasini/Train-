@@ -141,8 +141,14 @@ def body_material(tex, name="KiHa101_Body"):
     # dirt colour varies between brownish road dust and grey grime
     dcol = nb.mix(nb.noise(pos, 6.0, 2.0), (0.30, 0.27, 0.22), (0.40, 0.39, 0.36))
     col = nb.mix(dirt, liv.outputs["Color"], dcol)
-    # roof: patchy grey dirt + diesel soot around/behind the exhaust
-    roof = nb.math("MULTIPLY", nb.maprange(z, 3.18, 3.45), nb.math("MULTIPLY_ADD", nb.noise(pos, 1.3, 5.0), 0.7, 0.15))
+    # roof: patchy grey dirt + diesel soot around/behind the exhaust.  Only on
+    # the roof proper (facing up, above the shoulder): the side facet and the
+    # cant stay clean (photo 100-46)
+    geo = nb.n("ShaderNodeNewGeometry")
+    nsep = nb.n("ShaderNodeSeparateXYZ")
+    nb.ln(geo.outputs["Normal"], nsep.inputs[0])
+    up = nb.math("MULTIPLY", nb.maprange(nsep.outputs[2], 0.72, 0.90), nb.maprange(z, 3.40, 3.52))
+    roof = nb.math("MULTIPLY", up, nb.math("MULTIPLY_ADD", nb.noise(pos, 1.3, 5.0), 0.7, 0.15))
     roof = nb.math("MULTIPLY", roof, wx)
     col = nb.mix(roof, col, (0.30, 0.29, 0.28))
     dx = nb.math("SUBTRACT", x, 2.65)

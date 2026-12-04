@@ -28,6 +28,7 @@ def assign(ob, box_scale=0.5):
     bm.from_mesh(me)
     uvl = bm.loops.layers.uv.get("UVMap") or bm.loops.layers.uv.new("UVMap")
     mw = ob.matrix_world
+    front_part = ob.get("category") == "front"
     # bounding boxes per (material, axis, sign) for fit mapping
     fit_bb = {}
     for f in bm.faces:
@@ -49,6 +50,20 @@ def assign(ob, box_scale=0.5):
         if base in ATLAS_MATS:
             reg = LV.region_for(*nw)
             c = mw @ f.calc_center_median()
+            if reg == "bottom" and abs(c.x) > S.XE - S.FOOT_R - 0.005 and abs(nw.x) > 0.05:
+                # the rounded lower edge of the cab end is painted like the front
+                reg = "endB" if c.x > 0 else "endA"
+            if abs(c.x) > S.XE - S.K100_HOOD_ARC[0] and c.z > 3.0 and abs(c.y) > 1.0:
+                reg = LV.corner_region(c.x, c.y, c.z, reg)
+            if front_part and reg in ("roof", "bottom"):
+                # top / bottom faces of painted parts on the cab front (corner
+                # plates, lips): paint them like the front just inside the edge
+                reg = "endB" if c.x > 0 else "endA"
+                dz = -0.005 if nw.z > 0 else 0.005
+                for l in f.loops:
+                    p = mw @ l.vert.co
+                    l[uvl].uv = LV.uv_for(reg, p.x, p.y, p.z + dz)
+                continue
             if (reg.startswith("side") and abs(c.x) > S.XE - 0.45 and abs(c.y) < S.COLUMN_HW + 0.03
                     and c.z > S.BAND_Z0 - 0.01):
                 # side walls of the raised centre band: paint them like the

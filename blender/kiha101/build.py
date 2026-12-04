@@ -31,6 +31,16 @@ def scene_controls(livery_index=0, weathering=1.0):
                                             description="汚れ量 (0 = 新製・工場出場, 1 = 標準)")
 
 
+def set_livery(index):
+    """Switch the paint scheme from a script.  Setting scene["livery"] from
+    Python does not tag the scene, so the drivers that show livery-only parts
+    (see car.livery_only) are refreshed here; the UI field does this itself."""
+    sc = bpy.context.scene
+    sc["livery"] = int(index)
+    sc.update_tag()
+    bpy.context.view_layer.update()
+
+
 def build(out_dir, tex_res=8192, log=print, livery_index=0):
     """Build the car: every part is its own object (see kiha101/car.py for
     naming), grouped in collections KiHa101_<Category> under KiHa101 and

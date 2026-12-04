@@ -70,9 +70,28 @@ def split_end_faces(ob, x_min):
     return ob
 
 
+def foot_cutters(coll, r, n=12):
+    """Prisms (along Y, full width) removing the bottom edge of both car
+    ends outside a radius-r arc centred at (XE - FOOT_R, ZB + FOOT_R):
+    r = FOOT_R rounds the outer body, r = FOOT_R - wall keeps a cavity
+    parallel to it."""
+    R = S.FOOT_R
+    cx, cz = S.XE - R, S.ZB + R
+    arc = [(cx + r * math.cos(math.radians(-90 * i / n)), cz + r * math.sin(math.radians(-90 * i / n)))
+           for i in range(n + 1)]                      # (cx + r, cz) ... (cx, cz - r)
+    lo, far = S.ZB - 0.6, S.XE + 0.6
+    pts = [(far, lo), (far, cz), (cx + r, cz)] + arc[1:] + [(cx, lo)]
+    out = []
+    for sgn in (1, -1):
+        ob = bl.prism("foot_cut", coll, [(sgn * x, z) for x, z in pts], "XZ", -2.0, 2.0)
+        out.append(ob)
+    return out
+
+
 def outer_solid(coll, extra_x=()):
     loop = S.full_profile()
     ob = _solid_from_rings("body_outer", coll, _end_rings(loop, S.XE, S.end_samples(), extra=extra_x))
+    bl.boolean(ob, foot_cutters(coll, S.FOOT_R), "DIFFERENCE")
     return split_end_faces(ob, S.XE - 0.001)
 
 
@@ -88,6 +107,7 @@ def inner_solid(coll, wall=S.WALL, end_wall=S.END_WALL, open_bottom=None, name="
         loop = [(y, open_bottom if z < zmin + 0.02 else z) for y, z in loop]
     rings = _end_rings(loop, S.XE - end_wall, S.end_samples(wall, end_wall))
     ob = _solid_from_rings(name, coll, rings)
+    bl.boolean(ob, foot_cutters(coll, S.FOOT_R - wall), "DIFFERENCE")
     return split_end_faces(ob, S.XE - end_wall - 0.001)
 
 

@@ -18,7 +18,7 @@ sys.path.insert(0, os.path.dirname(HERE))
 
 import bpy  # noqa: E402
 
-from kiha101 import livery, scene  # noqa: E402
+from kiha101 import build as B, livery, scene  # noqa: E402
 
 REPO = os.path.dirname(os.path.dirname(HERE))
 
@@ -42,7 +42,7 @@ def main():
     lis = a.liveries if a.liveries is not None else list(range(len(livery.LIVERY_ORDER)))
     t0 = time.time()
     for li in lis:
-        sc["livery"] = li
+        B.set_livery(li)
         key = livery.LIVERY_ORDER[li]
         names = a.views
         if names is None and li > 0:
@@ -51,7 +51,7 @@ def main():
             dst = p.replace(".png", f"_{key}.png")
             os.replace(p, dst)
             print("rendered", os.path.relpath(dst, REPO), f"{time.time() - t0:.0f}s", flush=True)
-    sc["livery"] = lis[0] if lis else 0
+    B.set_livery(lis[0] if lis else 0)
     bpy.ops.wm.save_mainfile(compress=True)
 
 

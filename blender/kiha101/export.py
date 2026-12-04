@@ -59,6 +59,25 @@ def model_meshes(interior=True):
     return obs
 
 
+def for_livery(objs, key=None):
+    """Drop parts that belong to other paint schemes (custom property
+    'liveries', e.g. the KiHa 100-0 corner plates); key None drops every
+    livery-specific part."""
+    return [o for o in objs if not o.get("liveries") or (key is not None and key in o["liveries"].split(","))]
+
+
+def release_livery_parts():
+    """Livery-specific parts: drop their livery mask (exports pick the parts
+    per paint scheme instead), so they are whole for baking and export."""
+    out = [o for o in model_meshes() if o.get("liveries")]
+    for o in out:
+        o.driver_remove('modifiers["Livery"].invert_vertex_group')
+        md = o.modifiers.get("Livery")
+        if md is not None:
+            o.modifiers.remove(md)
+    return out
+
+
 def select(objs, active=None):
     for o in bpy.context.view_layer.objects:
         o.select_set(False)
@@ -122,13 +141,13 @@ def unwrap_body(objs, margin=0.003):
     bpy.ops.object.mode_set(mode="OBJECT")
 
 
-def bake(objs, kind, img, samples, pass_filter=None):
+def bake(objs, kind, img, samples, pass_filter=None, clear=True, margin=16):
     sc = bpy.context.scene
     sc.render.engine = "CYCLES"
     sc.cycles.device = "CPU"
     sc.cycles.samples = samples
     sc.cycles.use_denoising = False
-    sc.render.bake.margin = 16
+    sc.render.bake.margin = margin
     mats = {m for o in objs for m in o.data.materials if m is not None}
     dummy = bpy.data.images.get("_bake_dummy") or bpy.data.images.new("_bake_dummy", 16, 16)
     added = []
@@ -142,7 +161,7 @@ def bake(objs, kind, img, samples, pass_filter=None):
         nt.nodes.active = nd
         added.append((nt, nd))
     select(objs)
-    kw = dict(type=kind, uv_layer="UV_Bake", margin=16, use_clear=True, target="IMAGE_TEXTURES")
+    kw = dict(type=kind, uv_layer="UV_Bake", margin=margin, use_clear=clear, target="IMAGE_TEXTURES")
     if pass_filter:
         kw["pass_filter"] = pass_filter
     bpy.ops.object.bake(**kw)
@@ -172,7 +191,17 @@ def bake_all(objs, tex_dir, res, samples=16):
     img = bpy.data.images.new("bake_ao", r2, r2, alpha=False)
     img.colorspace_settings.name = "Non-Color"
     t = time.time()
-    bake(objs, "AO", img, 32)
+    # AO is shared by every paint scheme: bake it without the livery-only
+    # parts (no phantom contact shadow where they are absent), then bake
+    # those parts on their own into their (separate) islands
+    extra = [o for o in objs if o.get("liveries")]
+    for o in extra:
+        o.hide_render = True
+    bake([o for o in objs if o not in extra], "AO", img, 32)
+    for o in extra:
+        o.hide_render = False
+    if extra:
+        bake(extra, "AO", img, 32, clear=False, margin=3)
     out["ao"] = save_pixels(img, os.path.join(tex_dir, "kiha101_body_ao.png"), gray=True)
     bpy.data.images.remove(img)
     log(f"baked roughness + AO {time.time() - t:.0f}s")
@@ -318,6 +347,7 @@ def game_exports(out_dir, bake_res):
     gdir = os.path.join(out_dir, "game")
     tdir = os.path.join(gdir, "textures")
     os.makedirs(tdir, exist_ok=True)
+    release_livery_parts()
     bobjs = body_objects()
     log("body objects:", [o.name for o in bobjs])
     unwrap_body(bobjs)
@@ -335,16 +365,16 @@ def game_exports(out_dir, bake_res):
     for i, key in enumerate(LV.LIVERY_ORDER):
         set_body_textures(body_m, baked["color"][key], baked["rough"], baked["ao"])
         set_gangdoor(key)
-        export_glb(os.path.join(gdir, f"kiha101_{key}.glb"), allm)
+        export_glb(os.path.join(gdir, f"kiha101_{key}.glb"), for_livery(allm, key))
         if i == 0:
-            export_fbx(os.path.join(gdir, "kiha101.fbx"), allm)
+            export_fbx(os.path.join(gdir, "kiha101.fbx"), for_livery(allm, key))
     # LOD1: exterior only, merged per category (bogies: frame with its parts,
     # wheelsets kept separate so they can still spin), decimated
     lod = lod1_objects(ext)
     for key in LV.LIVERY_ORDER:
         set_body_textures(body_m, baked["color"][key], baked["rough"], baked["ao"])
         set_gangdoor(key)
-        export_glb(os.path.join(gdir, f"kiha101_{key}_lod1.glb"), lod)
+        export_glb(os.path.join(gdir, f"kiha101_{key}_lod1.glb"), for_livery(lod, key))
     for o in lod:
         me = o.data
         bpy.data.objects.remove(o)
@@ -364,7 +394,9 @@ def lod1_objects(ext):
     root = bpy.data.objects["KiHa101"]
     groups = {}
     for o in ext:
-        if o.get("part") == "Wheelset":
+        if o.get("liveries"):
+            key = "KiHa101_Livery_" + o["liveries"].replace(",", "_")
+        elif o.get("part") == "Wheelset":
             key = o.name
         elif o.get("category") == "bogies":
             key = _bogie_of(o).name
@@ -384,6 +416,8 @@ def lod1_objects(ext):
             copies.append(c)
         bpy.context.view_layer.update()
         j = bl.join(copies, key + "_LOD1")
+        if objs[0].get("liveries"):
+            j["liveries"] = objs[0]["liveries"]
         n = len(j.data.polygons)
         if n >= 300:
             md = j.modifiers.new("LOD1", "DECIMATE")
@@ -553,8 +587,9 @@ def print_parts(out_dir, scale, wall_mm=1.0, min_mm=0.4, clearance_mm=0.15, plat
     for e in (1, -1):
         cut.append(body._cutter_end(coll, -ww, ww, wz0, wz1, 0.07, e))
     bl.boolean(shell, cut, "DIFFERENCE")
-    parts = [shell] + _printable(coll_objs("KiHa101_Front") + coll_objs("KiHa101_Side") + coll_objs("KiHa101_Roof"),
-                                 minf, coll)
+    # (livery-only parts such as the KiHa 100-0 corner plates are left out)
+    parts = [shell] + _printable(for_livery(coll_objs("KiHa101_Front") + coll_objs("KiHa101_Side") +
+                                            coll_objs("KiHa101_Roof")), minf, coll)
     _write_stl(parts, os.path.join(pdir, f"{tag}_body.stl"), scale)
 
     # --- underframe: floor plate fitting the open bottom + underfloor gear +

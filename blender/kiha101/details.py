@@ -4,8 +4,9 @@ from lib import parts
 from lib.parts import front as F
 from lib.parts import roof as R
 from lib.parts import side as SD
+from kiha101 import livery as LV
 from kiha101 import spec as S
-from kiha101.car import swap_material
+from kiha101.car import livery_only, swap_material
 
 at = parts.at
 
@@ -71,6 +72,16 @@ def front_end(car):
         car.ends(f"Skirt_{lr}", F.skirt(C, M, yb - ya, S.SKIRT_Z[1] - S.SKIRT_Z[0], plate_y=0.1 * sgn), "front",
                  at((X, yc, S.SKIRT_Z[1])), kind="Skirt")
     car.ends("FrontUnderPanel", F.under_panel(C, M), "front", at((X, 0, 0.95)))
+
+    # bolted reinforcing plates on the lower front corners: a KiHa 100-0
+    # retrofit (photo 100-46), so shown only with the KiHa 100 standard
+    # livery (scene property 'livery')
+    yo, w, pz0, pz1, t = S.K100_PLATE
+    for sgn, lr in ((1, "L"), (-1, "R")):
+        for ob in car.ends(f"FrontCornerPlate_{lr}", F.corner_plate(C, M, w, pz1 - pz0, t, sgn), "front",
+                           at((X, sgn * (yo - w / 2), (pz0 + pz1) / 2)), kind=f"FrontCornerPlate_{lr}",
+                           description="KiHa 100-0 lower front corner reinforcing plate"):
+            livery_only(ob, ["kiha100"], LV.LIVERY_ORDER)
     st = car.part("FrontStep_R_B", F.step_plate(C, M), "front", at((X - 0.30, -0.95, 0.38)), kind="FrontStep", end="B")
     car.copy(st, "FrontStep_L_B", at((X - 0.30, 0.95, 0.38)), end="B")
     car.copy(st, "FrontStep_L_A", at((-X + 0.30, 0.95, 0.38)), end="A")
@@ -123,10 +134,12 @@ def side_details(car):
     # cant-rail rain gutters (水切り): short strips right under the cant edge,
     # only over the doorways near the body ends (photo 101-7).  Painted:
     # each length is its own mesh.
+    # the car end of each turns up the side (photo 100-46)
     ga, gb = S.SIDE_OPEN["door_b"][0] - 0.12, S.XE - 0.27
-    car.ends("RainGutter_L", SD.rain_gutter(C, M, gb - ga), "side", at(((ga + gb) / 2, W2, S.ZS)), kind="RainGutter")
+    car.ends("RainGutter_L", SD.rain_gutter(C, M, gb - ga, hook=1), "side", at(((ga + gb) / 2, W2, S.ZS)),
+             kind="RainGutter")
     ga = -S.SIDE_OPEN["door_a"][1] - 0.05
-    car.ends("RainGutter_R", SD.rain_gutter(C, M, gb - ga), "side", at(((ga + gb) / 2, -W2, S.ZS), 180),
+    car.ends("RainGutter_R", SD.rain_gutter(C, M, gb - ga, hook=-1), "side", at(((ga + gb) / 2, -W2, S.ZS), 180),
              kind="RainGutter")
 
     # drip strips over the doors

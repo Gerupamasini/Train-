@@ -86,6 +86,29 @@ COLUMN_TOP = ZR                      # band top follows the roof camber
 END_CH_D = 0.20
 END_CH_W = 0.045
 END_CH_F = 0.012
+# bottom edge of the cab end (side elevation): the front turns back under
+# the body with a large radius, so the flat front ends at ZB + FOOT_R and
+# the side panel has a rounded lower end corner (photos 100-46: front panel
+# bottom at 1.16 m; 101-7, 101-2)
+FOOT_R = 0.20
+# KiHa 100 standard livery, side (photo 100-46, back-projected): green end
+# strip width, top of the white side panel (just over the rain gutter, on
+# the cant rounding), its rounded corners, lower green band top, and the
+# band's 45-degree steps round the passenger doors
+K100_END_W = 0.14
+K100_PANEL_TOP = ZS + 0.025
+END_STRIP_Y = 1.40        # inner edge of the green corner strips on the end face (KiHa 100 livery)
+K100_PANEL_R_TOP = 0.10
+K100_PANEL_R_LOW = 0.06
+K100_BAND_TOP = 1.20
+K100_STEP_IN = 0.78        # band reaches the sill this far before a door (car-centre side)
+K100_STEP_OUT = 0.04       # ... and leaves the sill this far after it (car-end side)
+# hood arc painted on the side (see _hood_weights): quarter ellipse from
+# (XE - rx, facet top) to (XE, z0)
+K100_HOOD_ARC = (0.39, 3.23)
+# bolted reinforcing plates on the lower front corners of KiHa 100-0 cars
+# (photo 100-46; not on KiHa 101): outer y, width, z range, thickness
+K100_PLATE = (1.44, 0.295, 0.99, 2.005, 0.04)
 GANG_OUT = (0.47, 1.13, 3.20)       # half width, z0, z1 of the stainless gangway frame
 GANG_IN = (0.37, 1.18, 3.11)         # frame inner opening / body cut-out (photo 101-2)
 GANG_DOOR = (0.35, 1.19, 3.09)
@@ -158,9 +181,13 @@ def half_profile():
         pts.append((W2, z))
     # cant edge (side wall -> shoulder facet) and facet -> roof top edge
     fd = (ROOF_FY - W2, ROOF_FZ - ZS)
-    pts += _fillet((W2, ZS), (0.0, 1.0), fd, CANT_R, 4)
+    cant = _fillet((W2, ZS), (0.0, 1.0), fd, CANT_R, 4)
     top_dir = (-1.0, 2 * ROOF_K * ROOF_FY)
-    pts += _fillet((ROOF_FY, ROOF_FZ), fd, top_dir, FACET_R, 5)
+    shoulder = _fillet((ROOF_FY, ROOF_FZ), fd, top_dir, FACET_R, 5)
+    # points along the flat facet, so the hood can fade in across it
+    a, b = cant[-1], shoulder[0]
+    facet = [(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t) for t in (0.2, 0.4, 0.6, 0.8)]
+    pts += cant + facet + shoulder
     y_end = pts[-1][0]
     # cambered top, with extra points where the centre band meets the hood
     ys = [y_end - (y_end - 0.0) * i / 9 for i in range(1, 9)]
@@ -276,14 +303,17 @@ def _sub(a, b):
 
 def _hood_weights(half):
     """Per half-profile point weight of the hood shape (vs the corner
-    chamfer), by arc length: 0 up to just below the cant edge, 1 from a
-    little way onto the cambered roof top."""
+    chamfer), by arc length: 0 at the cant edge, fading in across the
+    shoulder facet to 1 at its upper edge.  Seen from the side, the hood
+    then cuts the top of the side panel in one large arc running from the
+    facet top ~0.3 m behind the end down to the end at the cant (photo
+    100-46, KiHa 101-7)."""
     s, _ = _arclen(half, closed=False)
 
     def s_near(c):
         return s[min(range(len(half)), key=lambda i: math.hypot(*_sub(half[i], c)))]
-    s0 = s_near((W2, ZS)) - 0.04
-    s1 = s_near((ROOF_FY, ROOF_FZ)) + 0.30
+    s0 = s_near((W2, ZS))
+    s1 = s_near((ROOF_FY, ROOF_FZ))
     out = []
     for si in s:
         t = min(1.0, max(0.0, (si - s0) / (s1 - s0)))
@@ -331,7 +361,62 @@ def end_samples(wall=None, end_wall=None):
     wh = _hood_weights(half)
     wl = list(wh) + [wh[i] for i in range(len(half) - 2, 0, -1)]
     dirs = smoothed_normals(loop)
-    return [(d, _edge_uv(p, w, wall, end_wall)) for p, d, w in zip(loop, dirs, wl)]
+    out = [(d, _edge_uv(p, w, wall, end_wall)) for p, d, w in zip(loop, dirs, wl)]
+    return _smooth_outline(loop, out)
+
+
+def _smooth_outline(loop, samples, sigma=0.05):
+    """Where the hood fades in over the shoulder facet, the end outline
+    (seen from the front) gets a small wobble from mixing the two edge
+    shapes.  Smooth the outline points there (Gaussian over arc length) and
+    re-aim / rescale each edge to reach its smoothed point."""
+    s, total = _arclen(loop)
+    n = len(loop)
+    q = [(p[0] + d[0] * uv[-1][0], p[1] + d[1] * uv[-1][0]) for p, (d, uv) in zip(loop, samples)]
+    zone = [ZS - 0.02 < p[1] < ROOF_FZ + 0.08 and abs(p[0]) > COLUMN_HW + 0.2 for p in loop]
+    out = list(samples)
+    for i in range(n):
+        if not zone[i]:
+            continue
+        sy = sz = sw = 0.0
+        for j in range(n):
+            dd = abs(s[i] - s[j])
+            dd = min(dd, total - dd)
+            if dd > 3 * sigma:
+                continue
+            w = math.exp(-0.5 * (dd / sigma) ** 2)
+            sy += w * q[j][0]
+            sz += w * q[j][1]
+            sw += w
+        qy, qz = sy / sw, sz / sw
+        p = loop[i]
+        d, uv = samples[i]
+        ly, lz = qy - p[0], qz - p[1]
+        ln = math.hypot(ly, lz)
+        k = ln / max(uv[-1][0], 1e-6)
+        out[i] = ((ly / ln, lz / ln), [(u * k, v) for u, v in uv])
+    return out
+
+
+_END_TOP = None
+
+
+def end_face_top(y):
+    """Height of the upper edge of the flat end face at |y| (where the hood
+    rounding begins, seen from the front), from the end-edge shapes."""
+    global _END_TOP
+    if _END_TOP is None:
+        loop = full_profile()
+        _END_TOP = sorted((abs(p[0] + d[0] * uv[-1][0]), p[1] + d[1] * uv[-1][0])
+                          for p, (d, uv) in zip(loop, end_samples()) if p[1] > ZS - 0.3)
+    pts = _END_TOP
+    ay = abs(y)
+    best = None
+    for (y0, z0), (y1, z1) in zip(pts[:-1], pts[1:]):
+        if y0 <= ay <= y1 and y1 > y0:
+            z = z0 + (z1 - z0) * (ay - y0) / (y1 - y0)
+            best = z if best is None else max(best, z)
+    return best if best is not None else pts[-1][1]
 
 
 def point_sym(x, y):

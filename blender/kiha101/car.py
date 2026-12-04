@@ -34,6 +34,36 @@ def other_side(name):
     return name
 
 
+def livery_only(ob, keys, order):
+    """Show `ob` only with the paint schemes `keys` (of `order`, the scene
+    livery index list): custom property 'liveries' plus a Mask modifier
+    ('Livery', over the vertex group 'livery' that holds every vertex)
+    whose inversion -- nothing left -- is driven by scene["livery"].
+    (A driver on hide_viewport cannot do this: a hidden object leaves the
+    depsgraph and its driver is never evaluated again.)"""
+    ob["liveries"] = ",".join(keys)
+    me = ob.data
+    vg = ob.vertex_groups.get("livery")
+    if vg is None:
+        vg = ob.vertex_groups.new(name="livery")
+        vg.add(range(len(me.vertices)), 1.0, "REPLACE")
+    md = ob.modifiers.get("Livery") or ob.modifiers.new("Livery", "MASK")
+    md.mode = "VERTEX_GROUP"
+    md.vertex_group = "livery"
+    path = 'modifiers["Livery"].invert_vertex_group'
+    ob.driver_remove(path)
+    drv = ob.driver_add(path).driver
+    drv.type = "SCRIPTED"
+    var = drv.variables.new()
+    var.name = "liv"
+    var.type = "SINGLE_PROP"
+    var.targets[0].id_type = "SCENE"
+    var.targets[0].id = bpy.context.scene
+    var.targets[0].data_path = '["livery"]'
+    drv.expression = " and ".join(f"liv != {order.index(k)}" for k in keys)
+    return ob
+
+
 def swap_material(ob, old, new):
     for i, m in enumerate(ob.data.materials):
         if m == old:

@@ -180,6 +180,81 @@ def _window_band(c):
     c.rect(bs0, S.BLACK_Z0 - 0.90, bs1, S.BLACK_Z1 - 0.90, BLACK, r=0.05)
 
 
+def _arc(cx, cz, rx, rz, a0, a1, n=10):
+    return [(cx + rx * math.cos(math.radians(a0 + (a1 - a0) * i / n)),
+             cz + rz * math.sin(math.radians(a0 + (a1 - a0) * i / n))) for i in range(n + 1)]
+
+
+def k100_panel():
+    """Outline (x, z) of the white side panel of the KiHa 100 standard
+    livery on the +Y side: up to the cant rounding, rounded corners, the sill
+    band dipping to the sill round each passenger door with 45-degree steps
+    (photo 100-46).  The -Y side is the point mirror (same atlas drawing)."""
+    xe = S.XE - S.K100_END_W
+    zt, zb = S.K100_PANEL_TOP, S.K100_BAND_TOP
+    rt, rl = S.K100_PANEL_R_TOP, S.K100_PANEL_R_LOW
+    h, lo = zb - S.ZB, S.ZB - 0.10
+    si, so = S.K100_STEP_IN, S.K100_STEP_OUT
+    notches = []
+    for nm, end in (("door_a", -1), ("door_b", 1)):
+        d0, d1 = S.SIDE_OPEN[nm][:2]
+        if end > 0:     # car end towards +X
+            notches += [(d0 - si - h, zb), (d0 - si + 0.10, lo), (d1 + so - 0.10, lo), (d1 + so + h, zb)]
+        else:
+            notches += [(d0 - so - h, zb), (d0 - so + 0.10, lo), (d1 + si - 0.10, lo), (d1 + si + h, zb)]
+    notches.sort()
+    pts = _arc(-xe + rl, zb + rl, rl, rl, 180, 270)            # bottom left corner
+    pts += notches
+    pts += _arc(xe - rl, zb + rl, rl, rl, 270, 360)            # bottom right
+    pts += _arc(xe - rt, zt - rt, rt, rt, 0, 90)               # top right
+    pts += _arc(-xe + rt, zt - rt, rt, rt, 90, 180)            # top left
+    return pts
+
+
+def hood_arc_z(ax):
+    """Paint edge seen from the side at the top outer corners of the cab:
+    height of the KiHa 100 hood arc at |x| = ax.  A quarter ellipse from
+    the facet top ~0.3 m behind the end down to the end just under the
+    cant (photo 100-46); level with the facet top further back."""
+    rx, z0 = S.K100_HOOD_ARC
+    ztop = S.ROOF_FZ - 0.005
+    dx = ax - (S.XE - rx)
+    if dx <= 0:
+        return ztop
+    return z0 + (ztop - z0) * math.sqrt(max(0.0, 1.0 - min(1.0, dx / rx) ** 2))
+
+
+def corner_region(x, y, z, reg):
+    """Atlas region of a painted face in a top outer corner of the cab
+    (|x| > XE - hood arc width, z > 3.0, |y| > 1.0).  Over the rounding the
+    face normals turn from side to roof to end, so a normal-based choice
+    flips from face to face and the regions' paint does not meet along a
+    clean line.  Here the region follows the position instead: the end face
+    inside the corner strips and the hood above the arc keep their own
+    regions (`reg`, the normal-based one: roof or end, painted alike there in
+    the KiHa 100 schemes), everything else is projected from the side,
+    where the hood arc is drawn."""
+    ax, ay = abs(x), abs(y)
+    if ax > S.XE - 0.03 and ay <= S.END_STRIP_Y and z < S.ZS - 0.02:
+        return "endB" if x > 0 else "endA"
+    if ay < S.ROOF_FY - 0.03 and z > hood_arc_z(ax):
+        return reg if reg in ("roof", "endA", "endB") else "roof"
+    return "sideL" if y > 0 else "sideR"
+
+
+def k100_hood_arcs():
+    """Regions (x, z) beyond the hood arc at both ends (see hood_arc_z)."""
+    rx, z0 = S.K100_HOOD_ARC
+    out = []
+    for sgn in (1, -1):
+        cx = S.XE - rx
+        arc = [(cx + rx * math.sin(math.radians(a)), hood_arc_z(cx + rx * math.sin(math.radians(a))))
+               for a in range(0, 91, 3)]
+        pts = [(cx, 4.0)] + arc + [(S.XE + 0.2, z0), (S.XE + 0.2, 4.0)]
+        out.append([(sgn * x, z) for x, z in pts])
+    return out
+
+
 def draw_side(c, L):
     c.rect(0, 0, SPAN, 2.9, L["body"])
     if L["kind"] == "aterazawa":
@@ -195,12 +270,13 @@ def draw_side(c, L):
         draw_emblem(c, 8.30 - 4.62, 2.28 - 0.90, 0.26, 0.24)
     else:
         g = L["accent"]
-        # dark lime-green outline: band under the roof edge, band along the
-        # sill, vertical bands at both body ends
-        c.rect(0, 3.02 - 0.90, SPAN, 2.9, g)
-        c.rect(0, 0, SPAN, 1.13 - 0.90, g)
-        for e0, e1 in ((0.0, 8.30 - S.XE + 0.30), (8.30 + S.XE - 0.30, SPAN)):
-            c.rect(e0, 0, e1, 2.9, g)
+        # lime green round a white side panel (photo 100-46): the green is
+        # the roof shoulder facet, the vertical end strips and the sill band
+        c.rect(0, 0, SPAN, 2.9, g)
+        c.poly([(8.30 - x, z - 0.90) for x, z in k100_panel()], L["body"])
+        # the hood rounding seen from the side: body colour beyond its arc
+        for pts in k100_hood_arcs():
+            c.poly([(8.30 - x, z - 0.90) for x, z in pts], L["body"])
         # passenger doors green above the waist (lower part body colour)
         for nm in ("door_a", "door_b"):
             x0, x1, z0, z1, _r = S.SIDE_OPEN[nm]
@@ -219,11 +295,23 @@ def draw_end(c, L):
     else:
         g = L["accent"]
         # the side outline wraps round the front corners
-        c.rect(0, 0, 1.55 - 1.40, 3.6, g)
-        c.rect(1.55 + 1.40, 0, 3.1, 3.6, g)
+        c.rect(0, 0, 1.55 - S.END_STRIP_Y, 3.6, g)
+        c.rect(1.55 + S.END_STRIP_Y, 0, 3.1, 3.6, g)
+        if not L.get("black_face"):
+            # green reinforcing plates on the lower front corners (KiHa 100-0,
+            # photo 100-46); painted underneath too, for the LOD without them
+            yo, w, _z0, z1, _t = S.K100_PLATE
+            c.rect(0, 0, 1.55 - (yo - w), z1 - 0.20, g)
+            c.rect(1.55 + (yo - w), 0, 3.1, z1 - 0.20, g)
         if L.get("black_face"):
-            for y0, y1 in ((-1.40, -S.COLUMN_HW), (S.COLUMN_HW, 1.40)):
-                c.rect(1.55 + y0, S.ZB - 0.20, 1.55 + y1, 3.42 - 0.20, BLACK)
+            # up to just under the hood rounding, so the edge stays on the
+            # flat end face (on the hood the faces switch between the end
+            # and roof regions)
+            ys = [S.COLUMN_HW + (S.END_STRIP_Y - S.COLUMN_HW) * i / 24 for i in range(25)]
+            top = [(y, min(3.42, S.end_face_top(y) - 0.012)) for y in ys]
+            for sgn in (1, -1):
+                pts = [(sgn * S.COLUMN_HW, S.ZB)] + [(sgn * y, z) for y, z in top] + [(sgn * S.END_STRIP_Y, S.ZB)]
+                c.poly([(1.55 + y, z - 0.20) for y, z in pts], BLACK)
             num_col = (225, 228, 222)
     # car number above the viewer-left window
     wc = (S.FRONT_WIN[0][0] + S.FRONT_WIN[0][1]) / 2
@@ -239,6 +327,11 @@ def make_livery(path, N=8192, L=None):
         draw_end(Canvas(img, N, reg), L)
     c = Canvas(img, N, "roof")
     c.rect(0, 0, SPAN, 3.0, L["roof"])
+    if L["kind"] == "kiha100":
+        # the front hood is painted like the front, the roof proper grey
+        hx = S.XE - S.K100_HOOD_ARC[0]
+        c.rect(0, 0, 8.30 - hx, 3.0, L["body"])
+        c.rect(8.30 + hx, 0, SPAN, 3.0, L["body"])
     c = Canvas(img, N, "bottom")
     c.rect(0, 0, SPAN, 3.0, UNDER)
     img.save(path, optimize=False, compress_level=3)

@@ -2,6 +2,8 @@
 
 Local frame: origin on the face the part is mounted on, +X out of the face,
 +Y across the car (left when facing forward along +X), +Z up."""
+import math
+
 from lib import bl
 
 
@@ -96,6 +98,34 @@ def skirt(coll, M, w=0.68, h=0.53, depth=0.395, plate_y=0.1):
             bl.box("skirt_rib", coll, (0.01, w - 0.06, 0.03), (-0.002, 0, -0.43 * h / 0.53), M["endbox"], bevel=0.003),
             bl.box("inspection_plate", coll, (0.004, 0.16, 0.12), (-0.003, plate_y, -0.15 * h / 0.53), M["label_white"],
                    bevel=0.001)]
+
+
+def corner_plate(coll, M, w=0.295, h=1.015, t=0.04, outer=1, r_low=0.07, bolt_pitch=0.25):
+    """Bolted-on reinforcing plate over a lower front corner (KiHa 100-0
+    level-crossing retrofit): a painted slab with a rounded lower outer
+    corner, its outer edge face unpainted with a row of bolt heads.
+    Origin: plate centre on the face; outer = +1 / -1: outer edge at +Y / -Y."""
+    hw, hh = w / 2, h / 2
+    pts = [(-hw * outer, -hh)]
+    for i in range(7):                       # rounded lower outer corner
+        a = math.radians(-90 + 90 * i / 6)
+        pts.append((outer * (hw - r_low + r_low * math.cos(a)), -hh + r_low + r_low * math.sin(a)))
+    pts += [(hw * outer, hh), (-hw * outer, hh)]
+    if outer < 0:
+        pts.reverse()
+    plate = bl.prism("CornerPlate", coll, pts, "YZ", -0.003, t, M["body"])
+    me = plate.data
+    me.materials.append(M["plate_edge"])
+    for f in me.polygons:                    # outer edge face(s), incl. the rounded corner
+        if f.normal.y * outer > 0.3 and abs(f.normal.x) < 0.5:
+            f.material_index = 1
+    bl.bevel_mod(plate, 0.004, 2, 40)
+    p = [plate]
+    n = int((h - 0.2) / bolt_pitch) + 1
+    for k in range(n):
+        z = -hh + 0.12 + k * bolt_pitch
+        p.append(bl.cyl("bolt", coll, 0.011, 0.012, (t / 2, outer * (hw + 0.004), z), "Y", 8, M["plate_edge"]))
+    return p
 
 
 def under_panel(coll, M, w=1.24, h=0.09, x0=-0.45, x1=-0.12):
