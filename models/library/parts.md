@@ -30,6 +30,8 @@ Each part type once, origin at its mounting point (see blender/lib/parts/__init_
 | DestLED | front | 0.07×0.50×0.15 | 2 | DestLED_B, DestLED_A |
 | ElectricCoupler | front | 0.55×0.34×0.22 | 2 | ElectricCoupler_B, ElectricCoupler_A |
 | FootHold | front | 0.03×0.49×0.07 | 4 | FootHold_R_B, FootHold_L_A, FootHold_L_B, FootHold_R_A |
+| FrontCornerPlate_L | front | 0.04×0.30×1.01 | 2 | FrontCornerPlate_L_B, FrontCornerPlate_R_A |
+| FrontCornerPlate_R | front | 0.04×0.30×1.01 | 2 | FrontCornerPlate_R_B, FrontCornerPlate_L_A |
 | FrontStep | front | 0.20×0.34×0.01 | 4 | FrontStep_R_B, FrontStep_L_B, FrontStep_L_A, FrontStep_R_A |
 | FrontUnderPanel | front | 0.33×1.24×0.09 | 2 | FrontUnderPanel_B, FrontUnderPanel_A |
 | GangwayFrame | front | 0.14×0.94×2.07 | 2 | GangwayFrame_B, GangwayFrame_A |
@@ -43,7 +45,7 @@ Each part type once, origin at its mounting point (see blender/lib/parts/__init_
 | DoorDrip | side | 1.12×0.02×0.02 | 6 | DoorDrip_door_b_L, DoorDrip_door_b_R, DoorDrip_door_a_L, DoorDrip_door_a_R … |
 | DoorLamp | side | 0.05×0.03×0.05 | 4 | DoorLamp_B_L, DoorLamp_B_R, DoorLamp_A_L, DoorLamp_A_R |
 | GrabHandle | side | 0.02×0.06×1.30 | 4 | GrabHandle_Crew1_L, GrabHandle_Crew1_R, GrabHandle_Crew2_L, GrabHandle_Crew2_R |
-| RainGutter | side | 2.95×0.02×0.03 | 4 | RainGutter_L_B, RainGutter_R_A, RainGutter_R_B, RainGutter_L_A |
+| RainGutter | side | 2.95×0.05×0.06 | 4 | RainGutter_L_B, RainGutter_R_A, RainGutter_R_B, RainGutter_L_A |
 | SideDest | side | 0.38×0.02×0.20 | 2 | SideDest_L, SideDest_R |
 | AC_Unit | roof | 2.00×1.81×0.47 | 1 | AC_Unit |
 | ExhaustStack | roof | 0.34×0.30×0.47 | 1 | ExhaustStack |
