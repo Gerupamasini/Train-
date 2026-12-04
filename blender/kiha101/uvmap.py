@@ -33,7 +33,7 @@ def assign(ob, box_scale=0.5):
     for f in bm.faces:
         mn = mats[f.material_index] if f.material_index < len(mats) else ""
         if mn.split(".")[0] in FIT_MATS:
-            n = f.normal
+            n = mw.to_3x3() @ f.normal
             ax = max(range(3), key=lambda i: abs(n[i]))
             sg = 1 if n[ax] > 0 else -1
             key = (mn, ax, sg)
@@ -64,8 +64,8 @@ def assign(ob, box_scale=0.5):
                 p = mw @ l.vert.co
                 l[uvl].uv = LV.uv_for(reg, p.x, p.y, p.z)
         elif base in FIT_MATS:
-            ax = max(range(3), key=lambda i: abs(f.normal[i]))
-            sg = 1 if f.normal[ax] > 0 else -1
+            ax = max(range(3), key=lambda i: abs(nw[i]))
+            sg = 1 if nw[ax] > 0 else -1
             b = fit_bb[(mn, ax, sg)]
             for l in f.loops:
                 u, v = _viewer_uv(ax, sg, mw @ l.vert.co)

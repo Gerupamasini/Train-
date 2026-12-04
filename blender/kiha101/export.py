@@ -67,8 +67,21 @@ def select(objs, active=None):
     bpy.context.view_layer.objects.active = active or (objs[0] if objs else None)
 
 
+def unique_meshes(objs):
+    """One object per mesh (parts placed twice share their mesh)."""
+    seen, out = set(), []
+    for o in objs:
+        if o.data not in seen:
+            seen.add(o.data)
+            out.append(o)
+    return out
+
+
 def body_objects():
-    return [o for o in model_meshes() if any(m is not None and m.name == BODY for m in o.data.materials)]
+    """Objects carrying the painted body material, one per mesh: shared
+    meshes (point-symmetric copies) get the same baked texels, which is
+    right because the paint schemes are point-symmetric."""
+    return unique_meshes([o for o in model_meshes() if any(m is not None and m.name == BODY for m in o.data.materials)])
 
 
 def save_pixels(img, path, gray=False, quality=92):
@@ -230,7 +243,7 @@ def split_wheel_treads():
     """Polished running surface as its own material (the Cycles shader does
     this procedurally by radius)."""
     tread = bl.principled("Wheel_Tread", (0.62, 0.60, 0.58), 0.22, 1.0)
-    for o in model_meshes():
+    for o in unique_meshes(model_meshes()):
         names = [m.name if m else "" for m in o.data.materials]
         if "Wheel_Steel" not in names:
             continue
@@ -325,22 +338,68 @@ def game_exports(out_dir, bake_res):
         export_glb(os.path.join(gdir, f"kiha101_{key}.glb"), allm)
         if i == 0:
             export_fbx(os.path.join(gdir, "kiha101.fbx"), allm)
-    # LOD1: exterior only, decimated (keeps the pivots/hierarchy)
-    mods = []
-    for o in ext:
-        n = len(o.data.polygons)
-        if n < 300:
-            continue
-        md = o.modifiers.new("LOD1", "DECIMATE")
-        md.ratio = 0.5 if o.name == "Body_Shell" else 0.3
-        md.use_collapse_triangulate = True
-        mods.append((o, md))
+    # LOD1: exterior only, merged per category (bogies: frame with its parts,
+    # wheelsets kept separate so they can still spin), decimated
+    lod = lod1_objects(ext)
     for key in LV.LIVERY_ORDER:
         set_body_textures(body_m, baked["color"][key], baked["rough"], baked["ao"])
         set_gangdoor(key)
-        export_glb(os.path.join(gdir, f"kiha101_{key}_lod1.glb"), ext)
-    for o, md in mods:
-        o.modifiers.remove(md)
+        export_glb(os.path.join(gdir, f"kiha101_{key}_lod1.glb"), lod)
+    for o in lod:
+        me = o.data
+        bpy.data.objects.remove(o)
+        bpy.data.meshes.remove(me)
+    bpy.data.collections.remove(bpy.data.collections["KiHa101_LOD1"])
+
+
+def _bogie_of(o):
+    while o is not None and o.get("part") != "BogieFrame":
+        o = o.parent
+    return o
+
+
+def lod1_objects(ext):
+    """Merged, decimated copies of the exterior parts for the light LOD."""
+    coll = bl.collection("KiHa101_LOD1")
+    root = bpy.data.objects["KiHa101"]
+    groups = {}
+    for o in ext:
+        if o.get("part") == "Wheelset":
+            key = o.name
+        elif o.get("category") == "bogies":
+            key = _bogie_of(o).name
+        else:
+            key = "KiHa101_" + o.get("category", "misc").title()
+        groups.setdefault(key, []).append(o)
+    out, frames = [], {}
+    for key, objs in groups.items():
+        objs.sort(key=lambda o: o.get("part") != "BogieFrame")     # the frame keeps its pivot
+        copies = []
+        for o in objs:
+            c = o.copy()
+            c.data = o.data.copy()
+            coll.objects.link(c)
+            c.parent = None
+            c.matrix_world = o.matrix_world.copy()
+            copies.append(c)
+        bpy.context.view_layer.update()
+        j = bl.join(copies, key + "_LOD1")
+        n = len(j.data.polygons)
+        if n >= 300:
+            md = j.modifiers.new("LOD1", "DECIMATE")
+            md.ratio = 0.5 if key == "KiHa101_Body" else 0.3
+            md.use_collapse_triangulate = True
+            bl.apply_modifiers(j)
+        out.append(j)
+        if objs[0].get("part") == "BogieFrame":
+            frames[objs[0].name] = j
+    for j in out:
+        src = bpy.data.objects.get(j.name[:-5])
+        bog = _bogie_of(src.parent) if src is not None and src.get("part") == "Wheelset" else None
+        bl.parent(j, frames[bog.name] if bog is not None else root)
+    log("LOD1 objects:", len(out), "triangles:",
+        sum(len(o.data.polygons) for o in out))
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -351,13 +410,18 @@ SKIP_PRINT_MATS = ("Glass", "LED", "Headlight_Lens", "Headlight_On", "Headlight_
                    "Lamp_Reflector", "Label", "Fare", "Gauge", "Advert", "Black_Plastic", "Antenna")
 
 
-def _components_filtered(ob, minf, name, coll, relief=None):
-    """World-space copy of ob without loose parts that cannot be printed:
+def _components_filtered(ob, minf, name, coll, relief=None, skip=SKIP_PRINT_MATS):
+    """World-space copy of ob without faces in non-printable materials
+    (glass, lamps, rubber...) and without loose parts that cannot be printed:
     wire-like parts (2nd-smallest extent < minf: handrails, wiper arms) and
     paper-thin plates (smallest extent < relief)."""
     bm = bmesh.new()
     bm.from_mesh(ob.data)
     bm.transform(ob.matrix_world)
+    names = [m.name if m else "" for m in ob.data.materials]
+    bad = {i for i, n in enumerate(names) if any(k in n for k in skip)}
+    if bad:
+        bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.material_index in bad], context="FACES")
     bm.verts.ensure_lookup_table()
     seen = set()
     drop = []
@@ -387,15 +451,12 @@ def _components_filtered(ob, minf, name, coll, relief=None):
     return bl.from_bm(name, bm, coll)
 
 
-def _printable(objs, minf, coll):
+def _printable(objs, minf, coll, skip=SKIP_PRINT_MATS):
     out = []
     for o in objs:
         if o.type != "MESH" or not o.data.materials:
             continue
-        mn = o.data.materials[0].name if o.data.materials[0] else ""
-        if any(k in mn for k in SKIP_PRINT_MATS):
-            continue
-        c = _components_filtered(o, minf, o.name + "_print", coll)
+        c = _components_filtered(o, minf, o.name + "_print", coll, skip=skip)
         if c is not None:
             out.append(c)
     return out
@@ -492,7 +553,8 @@ def print_parts(out_dir, scale, wall_mm=1.0, min_mm=0.4, clearance_mm=0.15, plat
     for e in (1, -1):
         cut.append(body._cutter_end(coll, -ww, ww, wz0, wz1, 0.07, e))
     bl.boolean(shell, cut, "DIFFERENCE")
-    parts = [shell] + _printable(coll_objs("KiHa101_Details") + coll_objs("KiHa101_Roof"), minf, coll)
+    parts = [shell] + _printable(coll_objs("KiHa101_Front") + coll_objs("KiHa101_Side") + coll_objs("KiHa101_Roof"),
+                                 minf, coll)
     _write_stl(parts, os.path.join(pdir, f"{tag}_body.stl"), scale)
 
     # --- underframe: floor plate fitting the open bottom + underfloor gear +
@@ -510,13 +572,46 @@ def print_parts(out_dir, scale, wall_mm=1.0, min_mm=0.4, clearance_mm=0.15, plat
     _write_stl([plate_cav] + bosses + uf, os.path.join(pdir, f"{tag}_underframe.stl"), scale)
 
     # --- bogie frames (wheelsets: use commercial ones of matching diameter)
-    for nm, short in (("Bogie_A_DT59_frame", "DT59"), ("Bogie_B_TR243_frame", "TR243")):
+    for nm, short in (("Bogie_A_DT59", "DT59"), ("Bogie_B_TR243", "TR243")):
         fr = bpy.data.objects.get(nm)
         if fr is None:
             continue
-        ps = _printable([fr], minf, coll)
+        objs = [fr] + [c for c in fr.children_recursive if c.get("part") != "Wheelset"]
+        ps = _printable(objs, minf, coll, skip=tuple(k for k in SKIP_PRINT_MATS if k not in ("Rubber", "Black_Plastic")))
         if ps:
             _write_stl(ps, os.path.join(pdir, f"{tag}_bogie_{short}.stl"), scale)
+
+
+# ---------------------------------------------------------------------------
+# parts library
+# ---------------------------------------------------------------------------
+
+def write_parts_library(car, lib_dir, name="kiha101_parts.blend"):
+    """Every part type once, at its own origin, as an asset of the
+    Blender Asset Browser, plus a list of the parts (parts.md)."""
+    from lib import parts
+    from kiha101.car import CATALOGS, CATEGORIES
+    objs = [o for o in car.objs if o.type == "MESH"]
+    path, n = parts.write_library(objs, os.path.join(lib_dir, name), CATALOGS, train=car.train)
+    rows = {}
+    for o in objs:
+        r = rows.setdefault(o.get("part", o.data.name), {"cat": o.get("category", ""), "n": 0, "names": []})
+        r["n"] += 1
+        r["names"].append(o.name)
+        if "dims" not in r:
+            vs = [v.co for v in o.data.vertices]
+            r["dims"] = [max(v[i] for v in vs) - min(v[i] for v in vs) for i in range(3)]
+    order = [k for k, _ in CATEGORIES]
+    lines = [f"# {car.train} parts ({name})", "",
+             "Each part type once, origin at its mounting point (see blender/lib/parts/__init__.py).",
+             "", "| asset | category | size x×y×z (m) | used | objects in kiha101.blend |", "| --- | --- | --- | --- | --- |"]
+    for k, r in sorted(rows.items(), key=lambda kv: (order.index(kv[1]["cat"]) if kv[1]["cat"] in order else 99, kv[0])):
+        d = "×".join(f"{x:.2f}" for x in r["dims"])
+        names = ", ".join(r["names"][:4]) + (" …" if len(r["names"]) > 4 else "")
+        lines.append(f"| {k} | {r['cat']} | {d} | {r['n']} | {names} |")
+    with open(os.path.join(lib_dir, "parts.md"), "w") as f:
+        f.write("\n".join(lines) + "\n")
+    return path, n
 
 
 # ---------------------------------------------------------------------------
@@ -531,9 +626,11 @@ def main():
     a = ap.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:])
     a.out = os.path.abspath(a.out)      # texture paths must be absolute to be stored relative to the .blend
     t0 = time.time()
-    B.build(a.out, a.tex, log)
+    res = B.build(a.out, a.tex, log)
     master = B.save(a.out)
     log("saved", master, f"{time.time() - t0:.0f}s")
+    lib, n = write_parts_library(res["car"], os.path.join(os.path.dirname(a.out), "library"))
+    log("parts library", lib, n, "assets")
     if not a.skip_game:
         game_exports(a.out, a.bake)
         log(f"game exports done {time.time() - t0:.0f}s")

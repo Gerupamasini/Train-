@@ -3,9 +3,11 @@ import math
 
 import bmesh
 import bpy
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
-from lib import bl
+from lib import bl, parts
+from lib.parts import front as F
+from lib.parts import glazing as G
 from kiha101 import spec as S
 
 
@@ -264,144 +266,126 @@ def _conform_side(ob, side, inset, zcuts=(1.0, 1.06, 1.12, 1.18, 1.25, 1.32)):
     return ob
 
 
-def side_leaf(name, coll, side, x0, x1, z0, z1, r, win, mat, inset=0.014, thick=0.03, gap=0.006):
-    """Door leaf filling a side opening (x0..x1, z0..z1) with a window hole."""
-    w, h = x1 - x0 - 2 * gap, z1 - z0 - 2 * gap
-    cx, cz = (x0 + x1) / 2, (z0 + z1) / 2
-    outer = bl.rrect(w, h, max(0.004, r - gap), 4, cx, cz)
-    wx0, wx1, wz0, wz1, wr = win
-    inner = bl.rrect(wx1 - wx0, wz1 - wz0, wr, 4, (wx0 + wx1) / 2, (wz0 + wz1) / 2)
-    ob = bl.ring_prism(name, coll, outer, inner, "XZ", -thick, 0.0, mat)
-    _conform_side(ob, side, inset)
-    bl.shade(ob, 40)
-    return ob
-
-
-def side_plate(name, coll, side, pts, d0, d1, inset, mat):
-    ob = bl.prism(name, coll, pts, "XZ", d0, d1, mat)
-    _conform_side(ob, side, inset)
-    bl.shade(ob, 40)
-    return ob
-
-
-def side_gasket(name, coll, side, x0, x1, z0, z1, r, mat, width=0.022, depth=0.045, inset=0.0):
-    outer = bl.rrect(x1 - x0 + 0.004, z1 - z0 + 0.004, r + 0.002, 4, (x0 + x1) / 2, (z0 + z1) / 2)
-    inner = bl.rrect(x1 - x0 - 2 * width, z1 - z0 - 2 * width, max(0.005, r - width), 4,
-                     (x0 + x1) / 2, (z0 + z1) / 2)
-    ob = bl.ring_prism(name, coll, outer, inner, "XZ", -depth, -0.001, mat)
-    _conform_side(ob, side, inset)
-    bl.shade(ob, 50)
-    return ob
-
-
-def side_glass(name, coll, side, x0, x1, z0, z1, r, mat, inset=0.03, thick=0.008, grow=0.03):
-    pts = bl.rrect(x1 - x0 + 2 * grow, z1 - z0 + 2 * grow, r + grow, 4, (x0 + x1) / 2, (z0 + z1) / 2)
-    ob = bl.prism(name, coll, pts, "XZ", -thick, 0.0, mat)
-    _conform_side(ob, side, inset)
-    bl.shade(ob, 50)
-    return ob
-
-
-def end_gasket(name, coll, e, y0, y1, z0, z1, r, mat, width=0.03, depth=0.06):
-    outer = bl.rrect(y1 - y0 + 0.004, z1 - z0 + 0.004, r + 0.002, 4, (y0 + y1) / 2, (z0 + z1) / 2)
-    inner = bl.rrect(y1 - y0 - 2 * width, z1 - z0 - 2 * width, max(0.005, r - width), 4,
-                     (y0 + y1) / 2, (z0 + z1) / 2)
-    x = S.XE
-    ob = bl.ring_prism(name, coll, outer, inner, "YZ", x - depth, x - 0.001, mat)
-    if e < 0:
-        bl.transform_mesh(ob, _rotz180())
-    bl.shade(ob, 50)
-    return ob
-
-
-def end_glass(name, coll, e, y0, y1, z0, z1, r, mat, inset=0.025, grow=0.03):
-    pts = bl.rrect(y1 - y0 + 2 * grow, z1 - z0 + 2 * grow, r + grow, 4, (y0 + y1) / 2, (z0 + z1) / 2)
-    x = S.XE - inset
-    ob = bl.prism(name, coll, pts, "YZ", x - 0.01, x, mat)
-    if e < 0:
-        bl.transform_mesh(ob, _rotz180())
-    bl.shade(ob, 50)
-    return ob
-
-
 def _rotz180():
-    from mathutils import Matrix
     return Matrix.Rotation(math.pi, 4, "Z")
 
 
-def build_doors_and_glass(coll, M):
-    """Passenger doors, crew doors, glazing and gaskets for both sides."""
-    objs = {"doors": [], "glass": [], "gasket": [], "frames": []}
-    for (nm, side, x0, x1, z0, z1, r) in side_openings():
-        cx = (x0 + x1) / 2
-        if nm.startswith("door"):
-            ww = 0.58
-            win = (cx - ww / 2, cx + ww / 2, 1.96, 2.89, 0.06)
-            leaf = side_leaf(f"Door_{nm}_{'L' if side > 0 else 'R'}", coll, side, x0, x1, z0, z1, r, win, M["body"])
-            gl = side_glass("glass", coll, side, *win, M["glass_side"], inset=0.03)
-            gk = side_gasket("gasket", coll, side, *win, M["rubber"], width=0.018, depth=0.03, inset=0.014)
-            objs["doors"].append(bl.join([leaf, gl, gk], leaf.name))
-            # door edge rubber (centre vertical seal on the leading edge) + threshold plate
-            seal_x = x0 + 0.004 if (side > 0) == (cx < 0) else x1 - 0.004
-            objs["gasket"].append(side_plate("seal", coll, side, bl.rrect(0.012, z1 - z0 - 0.02, 0.0, 1, seal_x, (z0 + z1) / 2),
-                                             -0.04, -0.004, 0.0, M["rubber"]))
-        elif nm == "crew_door":
-            ww = 0.30
-            win = (cx - ww / 2, cx + ww / 2, 2.07, 2.86, 0.05)
-            leaf = side_leaf(f"CrewDoor_{'L' if side > 0 else 'R'}", coll, side, x0, x1, z0, z1, r, win, M["body"])
-            gl = side_glass("glass", coll, side, *win, M["glass_side"], inset=0.03)
-            gk = side_gasket("gasket", coll, side, *win, M["rubber"], width=0.016, depth=0.03, inset=0.014)
-            objs["doors"].append(bl.join([leaf, gl, gk], leaf.name))
+# ---------------------------------------------------------------------------
+# windows and doors as separate parts (lib.parts.glazing); built on the +Y
+# side / end B and point-mirrored
+# ---------------------------------------------------------------------------
+
+TUMBLE_CUTS = (1.0, 1.06, 1.12, 1.18, 1.25, 1.32)
+
+
+def _side_conform(zc):
+    """Bend a side part (origin at height zc on the W2 plane) onto the body
+    side, including the tumble-home at the bottom."""
+    return (lambda z: S.side_y(zc + z) - S.W2), [z - zc for z in TUMBLE_CUTS]
+
+
+def _window(car, base, sfx, w, h, r, m, glass_inset=0.032, frame_width=0.024, frame_depth=0.045, sash=False,
+            glass_role="glass_side", refs=None):
+    """Window = frame (gasket) with the glass (and sash) as children; names
+    <base>_Frame<sfx> etc.  `refs` holds the parts of an earlier window of
+    the same size, whose meshes are shared."""
+    M, C = car.M, car.coll("windows")
+    size = f"{w * 1000:.0f}x{h * 1000:.0f}"
+    out = {}
+    if refs is None:
+        out["frame"] = car.part(f"{base}_Frame{sfx}", G.gasket(C, M, w, h, r, frame_width, frame_depth), "windows", m,
+                                kind=f"WindowFrame_{size}")
+        out["glass"] = car.part(f"{base}_Glass{sfx}", G.glass(C, M, w, h, r, glass_inset, role=glass_role), "windows",
+                                m, kind=f"WindowGlass_{size}", parent=out["frame"])
+        if sash:
+            out["sash"] = car.part(f"{base}_Sash{sfx}", G.sash(C, M, w, h, r), "windows", m, kind=f"WindowSash_{size}",
+                                   parent=out["frame"])
+    else:
+        out["frame"] = car.copy(refs["frame"], f"{base}_Frame{sfx}", m)
+        for k in ("glass", "sash"):
+            if k in refs:
+                out[k] = car.copy(refs[k], f"{base}_{k.title()}{sfx}", m, parent=out["frame"])
+    return out
+
+
+def glazing(car):
+    """Side windows, cab/small windows and front windows."""
+    first = {}
+    for nm, (x0, x1, z0, z1, r) in list(S.SIDE_OPEN.items()) + \
+            [(f"window{i}", (a, b, S.WIN_Z0, S.WIN_Z1, S.WIN_R)) for i, (a, b) in enumerate(side_windows_x())]:
+        if nm.startswith("door") or nm == "crew_door":
+            continue
+        w, h = x1 - x0, z1 - z0
+        m = parts.at(((x0 + x1) / 2, S.W2, (z0 + z1) / 2))
+        key = (round(w, 3), round(h, 3), r)
+        base = {"cab_window": "CabWindow", "small_window": "SmallWindow"}.get(nm, f"Window{nm[6:]}")
+        src = _window(car, base, "_L", w, h, r, m, sash=nm.startswith("window"), refs=first.get(key))
+        first.setdefault(key, src)
+        _window(car, base, "_R", w, h, r, parts.point_sym(m), refs=src)
+    # front windows: the same part turned to face +X (end B) / -X (end A)
+    src = None
+    w, h = S.FRONT_WIN[0][1] - S.FRONT_WIN[0][0], S.FRONT_WIN_Z[1] - S.FRONT_WIN_Z[0]
+    for e, tag in ((1, "B"), (-1, "A")):
+        for (y0, y1) in S.FRONT_WIN:
+            m = parts.at((S.XE, (y0 + y1) / 2, sum(S.FRONT_WIN_Z) / 2), -90)
+            if e < 0:
+                m = parts.point_sym(m)
+            lr = "L" if (y0 + y1) * e > 0 else "R"
+            got = _window(car, "FrontWindow", f"_{lr}_{tag}", w, h, S.FRONT_WIN_R, m, glass_inset=0.025,
+                          frame_width=S.FRONT_FRAME_W, frame_depth=0.06, glass_role="glass_front", refs=src)
+            src = src or got
+
+
+def doors(car):
+    """Passenger doors, crew door (leaf with glass and gasket as children),
+    door edge seals, gangway doors and foot plates."""
+    M, C = car.M, car.coll("doors")
+    glass_src = {}
+    seal = None
+    for nm, title in (("door_b", "Door_B"), ("door_a", "Door_A"), ("crew_door", "CrewDoor")):
+        x0, x1, z0, z1, r = S.SIDE_OPEN[nm]
+        cx, zc, w, h = (x0 + x1) / 2, (z0 + z1) / 2, x1 - x0, z1 - z0
+        if nm == "crew_door":
+            ww, (wz0, wz1, wr), gw = 0.30, (2.07, 2.86, 0.05), 0.016
         else:
-            objs["glass"].append(side_glass("glass", coll, side, x0, x1, z0, z1, r, M["glass_side"], inset=0.032))
-            objs["gasket"].append(side_gasket("gasket", coll, side, x0, x1, z0, z1, r, M["rubber"], width=0.024))
-            if nm.startswith("window"):
-                # sash divider: these windows are fixed double glazing; add the
-                # thin inner aluminium frame line visible through the glass
-                cx_, cz_ = (x0 + x1) / 2, (z0 + z1) / 2
-                sash = bl.ring_prism("sash", coll,
-                                     bl.rrect(x1 - x0 - 0.04, z1 - z0 - 0.04, max(0.01, r - 0.02), 4, cx_, cz_),
-                                     bl.rrect(x1 - x0 - 0.075, z1 - z0 - 0.075, max(0.008, r - 0.035), 4, cx_, cz_),
-                                     "XZ", -0.052, -0.044, M["alu"])
-                _conform_side(sash, side, 0.0)
-                bl.shade(sash, 40)
-                objs["frames"].append(sash)
-    for (nm, e, y0, y1, z0, z1, r) in end_openings():
-        if nm.startswith("front_window"):
-            objs["glass"].append(end_glass("glass", coll, e, y0, y1, z0, z1, r, M["glass_front"]))
-            objs["gasket"].append(end_gasket("gasket", coll, e, y0, y1, z0, z1, r, M["rubber"],
-                                             width=S.FRONT_FRAME_W))
-    # gangway doors
-    XB = S.XE + S.BAND_D      # gangway is set in the raised centre band
-    for e in (+1, -1):
-        hw, gz0, gz1 = S.GANG_DOOR
-        ww, wz0, wz1 = S.GANG_WIN
-        wc = (wz0 + wz1) / 2
-        outer = bl.rrect(2 * hw, gz1 - gz0, 0.03, 4, 0.0, (gz0 + gz1) / 2)
-        inner = bl.rrect(2 * ww, wz1 - wz0, 0.07, 4, 0.0, wc)
-        leaf = bl.ring_prism(f"GangwayDoor_{'B' if e > 0 else 'A'}", coll, outer, inner, "YZ",
-                             XB - 0.075, XB - 0.035, M["gangdoor"])
-        g = bl.prism("glass", coll, bl.rrect(2 * ww + 0.04, wz1 - wz0 + 0.04, 0.09, 4, 0.0, wc), "YZ",
-                     XB - 0.065, XB - 0.058, M["glass_side"])
-        gk = bl.ring_prism("gasket", coll, bl.rrect(2 * ww + 0.02, wz1 - wz0 + 0.02, 0.08, 4, 0.0, wc),
-                           bl.rrect(2 * ww - 0.02, wz1 - wz0 - 0.02, 0.06, 4, 0.0, wc), "YZ",
-                           XB - 0.07, XB - 0.03, M["rubber"])
-        # folded gangway foot plate (渡り板, hinged at the bottom, painted blue,
-        # with a rounded top edge), handle, hinges
-        fp = bl.rrect(0.60, 0.34, 0.05, 4, 0.0, gz0 + 0.20)
-        plate = bl.prism("footplate", coll, fp, "YZ", XB - 0.04, XB - 0.005, M["gangdoor"])
-        bl.bevel_mod(plate, 0.006, 2, 40)
-        bolts = [bl.cyl("fp_bolt", coll, 0.009, 0.008, (XB - 0.002, y, gz0 + 0.30), "X", 8, M["steel_dark"])
-                 for y in (-0.24, -0.08, 0.08, 0.24)]
-        hinge = bl.cyl("hinge", coll, 0.018, 0.6, (XB - 0.02, 0.0, gz0 + 0.04), "Y", 12, M["steel_dark"])
-        handle = bl.box("handle", coll, (0.03, 0.03, 0.16), (XB - 0.02, hw - 0.075, 2.25), M["chrome"],
-                        bevel=0.008)
-        dh = [bl.cyl("doorhinge", coll, 0.014, 0.12, (XB - 0.03, -hw + 0.01, z), "Z", 10, M["steel_dark"])
-              for z in (1.5, 2.9)]
-        dh += bolts
-        parts = [leaf, g, gk, plate, hinge, handle] + dh
-        if e < 0:
-            for p in parts:
-                bl.transform_mesh(p, _rotz180())
-        objs["doors"].append(bl.join(parts, leaf.name))
-    return objs
+            ww, (wz0, wz1, wr), gw = 0.58, (1.96, 2.89, 0.06), 0.018
+        conf, cuts = _side_conform(zc)
+        win = (-ww / 2, ww / 2, wz0 - zc, wz1 - zc, wr)
+        md = parts.at((cx, S.W2, zc))
+        mw = parts.at((cx, S.W2, (wz0 + wz1) / 2))
+        leaf = car.part(title + "_L", G.door_leaf(C, M, w, h, r, win, conform=conf, cuts=cuts), "doors", md,
+                        kind="CrewDoorLeaf" if nm == "crew_door" else "DoorLeaf", door=nm)
+        leaf_r = car.copy(leaf, title + "_R", parts.point_sym(md))
+        key = (ww, wz1 - wz0)
+        for lf, m in ((leaf, mw), (leaf_r, parts.point_sym(mw))):
+            sfx = lf.name[-2:]
+            if key not in glass_src:
+                glass_src[key] = (
+                    car.part(f"{title}_Glass{sfx}", G.glass(C, M, ww, wz1 - wz0, wr, 0.03), "doors", m,
+                             kind=f"DoorGlass_{ww * 1000:.0f}x{(wz1 - wz0) * 1000:.0f}", parent=lf),
+                    car.part(f"{title}_Gasket{sfx}", G.gasket(C, M, ww, wz1 - wz0, wr, gw, 0.03, 0.014), "doors", m,
+                             kind=f"DoorGasket_{ww * 1000:.0f}x{(wz1 - wz0) * 1000:.0f}", parent=lf))
+            else:
+                g, k = glass_src[key]
+                car.copy(g, f"{title}_Glass{sfx}", m, parent=lf)
+                car.copy(k, f"{title}_Gasket{sfx}", m, parent=lf)
+        if nm != "crew_door":
+            # rubber edge seal on the end-side edge of the door
+            sx = x1 - 0.004 if cx > 0 else x0 + 0.004
+            ms = parts.at((sx, S.W2, zc))
+            if seal is None:
+                seal = car.part(f"{title}_Seal_L", G.door_seal(C, M, h - 0.02, conform=conf, cuts=cuts), "doors", ms,
+                                kind="DoorSeal", parent=leaf)
+            else:
+                car.copy(seal, f"{title}_Seal_L", ms, parent=leaf)
+            car.copy(seal, f"{title}_Seal_R", parts.point_sym(ms), parent=leaf_r)
+    # gangway doors in the raised centre band
+    hw, gz0, gz1 = S.GANG_DOOR
+    ww, wz0, wz1 = S.GANG_WIN
+    d = F.gangway_door(C, M, hw, gz1 - gz0, ww, wz0 - gz0, wz1 - gz0)
+    m = parts.at((S.XE + S.BAND_D, 0, gz0))
+    lb, la = car.ends("GangwayDoor", d["leaf"], "doors", m)
+    for k, kind in (("glass", "GangwayDoorGlass"), ("gasket", "GangwayDoorGasket")):
+        b = car.part(f"{kind}_B", d[k], "doors", m, kind=kind, end="B", parent=lb)
+        car.copy(b, f"{kind}_A", parts.point_sym(m), parent=la, end="A")
+    car.ends("GangwayFootPlate", d["footplate"], "doors", m)

@@ -1,0 +1,106 @@
+"""Assembly helper: every part is its own named object, placed with a
+transform, tagged (custom properties 'part', 'category', 'train', 'end'),
+UV-mapped and given the car-space position attribute used by the
+weathering shader.  Copies at the other car end share the mesh.
+
+Naming: <Part>[_<detail>][_L|_R][_B|_A]
+  _L / _R  car side +Y / -Y
+  _B / _A  car end +X (end B, the leading end in the default scene) / -X"""
+import bpy
+
+from lib import bl, parts
+from kiha101 import uvmap
+
+CATEGORIES = (("body", "Body"), ("windows", "Windows"), ("doors", "Doors"), ("front", "Front"), ("side", "Side"),
+              ("roof", "Roof"), ("underfloor", "Underfloor"), ("bogies", "Bogies"), ("interior", "Interior"))
+CATALOGS = {k: f"Train/{v}" for k, v in CATEGORIES}
+
+
+def set_wpos(ob):
+    """Car-space vertex positions (stable when a part is moved/animated)."""
+    me = ob.data
+    a = me.attributes.get("wpos") or me.attributes.new("wpos", "FLOAT_VECTOR", "POINT")
+    mw = ob.matrix_world
+    a.data.foreach_set("vector", [c for v in me.vertices for c in (mw @ v.co)])
+
+
+def other_side(name):
+    """Names carry the car side: _L = +Y, _R = -Y.  The point-symmetric copy
+    of a part is on the other side."""
+    if name.endswith("_L"):
+        return name[:-2] + "_R"
+    if name.endswith("_R"):
+        return name[:-2] + "_L"
+    return name
+
+
+def swap_material(ob, old, new):
+    for i, m in enumerate(ob.data.materials):
+        if m == old:
+            ob.data.materials[i] = new
+
+
+class Car:
+    def __init__(self, M, train="KiHa101"):
+        self.M = parts.Mats(M)
+        self.train = train
+        self.root_c = bl.collection(train)
+        self.C = {k: bl.collection(f"{train}_{v}", self.root_c) for k, v in CATEGORIES}
+        self.objs = []
+
+    def coll(self, cat):
+        return self.C[cat]
+
+    def part(self, name, pieces, cat, matrix=None, kind=None, uv=True, parent=None, **meta):
+        """Join `pieces` (local coordinates) into the part object `name`."""
+        ob = parts.make(name, pieces, self.C[cat], matrix, kind=kind or name, category=cat, train=self.train, **meta)
+        return self._finish(ob, uv, parent)
+
+    def adopt(self, ob, name, cat, kind=None, uv=True, **meta):
+        """Register an object built directly in car coordinates."""
+        bl.link(ob, self.C[cat])
+        ob.name = name
+        ob.data.name = kind or name
+        parts.tag(ob, kind or name, category=cat, train=self.train, **meta)
+        return self._finish(ob, uv, None)
+
+    def _finish(self, ob, uv, parent):
+        bpy.context.view_layer.update()
+        if uv:
+            uvmap.assign(ob)
+        set_wpos(ob)
+        if parent is not None:
+            bl.parent(ob, parent)
+        self.objs.append(ob)
+        return ob
+
+    def copy(self, src, name, matrix, linked=True, parent=None, **meta):
+        """Another placement of a part: shares the mesh (linked) or owns a
+        copy of it (for a different material, e.g. lamps lit at one end)."""
+        if linked:
+            ob = parts.instance(src, name, matrix, **meta)
+        else:
+            ob = bl.duplicate(src, name)
+            ob.data.name = src.data.name
+            ob.matrix_world = matrix
+            for k, v in meta.items():
+                ob[k] = v
+            bpy.context.view_layer.update()
+            set_wpos(ob)
+        if parent is not None:
+            bl.parent(ob, parent)
+        self.objs.append(ob)
+        return ob
+
+    def ends(self, name, pieces, cat, matrix, kind=None, linked=True, **meta):
+        """Part at end B (`matrix`) and its point-symmetric copy at end A."""
+        b = self.part(f"{name}_B", pieces, cat, matrix, kind=kind or name, end="B", **meta)
+        a = self.copy(b, f"{other_side(name)}_A", parts.point_sym(matrix), linked, end="A")
+        return b, a
+
+    def sides(self, name, pieces, cat, matrix, kind=None, linked=True, **meta):
+        """Part on the +Y side (`matrix`, suffix _L) and its point-symmetric
+        copy on the -Y side (suffix _R)."""
+        l_ = self.part(f"{name}_L", pieces, cat, matrix, kind=kind or name, **meta)
+        r_ = self.copy(l_, f"{name}_R", parts.point_sym(matrix), linked)
+        return l_, r_

@@ -21,6 +21,8 @@ Blender のスクリプトで組み立てる鉄道車両の 3D モデルです�
 | `game/kiha101.fbx` | FBX（標準塗装、テクスチャ埋め込み） |
 | `print/kiha101_1-80_*.stl` / `kiha101_1-150_*.stl` | 3D プリント用（mm 単位）。車体シェル、床板、台車枠 |
 | `renders/` | プレビュー画像 |
+| `../library/kiha101_parts.blend` | 部品ライブラリ（全部品を 1 つずつ、アセットとして収録） |
+| `../library/parts.md` | 部品の一覧（大きさ・使用数・配置先のオブジェクト名） |
 
 ### 塗装の切り替え
 
@@ -33,6 +35,66 @@ Blender のスクリプトで組み立てる鉄道車両の 3D モデルです�
 - `weathering`: 汚れの量。0 = 工場から出たばかりの新品、1 = 標準
 
 glb は塗装ごとに別ファイルです。
+
+### 部品の構成
+
+`kiha101.blend` では、部品がすべて別々のオブジェクトになっています（約 300 個）。
+部品は次のコレクションに分かれていて、すべて空オブジェクト `KiHa101` の子です。
+
+| コレクション | 主な部品 |
+| --- | --- |
+| `KiHa101_Body` | 車体シェル（中央帯を含む） |
+| `KiHa101_Windows` | 窓枠（`*_Frame`）、ガラス（`*_Glass`）、内枠（`*_Sash`）。ガラスと内枠は窓枠の子 |
+| `KiHa101_Doors` | 客用扉・乗務員扉（ガラス・ゴムは扉の子）、戸当たりゴム、貫通扉、渡り板 |
+| `KiHa101_Front` | 幌枠、前照灯、尾灯、行先表示、ワイパー、手すり・足掛け、スカート、連結器、ブレーキホース |
+| `KiHa101_Side` | 水切り、扉上の水切り、車側灯、ドアボタン、側面行先表示、手すり、乗務員用ステップ |
+| `KiHa101_Roof` | クーラー（`AC_Unit`）、放熱器カバー（`FanBox`）、排気筒、列車無線アンテナ、GPS アンテナ、点検蓋 |
+| `KiHa101_Underfloor` | 台枠、配管、エンジン、変速機、推進軸、消音器、燃料タンク、空気溜め、各種機器箱、ラジエーター、警笛 |
+| `KiHa101_Bogies` | 台車枠（空気ばね・軸箱・ブレーキ・排障器などは台車枠の子）、輪軸（車軸中心で回転） |
+| `KiHa101_Interior` | 床、ロングシート、袖仕切り、つり革、荷棚、照明、吹出口、中吊り広告、運転台、運賃箱 |
+
+- **名前のつけ方**: `部品名[_詳細][_L|_R][_B|_A]`
+  - `_L` / `_R`: 車体の +Y 側 / −Y 側
+  - `_B` / `_A`: B 端（+X、標準の進行方向の先頭）/ A 端
+- **原点**: 部品ごとに取り付け位置にあります。屋根上機器は屋根面、前面部品は前面、床下機器は吊り下げ面の上端中央です。
+- **メッシュの共有**: 同じ形の部品はメッシュを共有しています（Blender のリンク複製、Alt+D と同じ）。
+  - 1 つを編集すると全部に反映されます。
+  - 反対側の端の部品は、車体中心で 180° 回した同じメッシュです。
+  - 別々に編集したいときは、Object → Relations → Make Single User を使います。
+- **カスタムプロパティ**: 各オブジェクトに `part`（部品の種類）、`category`、`train`、`end` が入っています。
+
+### 部品の再利用
+
+**Blender で使う**
+
+1. 編集 → プリファレンス → ファイルパス → アセットライブラリに `models/library` を追加します。
+2. アセットブラウザに「Train/Roof」「Train/Front」などのカタログ別に部品が並びます。
+3. ドラッグで配置できます。
+   - プレビュー画像は入っていません。アセットを右クリック → プレビューを生成 で作れます。
+
+**スクリプトで作る（別形式の車両）**
+
+部品は `blender/lib/parts/` の関数で、寸法を引数にして作れます。
+
+| モジュール | 主な関数 |
+| --- | --- |
+| `roof.py` | `ac_unit`, `fan_box`, `roof_box`, `exhaust_stack`, `radio_antenna`, `gps_antenna` |
+| `front.py` | `gangway_frame`, `gangway_door`, `headlight_pair`, `tail_light`, `dest_led`, `wiper`, `handhold`, `skirt`, `tightlock_coupler`, `electric_coupler`, `air_hose` |
+| `side.py` | `rain_gutter`, `door_drip`, `door_lamp`, `door_buttons`, `side_dest`, `grab_handle`, `crew_step` |
+| `glazing.py` | `gasket`（窓枠）, `glass`, `sash`, `door_leaf`, `door_seal` |
+| `underfloor.py` | `equip_box`, `diesel_engine`, `hydraulic_transmission`, `propeller_shaft`, `fuel_tank`, `air_tank`, `radiator`, `underframe`, `pipe_bundle` |
+| `bogie.py` | `frame`, `air_spring`, `axle_box`, `brake_unit`, `final_drive`, `life_guards`, `wheelset` |
+| `interior.py` | `long_seat`, `side_partition`, `strap_rail`, `luggage_rack`, `light_unit`, `driver_desk`, `driver_seat`, `fare_box` |
+
+例: 屋根に長さ 2.4 m のクーラーを置く
+
+```python
+from lib import parts
+from lib.parts import roof
+
+M = parts.Mats()     # 未定義の材質は既定色で自動生成
+ob = parts.make("AC_Unit", roof.ac_unit(coll, M, length=2.4), coll, parts.at((4.0, 0.0, 3.62)))
+```
 
 ### 先頭部の形状（写真照合）
 
@@ -67,7 +129,7 @@ glb は塗装ごとに別ファイルです。
 python3 blender/kiha101/export.py -- --out models/kiha101
 ```
 
-モデルを組み立てて `kiha101.blend` を保存し、glb / fbx / stl も書き出します。
+モデルを組み立てて `kiha101.blend` を保存し、部品ライブラリと glb / fbx / stl も書き出します。
 
 ```bash
 python3 blender/kiha101/render.py
@@ -78,13 +140,16 @@ python3 blender/kiha101/render.py
 主なソース（`blender/kiha101/`）:
 
 - `spec.py`: 寸法、断面形状、端部の丸み・面取り
-- `body.py`: 車体シェル、開口、扉・ガラス、中央帯
-- `details.py`: 前面・側面・屋根の部品
+- `car.py`: 部品の配置・命名・メッシュ共有
+- `body.py`: 車体シェル、開口、中央帯、窓・扉の配置
+- `details.py`: 前面・側面・屋根の部品の配置
 - `livery.py`: 塗装アトラス
 - `materials.py`: シェーダー
 - `uvmap.py`: UV
-- `bogie.py`、`underfloor.py`、`interior.py`: 台車、床下機器、車内
-- `export.py`: ゲーム・プリント用の書き出し
+- `bogie.py`、`underfloor.py`、`interior.py`: 台車、床下機器、車内の配置
+- `export.py`: ゲーム・プリント用の書き出し、部品ライブラリ
+
+形式によらない部品の形は `blender/lib/parts/` にあります（上の表）。
 - `render.py`、`scene.py`: プレビューのレンダー
 
 ### 3D プリントについて
