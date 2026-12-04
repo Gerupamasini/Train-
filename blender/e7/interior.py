@@ -4,6 +4,7 @@ indirect light strips, partitions with automatic glass doors, front and
 rear vestibules, toilet / washroom block at the gangway end, and the
 driver's cab (raised floor, console with monitors, master controller,
 driver's seat, crew passage door)."""
+import math
 import bpy
 import numpy as np
 
@@ -191,32 +192,54 @@ def cab(car):
     hw = half_width(7.5, Z_CAB + 0.05) - 0.01
     pcs.append(bl.box("cab_floor", C, (xf1 - xf0, 2 * hw, Z_CAB - S.ZF), ((xf0 + xf1) / 2, 0.0, (Z_CAB + S.ZF) / 2),
                       M["floor_vest"]))
-    # console: slanted desk under the windscreen
-    xd0, xd1 = 9.05, 10.25
-    dprof = [(xd0, Z_CAB), (xd1, Z_CAB), (xd1, Z_CAB + 0.55), (xd0 + 0.42, Z_CAB + 0.86), (xd0, Z_CAB + 0.80)]
-    desk = bl.prism("desk", C, [(x, z) for x, z in dprof], "XZ", -0.95, 0.95, M["cab_desk"], bevel=0.01, smooth=0)
+    # console: flat desk top with the handles, an instrument panel rising
+    # at 55 deg towards the driver (top kept under the sight line to the
+    # lowest point of the windscreen), knee recess with a footrest
+    xd0, xd1 = 9.00, 10.25
+    pb, pt = (9.48, Z_CAB + 0.79), (9.64, Z_CAB + 1.02)       # panel face, bottom and top edge
+    dprof = [(xd0, Z_CAB), (xd1, Z_CAB), (xd1, Z_CAB + 0.55), (pt[0] + 0.08, pt[1]), pt, pb,
+             (xd0, Z_CAB + 0.78)]
+    desk = bl.prism("desk", C, dprof, "XZ", -0.95, 0.95, M["cab_desk"], bevel=0.01, smooth=0)
+    knee = bl.box_minmax("knee", C, (xd0 - 0.1, -0.42, Z_CAB - 0.1), (xd0 + 0.34, 0.42, Z_CAB + 0.62))
+    bl.boolean(desk, [knee], "DIFFERENCE")
     pcs.append(desk)
-    # three monitors on the sloping top, gauge cluster, handles
-    import math
-    slope = math.atan2(0.86 - 0.55, (xd1 - (xd0 + 0.42)))
-    for k, y in enumerate((-0.52, 0.0, 0.52)):
-        xm, zm = xd0 + 0.78, Z_CAB + 0.72
-        mon = bl.box(f"monitor{k}", C, (0.30, 0.44, 0.012), (xm, y, zm), M["monitor"], bevel=0.003)
-        bez = bl.box(f"bezel{k}", C, (0.32, 0.47, 0.03), (xm, y, zm - 0.02), M["instrument"], bevel=0.004)
-        for o in (mon, bez):
-            o.data.transform(_rot_y_about(-slope, (xm, y, zm)))
-            pcs.append(o)
-    for k, y in enumerate((0.38, 0.62)):
-        pcs.append(bl.cyl(f"gauge{k}", C, 0.055, 0.01, (xd0 + 0.30, y, Z_CAB + 0.83), "Z", 24, M["gauge"]))
-    # master controller (left) and brake handle (right) on the desk front
-    for nm, y, mat in (("power", -0.28, "black_plastic"), ("brake", 0.28, "black_plastic")):
-        pcs.append(bl.box(f"{nm}_base", C, (0.20, 0.12, 0.05), (xd0 + 0.12, y, Z_CAB + 0.81), M["instrument"],
-                          bevel=0.006))
-        pcs.append(bl.cyl(f"{nm}_lever", C, 0.012, 0.14, (xd0 + 0.10, y, Z_CAB + 0.90), "Z", 12, M["chrome"]))
-        pcs.append(bl.box(f"{nm}_grip", C, (0.03, 0.12, 0.03), (xd0 + 0.10, y, Z_CAB + 0.98), M[mat], bevel=0.008))
+    foot = bl.box("footrest", C, (0.16, 0.80, 0.02), (xd0 + 0.24, 0.0, Z_CAB + 0.12), M["floor_vest"], bevel=0.004)
+    foot.data.transform(_rot_y_about(math.radians(-30.0), (xd0 + 0.24, 0.0, Z_CAB + 0.12)))
+    pcs.append(foot)
+    ang = math.atan2(pt[1] - pb[1], pt[0] - pb[0])
+    du = ((pt[0] - pb[0]) / math.hypot(pt[0] - pb[0], pt[1] - pb[1]),
+          (pt[1] - pb[1]) / math.hypot(pt[0] - pb[0], pt[1] - pb[1]))
+    nrm = (-du[1], du[0])                                     # panel normal, towards the driver
+    mx, mz = (pb[0] + pt[0]) / 2, (pb[1] + pt[1]) / 2
+
+    def on_panel(o, y, off, along=0.0):
+        c = (mx + du[0] * along + nrm[0] * off, y, mz + du[1] * along + nrm[1] * off)
+        o.data.transform(parts.at(c))
+        o.data.transform(_rot_y_about(-ang, c))
+        pcs.append(o)
+
+    # three monitors (left: train information, centre: speed / ATC, right: diagnostics)
+    for k, y in enumerate((-0.40, 0.0, 0.40)):
+        on_panel(bl.box(f"bezel{k}", C, (0.23, 0.36, 0.03), (0, 0, 0), M["instrument"], bevel=0.005), y, 0.0)
+        on_panel(bl.box(f"monitor{k}", C, (0.19, 0.31, 0.004), (0, 0, 0), M["monitor"]), y, 0.0155)
+    # brake cylinder / air pressure gauges on the panel flanks
+    for k, y in enumerate((-0.72, 0.72)):
+        on_panel(bl.cyl(f"gaugeRing{k}", C, 0.068, 0.03, (0, 0, 0), "Z", 32, M["instrument"]), y, 0.0)
+        on_panel(bl.cyl(f"gauge{k}", C, 0.058, 0.004, (0, 0, 0), "Z", 32, M["gauge"]), y, 0.0155)
+    # master controller (left hand) and brake handle (right hand) on the desk top
+    zt = Z_CAB + 0.78
+    for nm, y in (("power", -0.30), ("brake", 0.30)):
+        pcs.append(bl.box(f"{nm}_base", C, (0.22, 0.13, 0.05), (xd0 + 0.14, y, zt + 0.025), M["instrument"],
+                          bevel=0.008))
+        pcs.append(bl.box(f"{nm}_slot", C, (0.16, 0.02, 0.004), (xd0 + 0.14, y, zt + 0.051), M["black_plastic"]))
+        pcs.append(bl.cyl(f"{nm}_lever", C, 0.012, 0.14, (xd0 + 0.12, y, zt + 0.12), "Z", 12, M["chrome"]))
+        pcs.append(bl.box(f"{nm}_grip", C, (0.035, 0.13, 0.035), (xd0 + 0.12, y, zt + 0.20), M["black_plastic"],
+                          bevel=0.012))
     for k in range(8):
-        pcs.append(bl.cyl(f"btn{k}", C, 0.012, 0.012, (xd0 + 0.22, -0.84 + 0.05 * k, Z_CAB + 0.83), "Z", 12,
+        pcs.append(bl.cyl(f"btn{k}", C, 0.012, 0.012, (pb[0] - 0.07, -0.86 + 0.05 * k, zt + 0.006), "Z", 12,
                           M["button_green"] if k % 3 else M["button_red"]))
+        pcs.append(bl.cyl(f"btnR{k}", C, 0.012, 0.012, (pb[0] - 0.07, 0.51 + 0.05 * k, zt + 0.006), "Z", 12,
+                          M["button_green"] if k % 4 else M["button_red"]))
     # driver's seat
     seat = SEAT.seat_block(C, M, n=1, seat_w=0.50, arm_w=0.06, depth=0.50, cushion_z=0.50, back_top=1.25,
                            recline_deg=8.0, tray=False, name="cabseat")

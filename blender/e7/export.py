@@ -53,9 +53,47 @@ def game_lamps(key=None):
         b.inputs["Roughness"].default_value = 0.25
 
 
-T = X.Train(root=B.TRAIN, prefix="e7", body=("E7_Body", "E7_Skirt", "E7_Underside"), liveries=LV.LIVERY_ORDER,
+# bake UV from the livery atlas: the (x, s) atlas is split at a loft ring
+# between two windows (x = -0.35 m) and the two strips are stacked, so the
+# square bake texture is used evenly (about 4.4 x 5.7 mm per texel at 4k)
+X_SPLIT = -0.35
+U_SPLIT = (X_SPLIT - LV.U_X0) / LV.U_LEN
+STRIP = 1.0 - U_SPLIT
+
+
+def unwrap_atlas(objs, T):
+    import bmesh
+    for o in objs:
+        me = o.data
+        bm = bmesh.new()
+        bm.from_mesh(me)
+        src = bm.loops.layers.uv["UVMap"]
+        dst = bm.loops.layers.uv.get("UV_Bake") or bm.loops.layers.uv.new("UV_Bake")
+        for f in bm.faces:
+            uc = sum(lp[src].uv.x for lp in f.loops) / len(f.loops)
+            for lp in f.loops:
+                u, v = lp[src].uv
+                if uc < U_SPLIT:
+                    lp[dst].uv = (u / STRIP, 0.5 + 0.5 * v)
+                else:
+                    lp[dst].uv = ((u - U_SPLIT) / STRIP, 0.5 * v)
+        bm.to_mesh(me)
+        bm.free()
+        me.uv_layers.active = me.uv_layers["UV_Bake"]
+
+
+def game_prep():
+    """Plain PBR hints for the flat painted parts (tinted tileable grey)."""
+    for nm, tint, rough in (("E7_Skirt", 1.25, 0.30), ("E7_Underside", 0.85, 0.50)):
+        m = bpy.data.materials.get(nm)
+        if m is not None:
+            m["exp_tex"] = bpy.path.abspath(bpy.data.images["t_grey.png"].filepath)
+            m["exp_tint"], m["exp_rough"], m["exp_metal"] = [tint] * 3, rough, 0.0
+
+
+T = X.Train(root=B.TRAIN, prefix="e7", body=("E7_Body",), liveries=LV.LIVERY_ORDER,
             glass=("Glass_Side", "Glass_Front", "Glass_Door", "Headlight_Lens"), on_livery=game_lamps,
-            tread_r=(0.415, 0.432), body_ratio=0.35, other_ratio=0.3)
+            tread_r=(0.415, 0.432), body_ratio=0.35, other_ratio=0.3, unwrap=unwrap_atlas)
 
 
 # ---------------------------------------------------------------------------
@@ -166,9 +204,15 @@ def main():
     ap.add_argument("--bake", type=int, default=4096)
     ap.add_argument("--skip-game", action="store_true")
     ap.add_argument("--skip-print", action="store_true")
+    ap.add_argument("--game-only", action="store_true", help="game exports from the saved master e7.blend")
     a = ap.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:])
     a.out = os.path.abspath(a.out)      # texture paths must be absolute to be stored relative to the .blend
     t0 = time.time()
+    if a.game_only:
+        bpy.ops.wm.open_mainfile(filepath=os.path.join(a.out, "e7.blend"))
+        game_exports_(a.out, a.bake)
+        log(f"game exports done {time.time() - t0:.0f}s")
+        return
     res = B.build(a.out, a.tex, log)
     lib, n = write_parts_library(res["car"], os.path.join(os.path.dirname(a.out), "library"))
     log("parts library", lib, n, "assets")
@@ -185,6 +229,7 @@ def main():
 
 
 def game_exports_(out_dir, bake_res):
+    game_prep()
     X.game_exports(out_dir, bake_res, T)
 
 

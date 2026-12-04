@@ -22,7 +22,7 @@ from lib import bl
 
 class Train:
     def __init__(self, root, prefix, body, liveries, glass=(), on_livery=None, tread_r=(0.405, 0.44),
-                 body_ratio=0.5, other_ratio=0.3, lens=("Headlight_Lens",)):
+                 body_ratio=0.5, other_ratio=0.3, lens=("Headlight_Lens",), unwrap=None):
         self.root = root                      # root empty + collection name
         self.prefix = prefix                  # file name prefix
         self.body = tuple(body)               # baked painted materials
@@ -32,6 +32,7 @@ class Train:
         self.on_livery = on_livery
         self.tread_r = tread_r                # radius band of the wheel running surface
         self.body_ratio, self.other_ratio = body_ratio, other_ratio
+        self.unwrap = unwrap                  # unwrap(objs, T): own bake UV ('UV_Bake'), default smart project
 
 
 def log(*a):
@@ -339,7 +340,7 @@ def game_exports(out_dir, bake_res, T):
     release_livery_parts(T)
     bobjs = body_objects(T)
     log("body objects:", [o.name for o in bobjs])
-    unwrap_body(bobjs, T)
+    (T.unwrap or unwrap_body)(bobjs, T)
     baked = bake_all(bobjs, tdir, bake_res, T)
     # body: baked UV becomes the only UV set
     for o in bobjs:

@@ -231,11 +231,22 @@ def headlight_limits(side=1, grow=0.0):
     return lim
 
 
+def _bvh(ob):
+    """BVH of a mesh object in world space."""
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    bm.transform(ob.matrix_world)
+    t = BVHTree.FromBMesh(bm)
+    bm.free()
+    return t
+
+
 def build_shell(coll, mat_body, mat_inner):
     """The painted shell with all openings cut."""
     outer = outer_solid(coll, mat_body)
     ref = bl.duplicate(outer, "e7_skin_ref")         # projection target for UVs
     inner = inner_solid(coll, mat_inner)
+    cavity = _bvh(inner)                              # faces left on it get the interior finish
     bl.boolean(outer, [inner], "DIFFERENCE")
     cut = []
     for side in (1, -1):
@@ -253,6 +264,17 @@ def build_shell(coll, mat_body, mat_inner):
     pts = bl.rrect(0.96, 1.96, 0.12, 6, 0.0, S.ZF + 0.98)
     cut.append(bl.prism("cut_gangway", coll, pts, "YZ", S.X_END - 0.2, S.X_END + 0.3, mat_body, smooth=0))
     bl.boolean(outer, cut, "DIFFERENCE")
+    # the boolean keeps the operand's material index, so the cavity came out
+    # painted: faces on the cavity surface get the interior finish, the
+    # reveals of the openings (between skin and cavity) stay painted
+    me = outer.data
+    if mat_inner.name not in me.materials:
+        me.materials.append(mat_inner)
+    k_in = list(me.materials).index(mat_inner)
+    for f in me.polygons:
+        hit = cavity.find_nearest(f.center)
+        if hit[0] is not None and hit[3] < 0.004:
+            f.material_index = k_in
     project_uv(outer, ref, mat_body.name)
     bl.shade(outer, 30.0)
     flat_end_wall(outer)

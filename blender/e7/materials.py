@@ -115,7 +115,7 @@ def build(tex):
     M["body"] = body_material(tex)
     M["skirt"] = paint_material("E7_Skirt", LV.SKIRT)
     M["under_paint"] = paint_material("E7_Underside", LV.UNDER, 0.35)
-    M["inner"] = P("Body_Inner", (0.55, 0.56, 0.56), 0.6)
+    M["inner"] = P("Body_Inner", (0.80, 0.79, 0.76), 0.5)   # interior wall panels
     M["glass_side"] = glass("Glass_Side", (0.30, 0.34, 0.36), 0.02)
     M["glass_front"] = glass("Glass_Front", (0.62, 0.70, 0.68), 0.01)
     M["glass_door"] = glass("Glass_Door", (0.34, 0.38, 0.40), 0.02)
