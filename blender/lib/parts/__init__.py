@@ -9,7 +9,8 @@ file (see `write_library`) holds each part type once, at the origin, marked
 as an asset for the Blender Asset Browser.
 
 Modules: roof, front, side, glazing, underfloor, bogie, interior, wheelset
-(any gauge / wheel size), hsr_bogie (Shinkansen bolsterless bogies).
+(any gauge / wheel size), hsr_bogie (Shinkansen bolsterless bogies),
+hsr_seat (rotating reclining seat blocks, luggage racks).
 
 Local frames (metres, +Z up):
   roof      origin on the roof surface under the part centre, +X along the car

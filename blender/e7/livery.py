@@ -127,8 +127,11 @@ def _body_chunk(L, xs, ss, px):
     # black canopy around the windscreen and cab side windows
     can = L.at("canopy", xs)
     col = _lerp(col, edge(can, 1) * (can > 0.01)[None, :], CANOPY)
-    # underside below the crease / lip
-    col = _lerp(col, edge(L.at("crease", xs) + 0.012, -1), UNDER)
+    # underside below the crease / lip (the chin under the tip, where the
+    # crease and bottom lines converge, stays body colour)
+    t = np.clip((xs - 12.55) / 0.40, 0.0, 1.0)
+    chin = (1.0 - t * t * (3 - 2 * t))[None, :]
+    col = _lerp(col, edge(L.at("crease", xs) + 0.012, -1) * chin, UNDER)
     return col
 
 
