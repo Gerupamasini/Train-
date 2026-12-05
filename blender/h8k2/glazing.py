@@ -71,6 +71,24 @@ def roof_z(s, y):
     return float(np.interp(y, ys, zs))
 
 
+def _bottom_z(s, y):
+    pr = H.params(s)
+    t = min(max(y, 0.0) / pr["bc"], 1.0)
+    return pr["zk"] + (pr["zc"] - pr["zk"]) * t ** pr["p"]
+
+
+def bottom_point(s, y, sign, off=0.0):
+    """Point on the hull bottom / raked chin face at (s, |y|), offset along the
+    outward (downward-forward) normal."""
+    z = _bottom_z(s, y)
+    d = 0.004
+    fs = (_bottom_z(s + d, y) - _bottom_z(s - d, y)) / (2 * d)
+    fy = (_bottom_z(s, y + d) - _bottom_z(s, max(y - d, 0.0))) / (y + d - max(y - d, 0.0))
+    n = Vector((fs, fy, -1.0)).normalized()
+    p = Vector((s, y, z)) + n * off
+    return P(p.x, sign * p.y, p.z)
+
+
 def front_s(y, z, lo=3.80, hi=4.70):
     """Station on the cockpit front slope where the roof passes (y, z)."""
     for _ in range(30):
@@ -107,6 +125,27 @@ def rrect(a0, a1, b0, b1, r, n=40):
             t = math.radians(st + 90 * i / (k - 1))
             pts.append((ca + r * math.cos(t), cb + r * math.sin(t)))
     return pts
+
+
+def rpoly(pts, r, n=6):
+    """Closed polygon with filleted corners (counter-clockwise or not)."""
+    a = [np.asarray(p, float) for p in pts]
+    out = []
+    m = len(a)
+    for i in range(m):
+        p0, p1, p2 = a[i - 1], a[i], a[(i + 1) % m]
+        u, v = p0 - p1, p2 - p1
+        lu, lv = np.linalg.norm(u), np.linalg.norm(v)
+        u, v = u / lu, v / lv
+        ang = math.acos(max(-1.0, min(1.0, float(u @ v))))
+        d = min(r / math.tan(ang / 2), 0.45 * lu, 0.45 * lv)
+        q0, q2 = p1 + u * d, p1 + v * d
+        for k in range(n + 1):
+            t = k / n
+            # quadratic Bezier through the corner
+            q = (1 - t) ** 2 * q0 + 2 * t * (1 - t) * p1 + t * t * q2
+            out.append((float(q[0]), float(q[1])))
+    return out
 
 
 def oval(a0, a1, b0, b1, n=40):
@@ -249,6 +288,10 @@ def side_mapper(sign):
     return lambda s, z, off: side_point(s, z, sign, off)
 
 
+def bottom_mapper(sign):
+    return lambda s, y, off: bottom_point(s, y, sign, off)
+
+
 def front_mapper(sign):
     return lambda y, z, off: front_point(y, z, sign, off)
 
@@ -305,12 +348,32 @@ def cockpit_panes():
         for (s0, s1) in C["upper"]:
             zt = min(S.TOP(s0), S.TOP(s1))
             panes.append(("side", sign, rrect(s0, s1, C["lower_top"] + 0.07, zt - 0.09, 0.025, 24)))
+        # raked side panel of the windscreen
+        panes.append(("side", sign, rpoly(C["side_panel"], 0.03)))
         # windshield: two rows, three panes per side
         ys = [(0.04, 0.34), (0.40, 0.66), (0.72, 0.90)]
         for (y0, y1) in ys:
-            panes.append(("front", sign, rrect(y0, y1, 4.31, 4.50, 0.02, 20)))
-            panes.append(("front", sign, rrect(y0, y1, 4.55, 4.66, 0.02, 20)))
+            for (z0, z1) in C["front_rows"]:
+                panes.append(("front", sign, rrect(y0, y1, z0, z1, 0.02, 20)))
     return panes
+
+
+# bomb-aimer's window on the raked chin: one wide window (~0.75 m) split by a
+# mullion on the keel line (Kanoya head-on photo); (s, |y|) corners per pane
+CHIN_WINDOWS = [((0.27, 0.035), (0.55, 0.035), (0.55, 0.38), (0.27, 0.34))]
+
+
+def chin_windows(coll, mats, depth=0.04, game=True):
+    """Bomb-aimer's window on the raked chin under the bow cap (two panes)."""
+    cutters, glass = [], []
+    for k, poly in enumerate(CHIN_WINDOWS):
+        ol = rpoly(poly, 0.03)
+        for sign, sx in ((1, "L"), (-1, "R")):
+            mp = bottom_mapper(sign)
+            cutters.append(opening_cutter(f"cut_chin{k}{sx}", coll, ol, mp, depth, mat_bottom=mats["interior"]))
+            if game:
+                glass.append(glass_patch(f"ChinWindow_{k}_{sx}_Glass", coll, ol, mp, 0.008, mats["glass"]))
+    return cutters, glass
 
 
 def cockpit(coll, mats, depth=0.06, game=True):
@@ -416,29 +479,135 @@ def section_frames(name, coll, ob, planes, mat, r=0.02, skip_normals=(), step=0.
     return out
 
 
-def bow_turret(coll, mats):
+def _cap_geom():
     B = S.BOW_TURRET
-    c = P(B["s"], 0, B["z"])
-    r = B["r"]
+    sr = S.S_RING
+    zb, zf, zt = B["z_bottom"], B["z_front"], S.TOP(sr)
+    d0, db = sr - B["s_front"], B["depth_bottom"]
+    return sr, zb, zf, zt, d0, db
+
+
+def cap_point(phi, psi, off=0.0, back=0.0):
+    """Bow cap surface. phi in [-pi/2, pi/2]: side-profile angle (bottom ->
+    front -> top); psi in [0, pi]: plan angle (port ring -> nose -> starboard
+    ring). back: shift of the ring plane (s) for the solid's rear face."""
+    sr, zb, zf, zt, d0, db = _cap_geom()
+    if phi >= 0:
+        z = zf + (zt - zf) * math.sin(phi)
+        d = d0 * math.cos(phi)
+    else:
+        z = zf + (zf - zb) * math.sin(phi)
+        d = db + (d0 - db) * math.cos(phi)
+    w = H.ring_halfwidth(min(z, zt - 1e-4))
+    s = sr - back - d * math.sin(psi)
+    y = w * math.cos(psi)
+    p = Vector((s, y, z))
+    if off:
+        e = 1e-3
+        a = Vector(_cap_raw(phi + e, psi)) - Vector(_cap_raw(phi - e, psi))
+        b = Vector(_cap_raw(phi, psi + e)) - Vector(_cap_raw(phi, psi - e))
+        n = a.cross(b)
+        if n.length > 1e-9:
+            n.normalize()
+            if n.dot(Vector((-math.sin(psi), math.cos(psi), 0.3 * math.sin(phi)))) < 0:
+                n = -n
+            p = p + n * off
+    return P(p.x, p.y, p.z)
+
+
+def _cap_raw(phi, psi):
+    sr, zb, zf, zt, d0, db = _cap_geom()
+    phi = max(-math.pi / 2, min(math.pi / 2, phi))
+    if phi >= 0:
+        z = zf + (zt - zf) * math.sin(phi)
+        d = d0 * math.cos(phi)
+    else:
+        z = zf + (zf - zb) * math.sin(phi)
+        d = db + (d0 - db) * math.cos(phi)
+    w = H.ring_halfwidth(min(z, zt - 1e-4))
+    return (sr - d * math.sin(psi), w * math.cos(psi), z)
+
+
+def bow_cap_solid(name, coll, mat, mat_back, back=0.004, lift=0.002, n_phi=28, n_psi=36):
+    """Closed glazed cap: curved shell + flat bottom + flat rear face."""
+    sr, zb, zf, zt, d0, db = _cap_geom()
+    bm = bmesh.new()
+    phis = [-math.pi / 2 + math.pi * k / (n_phi - 1) for k in range(n_phi)]
+    psis = [math.pi * j / (n_psi - 1) for j in range(n_psi)]
+    rows = []
+    for phi in phis[:-1]:
+        row = []
+        for j, psi in enumerate(psis):
+            # only the ring columns move with `back` (print: overlap into the hull)
+            v = cap_point(phi, psi, back=back if j in (0, n_psi - 1) else 0.004)
+            if phi <= -math.pi / 2 + 1e-9:
+                v.z += lift
+            row.append(bm.verts.new(v))
+        rows.append(row)
+    pole = bm.verts.new(P(sr - back, 0.0, zt))
+    for r0, r1 in zip(rows[:-1], rows[1:]):
+        for j in range(n_psi - 1):
+            bm.faces.new((r0[j], r0[j + 1], r1[j + 1], r1[j]))
+    last = rows[-1]
+    for j in range(n_psi - 1):
+        bm.faces.new((last[j], last[j + 1], pole))
+    fb = bm.faces.new(list(reversed(rows[0])))
+    back_loop = [r[0] for r in rows] + [pole] + [r[-1] for r in reversed(rows)]
+    fr = bm.faces.new(back_loop)
+    fr.material_index = 1
+    ob = mk.to_object(name, bm, coll, mat, 60.0)
+    ob.data.materials.append(mat_back)
+    return ob
+
+
+def bow_turret(coll, mats, game=True):
+    """Glazed bow cap of the restored No.426: a deep rounded cap on a flat
+    bottom, with a ring frame, a horizontal band at the front-most height,
+    ribs in the upper half and crossed diagonals in the lower half; 20 mm
+    cannon through the front."""
+    B = S.BOW_TURRET
+    sr, zb, zf, zt, d0, db = _cap_geom()
     objs = []
-    glass = dome("BowTurret_Glass", coll, c, r, mats["glass"], axis="Y")
-    objs.append(glass)
-    # frames: latitude rings (in planes normal to the axis) and meridians
-    for k, la in enumerate((25, 52, 75)):
-        rr = r * math.cos(math.radians(la)) + 0.004
-        y = -r * math.sin(math.radians(la))
-        objs.append(frame_arc(f"BowTurret_FrameRing{k}", coll,
-                              [c + Vector((rr * math.cos(t), y, rr * math.sin(t))) for t in np.linspace(0, 2 * math.pi, 41)],
-                              mats["frame"]))
-    for k, lo in enumerate(np.linspace(0, 2 * math.pi, 9)[:-1]):
-        pts = []
-        for la in np.linspace(0, 88, 12):
-            rr = (r + 0.004) * math.cos(math.radians(la))
-            pts.append(c + Vector((rr * math.cos(lo), -(r + 0.004) * math.sin(math.radians(la)), rr * math.sin(lo))))
-        objs.append(frame_arc(f"BowTurret_FrameRib{k}", coll, pts, mats["frame"]))
-    objs.append(gun("BowTurret_Gun", coll, c + Vector((0, -0.2, -0.05)), Vector((0, -1, -0.05)), 1.15, mats))
-    cutter = dome("cut_bow", coll, c, r - 0.01, None, axis="Y")
-    return objs, [cutter]
+    if game:
+        objs.append(bow_cap_solid("BowTurret_Glass", coll, mats["glass"], mats["interior"]))
+    else:
+        objs.append(bow_cap_solid("BowTurret_Glass", coll, mats["glass"], mats["interior"], back=-0.03,
+                                  lift=-0.03))
+    fr = mats["frame"]
+    hp = math.pi / 2
+
+    def curve(f, n=40):
+        return [f(k / (n - 1)) for k in range(n)]
+
+    # ring frame along the bulkhead and the bottom edge
+    objs.append(frame_arc("BowTurret_FrameRing", coll,
+                          curve(lambda t: cap_point(-hp + 2 * hp * t, 0.0, 0.012)) +
+                          curve(lambda t: cap_point(hp - 2 * hp * t, math.pi, 0.012))[1:], fr, 0.03))
+    objs.append(frame_arc("BowTurret_FrameBase", coll,
+                          curve(lambda t: cap_point(-hp + 0.02, math.pi * t, 0.012)), fr, 0.026))
+    # horizontal band at the front-most height and one in the upper half
+    for k, ph in enumerate((0.0, 0.85)):
+        objs.append(frame_arc(f"BowTurret_FrameBand{k}", coll,
+                              curve(lambda t, ph=ph: cap_point(ph, 0.04 + (math.pi - 0.08) * t, 0.010)),
+                              fr, 0.024 if k == 0 else 0.018))
+    # upper ribs
+    for k, ps in enumerate((hp - 0.55, hp, hp + 0.55)):
+        objs.append(frame_arc(f"BowTurret_FrameRib{k}", coll,
+                              curve(lambda t, ps=ps: cap_point(0.0 + (hp - 0.06) * t, ps, 0.010), 24),
+                              fr, 0.016))
+    # crossed diagonals in the lower half, each side
+    for sx, flip in (("L", False), ("R", True)):
+        for k, (a, b) in enumerate((((-0.12, 0.10), (-1.35, 1.05)), ((-1.35, 0.12), (-0.12, 1.05)))):
+            def f(t, a=a, b=b, flip=flip):
+                ph = a[0] + (b[0] - a[0]) * t
+                ps = a[1] + (b[1] - a[1]) * t
+                return cap_point(ph, math.pi - ps if flip else ps, 0.010)
+            objs.append(frame_arc(f"BowTurret_FrameDiag_{sx}{k}", coll, curve(f, 24), fr, 0.016))
+    # 20 mm cannon through the front
+    gz = B["gun_z"]
+    base = P(sr - d0 + 0.25, 0, gz)
+    objs.append(gun("BowTurret_Gun", coll, base, Vector((0, -1, -0.04)), 1.15, mats))
+    return objs, []
 
 
 def dorsal_turret(coll, mats):
@@ -561,11 +730,15 @@ def blisters(coll, mats):
 def astrodome(coll, mats):
     A = S.ASTRODOME
     s = A["s"]
-    c = P(s, 0, S.TOP(s) - 0.05)
-    objs = [dome("Astrodome_Glass", coll, c, A["r"], mats["glass"], axis="Z", lat0=0, lat1=90, sz=0.75)]
-    objs.append(frame_arc("Astrodome_Frame", coll,
-                          [c + Vector(((A["r"] + 0.01) * math.cos(t), (A["r"] + 0.01) * math.sin(t), 0.05))
-                           for t in np.linspace(0, 2 * math.pi, 33)], mats["frame"], 0.025))
+    # base sunk 4.5 cm so the dome meets the curved deck on a clean line
+    # (at 3 cm its rim ring touched the deck along an edge: non-manifold union)
+    c = P(s, 0, S.TOP(s) - 0.045)
+    objs = [dome("Astrodome_Glass", coll, c, A["r"], mats["glass"], axis="Z", lat0=0, lat1=90, sz=0.95)]
+    # base ring as a closed torus (a tube along a closed polyline would leave
+    # two coincident end caps, which breaks the print union)
+    ring = [(0.025 * math.cos(a), A["r"] + 0.01 + 0.025 * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 11)[:-1]]
+    objs.append(mk.revolve_profile("Astrodome_Frame", coll, ring, c + Vector((0, 0, 0.065)), Vector((0, 0, 1)),
+                                   mats["frame"], seg=40, closed=True, smooth=60.0))
     return objs
 
 
@@ -576,11 +749,17 @@ def gun(name, coll, base, direction, length, mats):
     return mk.revolve_profile(name, coll, prof, base, d, mats["gun"], seg=14, smooth=50.0)
 
 
-def build_turrets(coll, mats):
+def build_turrets(coll, mats, game=True):
     objs, cutters = [], []
-    for f in (bow_turret, dorsal_turret, tail_turret, blisters):
+    o, c = bow_turret(coll, mats, game)
+    objs += o
+    cutters += c
+    for f in (dorsal_turret, tail_turret, blisters):
         o, c = f(coll, mats)
         objs += o
         cutters += c
     objs += astrodome(coll, mats)
+    c, g = chin_windows(coll, mats, game=game)
+    cutters += c
+    objs += g
     return objs, cutters

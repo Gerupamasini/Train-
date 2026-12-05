@@ -459,17 +459,27 @@ def paint_misc(p, oid, names):
     is_cowl = sel("Cowl_", "CowlFlaps_", "CarbIntake_", "OilScoop_", "Nacelle_")
     # floats: green deck, light grey bottom
     p.fill(GREY_B, (is_float & (n[..., 2] < -0.25)).astype(np.float32))
-    # engine cowlings and nacelles are a weathered metallic grey on T-31
-    p.fill(COWL_GREY, is_cowl.astype(np.float32))
-    p.metal = np.where(is_cowl, 0.45, p.metal)
-    p.rough = np.where(is_cowl, 0.42, p.rough)
+    # engine cowlings and nacelles on T-31: dark green above the thrust line,
+    # weathered metallic grey below it (Kanoya photos)
+    grey = is_cowl * np.clip(0.5 - n[..., 2] / 0.12, 0, 1)
+    p.fill(COWL_GREY, grey.astype(np.float32))
+    p.metal = np.where(is_cowl, 0.15 + 0.30 * grey, p.metal)
+    p.rough = np.where(is_cowl, 0.50 - 0.08 * grey, p.rough)
     p.fill(STRUT_GREY, is_strut.astype(np.float32))
     p.metal = np.where(is_strut, 0.55, p.metal)
-    # cowling and nacelle seams
-    p.seam(line_mask(s, 0.48, 0.003) * is_cowl)
-    p.seam(line_mask(s, 0.55, 0.003, 0.1) * is_float)
-    p.rivets(dots(s, z, 0.48, 0.05, 0.004, off_a=0.02) * is_cowl)
-    # exhaust soot along the nacelle sides
+    # cowling joints (ring, panel joint, flaps) and nacelle frames
     for e in S.ENGINES:
-        st = np.exp(-((np.abs(y) - e["b"] - 0.7) / 0.25) ** 2) * np.clip((s - (e["s_tip"] + 2.3)) / 0.4, 0, 1)
+        lip = e["s_tip"] + 0.66
+        near = is_cowl * (np.abs(np.abs(y) - e["b"]) < 1.2)
+        for x in (0.30, 0.64, S.COWL_LEN, S.COWL_LEN + S.COWL_FLAP_LEN):
+            p.seam(np.exp(-((s - lip - x) / 0.004) ** 2) * near)
+        p.seam(line_mask(s - lip, 0.45, 0.003) * near * (s > lip + S.COWL_LEN + S.COWL_FLAP_LEN + 0.2))
+        p.rivets(dots(s - lip, z, 0.45, 0.05, 0.004, off_a=0.02) * near * (s > lip + 1.6))
+    p.seam(line_mask(s, 0.55, 0.003, 0.1) * is_float)
+    # exhaust soot streaking aft from the outlets on both sides of the cowl
+    for e in S.ENGINES:
+        lip = e["s_tip"] + 0.66
+        side = np.exp(-((np.abs(np.abs(y) - e["b"]) - 0.62) / 0.22) ** 2)
+        band = np.exp(-((z - e["z"] + 0.15) / 0.45) ** 2)
+        st = side * band * np.clip((s - lip - 1.05) / 0.25, 0, 1) * np.exp(-np.clip(s - lip - 1.3, 0, None) / 1.6)
         p.base = mix(p.base, np.array([0.04, 0.035, 0.03], np.float32), 0.4 * p.weather * st * is_cowl)

@@ -23,14 +23,19 @@ WING_AREA = 160.0
 # ---------------------------------------------------------------------------
 # hull
 # ---------------------------------------------------------------------------
+S_NOSE = 0.15            # front of the chin (under the bow glazing)
+S_RING = 0.58            # bow bulkhead ring: the glazed bow cap sits in front of it
 S_STEP1 = 11.26          # main step (forebody keel ends)
 S_STEP2 = 17.02          # rear step
 S_HULL_END = 27.63       # front frame of the tail turret
 S_TAIL_TIP = 28.09       # rear of the tail turret glazing
 
 # keel (bottom centre line)
+# (Kanoya photos: the chin under the bow cap rakes aft at about 53 deg from
+#  z 2.97 at s 0.15 down to the forefoot at s ~0.8)
 KEEL_FWD = table([
-    (0.12, 2.78), (0.34, 2.51), (0.55, 2.26), (0.75, 2.04), (0.95, 1.87), (1.35, 1.60),
+    (0.15, 2.95), (0.25, 2.83), (0.35, 2.69), (0.45, 2.55), (0.58, 2.37), (0.75, 2.14),
+    (0.95, 1.90), (1.35, 1.61),
     (1.76, 1.38), (2.16, 1.22), (2.57, 1.09), (2.97, 0.98), (3.38, 0.88), (4.18, 0.71),
     (4.99, 0.57), (5.80, 0.45), (6.61, 0.36), (7.42, 0.28), (8.23, 0.21), (9.03, 0.16),
     (9.84, 0.11), (10.65, 0.055), (11.26, 0.0)])
@@ -40,7 +45,8 @@ KEEL_TAIL = table([(17.02, 0.665), (19.54, 1.28), (23.59, 2.27), (27.22, 3.16), 
 
 # chine (outer bottom edge) height
 CHINE_FWD = table([
-    (0.12, 2.80), (0.55, 2.40), (0.80, 2.12), (1.05, 2.02), (1.35, 1.95), (1.76, 1.83), (2.16, 1.74),
+    (0.15, 2.955), (0.25, 2.85), (0.35, 2.73), (0.45, 2.60), (0.58, 2.44), (0.80, 2.19),
+    (1.05, 2.04), (1.35, 1.95), (1.76, 1.83), (2.16, 1.74),
     (2.57, 1.63), (2.97, 1.53), (3.38, 1.42), (4.18, 1.24), (4.99, 1.08), (5.80, 0.95),
     (6.61, 0.84), (7.42, 0.76), (8.23, 0.70), (9.03, 0.64), (9.84, 0.59), (10.65, 0.54),
     (11.26, 0.51)])
@@ -51,8 +57,9 @@ CHINE_TAIL = table([(17.02, 1.10), (19.54, 1.64), (21.56, 2.07), (23.59, 2.50), 
 
 # chine half-beam (plan view outline)
 BEAM_FWD = table([
-    (0.12, 0.26), (0.34, 0.50), (0.65, 0.65), (0.95, 0.77), (1.25, 0.86), (1.56, 0.94),
-    (1.86, 1.00), (2.16, 1.06), (2.47, 1.12), (2.77, 1.175), (3.07, 1.22), (3.38, 1.275),
+    (0.15, 0.03), (0.20, 0.30), (0.25, 0.40), (0.35, 0.52), (0.45, 0.58), (0.58, 0.61),
+    (0.80, 0.70), (0.95, 0.77), (1.25, 0.87), (1.56, 0.95),
+    (1.86, 1.01), (2.16, 1.07), (2.47, 1.125), (2.77, 1.175), (3.07, 1.22), (3.38, 1.275),
     (3.68, 1.315), (3.98, 1.345), (4.28, 1.38), (4.59, 1.405), (4.89, 1.44), (5.19, 1.465),
     (5.50, 1.485), (6.10, 1.505), (6.71, 1.525), (8.8, 1.525), (10.5, 1.52), (11.26, 1.515)])
 BEAM_AFT = table([(11.26, 1.47), (12.3, 1.42), (13.5, 1.34), (14.5, 1.25), (15.5, 1.16),
@@ -63,30 +70,32 @@ BEAM_TAIL = table([(17.02, 1.10), (18.33, 1.04), (19.54, 0.965), (20.76, 0.90), 
 
 # top centre line (deck / roof); the cockpit glazing is part of the hull
 TOP = table([
-    (0.12, 3.40), (0.34, 3.64), (0.55, 3.74), (0.95, 3.81), (1.35, 3.90), (1.76, 3.97),
-    (2.16, 4.03), (2.57, 4.08), (2.97, 4.13), (3.38, 4.19), (3.78, 4.24), (3.97, 4.27),
-    (4.44, 4.70), (4.89, 4.82), (5.6, 4.95), (6.47, 5.06), (7.4, 5.10), (9.0, 5.10),
+    (0.58, 4.03), (0.95, 4.05), (1.35, 4.08), (1.76, 4.12), (2.16, 4.16), (2.57, 4.21),
+    (2.97, 4.26), (3.38, 4.31), (3.78, 4.36), (3.97, 4.40),
+    (4.40, 4.79), (4.89, 4.85), (5.6, 4.95), (6.47, 5.05), (7.4, 5.09), (9.0, 5.10),
     (12.0, 5.06), (15.5, 4.97), (17.5, 4.89), (19.54, 4.84), (21.56, 4.77), (23.18, 4.72),
     (25.0, 4.69), (26.6, 4.69), (27.63, 4.72)])
 
 # side "shoulder": height where the near-vertical side turns into the roof
 SHOULDER_Z = table([
-    (0.12, 3.05), (0.55, 3.10), (1.0, 3.18), (2.0, 3.32), (3.0, 3.45), (3.9, 3.62),
-    (4.4, 4.05), (5.0, 4.32), (6.5, 4.42), (7.4, 4.30), (8.5, 3.95), (11.0, 3.90),
+    (0.58, 3.30), (1.0, 3.36), (2.0, 3.47), (3.0, 3.58), (3.9, 3.72),
+    (4.4, 4.08), (5.0, 4.32), (6.5, 4.42), (7.4, 4.30), (8.5, 3.95), (11.0, 3.90),
     (15.5, 3.85), (19.5, 3.80), (23.0, 3.85), (26.0, 3.95), (27.63, 4.05)])
 # side half-width at the shoulder
+# (fuller upper hull: the sides stay nearly vertical up to a large-radius
+#  shoulder, Kanoya nose and front-quarter photos)
 SHOULDER_B = table([
-    (0.12, 0.24), (0.34, 0.44), (0.65, 0.58), (0.95, 0.68), (1.5, 0.82), (2.2, 0.95),
-    (3.0, 1.06), (3.9, 1.14), (4.4, 1.17), (5.5, 1.22), (6.7, 1.27), (8.0, 1.31),
+    (0.58, 0.595), (0.80, 0.68), (1.0, 0.75), (1.5, 0.88), (2.2, 1.01),
+    (3.0, 1.13), (3.9, 1.21), (4.4, 1.235), (5.5, 1.26), (6.7, 1.285), (8.0, 1.31),
     (11.0, 1.33), (12.3, 1.31), (13.5, 1.26), (14.5, 1.19), (15.5, 1.12), (17.02, 1.07),
     (19.54, 0.94), (21.97, 0.82), (24.39, 0.72), (26.01, 0.60), (27.63, 0.52)])
 # roundness of the roof (superellipse exponent: 2 = ellipse, larger = boxier)
-ROOF_N = table([(0.12, 2.0), (2.0, 2.1), (3.9, 2.4), (4.6, 3.2), (6.8, 3.3), (7.6, 2.4),
+ROOF_N = table([(0.58, 2.15), (2.0, 2.3), (3.9, 2.5), (4.6, 3.2), (6.8, 3.3), (7.6, 2.4),
                 (12.0, 2.3), (20.0, 2.2), (27.63, 2.1)])
 # bottom concavity (1 = straight V, >1 = hollow); side flare exponent above the chine
-BOTTOM_P = table([(0.12, 1.0), (1.0, 1.55), (3.0, 1.45), (7.0, 1.30), (11.26, 1.22),
+BOTTOM_P = table([(0.15, 1.0), (0.58, 1.25), (1.0, 1.55), (3.0, 1.45), (7.0, 1.30), (11.26, 1.22),
                   (17.02, 1.15), (27.63, 1.05)])
-SIDE_Q = table([(0.12, 1.6), (1.0, 2.6), (2.5, 2.5), (5.0, 1.9), (8.0, 1.45), (11.26, 1.35),
+SIDE_Q = table([(0.15, 1.2), (0.58, 1.5), (1.0, 1.9), (2.5, 1.9), (5.0, 1.7), (8.0, 1.45), (11.26, 1.35),
                 (17.02, 1.2), (27.63, 1.1)])
 
 # spray-suppression strakes (かつおぶし) on the forebody bottom
@@ -138,12 +147,18 @@ ENGINES = [  # (b, spinner tip station, thrust-line z)
     dict(name="Inner", b=3.22, s_tip=6.92, z=4.93),
     dict(name="Outer", b=7.27, s_tip=7.11, z=5.24),
 ]
-COWL_D = 1.50            # cowling outer diameter
-COWL_LEN = 1.45          # cowling length (front lip to cowl flaps)
+COWL_D = 1.50            # cowling outer diameter (H8K3 front view 1.49 m)
+COWL_LEN = 1.20          # cowling: front lip to the cowl flaps
+COWL_FLAP_LEN = 0.25     # closed cowl flaps (flush on the Kanoya airframe)
+COWL_OPEN_D = 1.16       # inside of the lip (photos 1.1-1.15 m, drawing 1.14 m engine face)
 PROP_D = 3.40            # four-blade constant-speed propeller
-SPINNER_LEN = 0.62
-SPINNER_D = 0.52
-NACELLE_END = 11.35      # aft end of the nacelle fairing (station)
+SPINNER_DOME = 0.36      # red dome (Kanoya: blunt, ~0.54 m diameter)
+SPINNER_LEN = 0.62       # dome + brown propeller hub behind it
+SPINNER_D = 0.54
+# nacelle afterbody: full diameter back to the wing leading edge, upper part
+# faired into the wing top within ~1.5 m, the lower part a shallow tub under
+# the wing ending this far behind the leading edge (H8K2 plan view)
+NACELLE_TAIL = {"Inner": 2.79, "Outer": 2.22}
 
 # ---------------------------------------------------------------------------
 # tail
@@ -168,12 +183,17 @@ FLOAT = dict(b=12.45, s_nose=8.55, length=4.70, beam=0.95, depth=0.86, z_bottom=
 # ---------------------------------------------------------------------------
 # turrets and glazing
 # ---------------------------------------------------------------------------
-BOW_TURRET = dict(s=0.58, z=3.22, r=0.50)
+# glazed bow cap (Kanoya No.426): sits on the bulkhead ring at S_RING and on a
+# flat shelf (top of the chin) at z_bottom; front-most at z_front, s_front.
+# Side profile: elliptic above z_front, rounded corner below (depth_bottom =
+# length of the flat bottom). Plan sections are ellipses through the ring.
+BOW_TURRET = dict(s_front=-0.04, z_bottom=2.97, z_front=3.42, depth_bottom=0.43,
+                  gun_z=3.40)
 DORSAL_TURRET = dict(s=17.66, r=0.62, ring_h=0.10)
 TAIL_TURRET = dict(s0=27.63, s1=28.09, z0=3.33, z1=4.95, half=0.55,
                    glass_z0=3.80, glass_zm=4.15, corner_y=0.26)
 BLISTER = dict(s0=15.25, s1=16.70, z0=3.55, z1=4.42)
-ASTRODOME = dict(s=6.6, r=0.36)
+ASTRODOME = dict(s=6.16, r=0.33)
 
 # ---------------------------------------------------------------------------
 # windows / hatches on the hull sides.
@@ -185,17 +205,18 @@ ASTRODOME = dict(s=6.6, r=0.36)
 # starboard side from the Kanoya photos (nose detail, Kanoya01 side view).
 # ---------------------------------------------------------------------------
 WINDOWS = [
-    # nose – small windows behind the bow turret, just under the deck edge
-    dict(side="B", s0=0.55, s1=0.74, z0=3.45, z1=3.60, shape="rrect", r=0.03, kind="window"),
-    dict(side="B", s0=0.84, s1=1.14, z0=3.51, z1=3.62, shape="rrect", r=0.03, kind="window"),
-    # bombardier / navigator windows: two stacked, one lower and further aft
-    # (positions back-projected from the Kanoya photograph with a fitted camera)
-    dict(side="B", s0=0.82, s1=1.12, z0=2.68, z1=2.93, shape="rrect", r=0.035, kind="window"),
-    dict(side="B", s0=0.82, s1=1.12, z0=2.33, z1=2.49, shape="rrect", r=0.03, kind="window"),
-    dict(side="B", s0=1.31, s1=1.66, z0=1.98, z1=2.23, shape="rrect", r=0.035, kind="window"),
+    # nose – small windows behind the bow cap ring, just under the deck edge
+    dict(side="B", s0=0.68, s1=0.87, z0=3.70, z1=3.84, shape="rrect", r=0.03, kind="window"),
+    dict(side="B", s0=0.98, s1=1.22, z0=3.74, z1=3.86, shape="rrect", r=0.03, kind="window"),
+    # bombardier / navigator windows: two stacked in a framed panel, one lower
+    # and further aft (heights measured against the deck and the chine on the
+    # Kanoya01 side view and the nose close-up)
+    dict(side="B", s0=0.84, s1=1.14, z0=2.98, z1=3.25, shape="rrect", r=0.035, kind="window"),
+    dict(side="B", s0=0.86, s1=1.14, z0=2.60, z1=2.80, shape="rrect", r=0.03, kind="window"),
+    dict(side="B", s0=1.33, s1=1.68, z0=2.22, z1=2.44, shape="rrect", r=0.035, kind="window"),
     # radio operator's windows, starboard pair
-    dict(side="S", s0=2.36, s1=2.83, z0=2.25, z1=2.49, shape="rrect", r=0.04, kind="window"),
-    dict(side="S", s0=2.94, s1=3.30, z0=2.25, z1=2.49, shape="rrect", r=0.04, kind="window"),
+    dict(side="S", s0=2.36, s1=2.83, z0=2.50, z1=2.74, shape="rrect", r=0.04, kind="window"),
+    dict(side="S", s0=2.94, s1=3.30, z0=2.50, z1=2.74, shape="rrect", r=0.04, kind="window"),
     # forward entry door with porthole (port)
     dict(side="P", s0=3.44, s1=3.98, z0=2.24, z1=3.40, shape="oval", kind="door",
          port=dict(s=3.73, z=3.19, r=0.13)),
@@ -214,12 +235,18 @@ WINDOWS = [
 ]
 
 # cockpit glazing (side view outline, port & starboard identical)
+# (pane stations measured on the Kanoya01 side view; the raked side panel of
+#  the windscreen runs from the deck corner back to the first side pane)
 COCKPIT = dict(
-    s_windshield=3.97, s_roof_front=4.44, s_rear=7.21, sill_z0=3.96, sill_z1=4.03,
-    # lower row panes (s0, s1) – separated by 0.05 m frames
-    lower=[(4.44, 5.42), (5.52, 6.25), (6.33, 6.70), (6.76, 7.12)],
+    s_windshield=3.97, s_roof_front=4.40, s_rear=7.21, sill_z0=3.96, sill_z1=4.03,
+    # lower row panes (s0, s1) – separated by 0.03-0.05 m frames
+    lower=[(4.66, 5.08), (5.12, 5.45), (5.49, 5.78), (5.83, 6.09), (6.13, 6.37), (6.41, 6.65),
+           (6.70, 6.87), (6.91, 7.10)],
     lower_top=4.52,
-    upper=[(4.62, 4.93), (5.05, 5.44), (5.48, 5.75), (5.80, 6.15), (6.19, 6.48)],
+    upper=[(4.78, 5.07), (5.16, 5.75), (5.87, 6.21), (6.30, 6.62)],
+    # windscreen side panel (s, z) corners and the two rows of front panes (z)
+    side_panel=[(4.25, 4.22), (4.61, 4.09), (4.61, 4.70), (4.43, 4.73)],
+    front_rows=[(4.46, 4.60), (4.64, 4.74)],
 )
 
 PAINT = dict(
@@ -249,6 +276,6 @@ DRAFT_MARKS = dict(first=0.45, pitch=0.535, n=51)
 # aerial wires between mast heads / fixed points (s, y, z).  The two short
 # masts either side of the dorsal turret were measured on the Kanoya photos
 # (aft mast base s = 19.29 m, top z = 5.63 m, arm 0.4 m aft).
-MASTS = (("Mast_Fwd", 2.45, 0.95, 0.18, 0.30), ("Mast_Main", 7.70, 1.15, 0.10, 0.0),
+MASTS = (("Mast_Fwd", 2.45, 0.95, 0.08, 0.30), ("Mast_Main", 7.05, 1.28, 0.05, 0.0),
          ("Mast_DorsalFwd", 16.40, 0.78, 0.0, 0.0), ("Mast_DorsalAft", 19.29, 0.80, -0.03, -0.38))
 AERIALS = (("Mast_Main", "Mast_DorsalFwd"), ("Mast_DorsalAft", (24.80, 0.0, 8.25)))

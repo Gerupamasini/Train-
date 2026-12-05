@@ -7,6 +7,7 @@ import numpy as np
 from mathutils import Matrix, Vector
 
 from geom import loft
+from lib import bl
 
 
 def to_object(name, bm, coll, mat=None, smooth_angle=None):
@@ -190,3 +191,31 @@ def streamline_strut(name, coll, p0, p1, chord, thick, mat=None, chord_dir=Vecto
             ring.append(p + c * (chord * (0.35 - x)) + side * (chord * z))
         rings.append(ring)
     return solid_loft(name, coll, rings, mat, "flat", "flat", smooth=60.0)
+
+
+def boolean(target, cutters, op="DIFFERENCE"):
+    """Boolean (MANIFOLD solver) with material transfer from the cutters, so
+    recess walls and bottoms take the cutter's material. Cutters are deleted."""
+    if not cutters:
+        return target
+    tmpc = bpy.data.collections.new("_cut_tmp")
+    bpy.context.scene.collection.children.link(tmpc)
+    for c in cutters:
+        for uc in list(c.users_collection):
+            uc.objects.unlink(c)
+        tmpc.objects.link(c)
+    m = target.modifiers.new("cut", "BOOLEAN")
+    m.operation = op
+    m.solver = "MANIFOLD"
+    m.operand_type = "COLLECTION"
+    m.collection = tmpc
+    if hasattr(m, "material_mode"):
+        m.material_mode = "TRANSFER"
+    bl.apply_modifiers(target)
+    for c in list(tmpc.objects):
+        me = c.data
+        bpy.data.objects.remove(c)
+        if me is not None and me.users == 0:
+            bpy.data.meshes.remove(me)
+    bpy.data.collections.remove(tmpc)
+    return target

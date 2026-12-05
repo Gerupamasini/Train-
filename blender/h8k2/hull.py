@@ -4,6 +4,10 @@ Cross-section (half, y >= 0), from the keel round to the top centre line:
   bottom  keel -> chine      y = bc*t,           z = zk + (zc-zk)*t^p   (hollow V)
   side    chine -> shoulder  y = bs+(bc-bs)(1-u)^q, z = zc + (zs-zc)*u (flare)
   roof    shoulder -> top    superellipse, exponent n
+
+Forward of the bow bulkhead ring (s < S_RING) the hull is only the raked chin
+under the glazed bow cap: its top is the flat shelf the cap stands on, whose
+plan outline is the cap's bottom outline (chin_halfwidth).
 """
 import math
 
@@ -16,10 +20,36 @@ from geom import P, loft
 NB, NS, NT = 18, 26, 22        # points per half-section segment (loft)
 
 
+_ring_w = {}
+
+
+def ring_halfwidth(z):
+    """Half-width of the hull section at the bow ring S_RING at height z."""
+    key = round(z, 5)
+    if key not in _ring_w:
+        _ring_w[key] = surface_y(S.S_RING, z)
+    return _ring_w[key]
+
+
+def chin_halfwidth(s):
+    """Plan outline of the shelf under the bow cap (an ellipse quadrant)."""
+    B = S.BOW_TURRET
+    t = (S.S_RING - s) / B["depth_bottom"]
+    return ring_halfwidth(B["z_bottom"]) * math.sqrt(max(0.0, 1.0 - t * t))
+
+
 def params(s, region=None):
     """Section parameters at station s. region: 'fwd','aft','tail' (auto)."""
     if region is None:
         region = "fwd" if s <= S.S_STEP1 else ("aft" if s <= S.S_STEP2 else "tail")
+    if region == "fwd" and s < S.S_RING:
+        zb = S.BOW_TURRET["z_bottom"]
+        zk, zc, bc = S.KEEL_FWD(s), S.CHINE_FWD(s), S.BEAM_FWD(s)
+        zc = min(zc, zb - 0.02)
+        zk = min(zk, zc - 0.002)
+        bs = max(chin_halfwidth(s), 0.004)
+        return dict(zk=zk, zc=zc, bc=max(bc, 0.004), zs=zb - 0.012, bs=bs, zt=zb, n=5.0,
+                    p=S.BOTTOM_P(s), q=S.SIDE_Q(s), region="chin")
     if region == "fwd":
         zk, zc, bc = S.KEEL_FWD(s), S.CHINE_FWD(s), S.BEAM_FWD(s)
     elif region == "aft":
@@ -97,7 +127,8 @@ def surface_normal_y(s, z, region=None):
 def stations():
     """Loft stations with extra density at the bow, windshield and steps."""
     st = list(np.concatenate([
-        np.linspace(0.12, 1.0, 14),
+        S.S_NOSE + (S.S_RING - 0.001 - S.S_NOSE) * (1 - np.cos(np.linspace(0, math.pi / 2, 13))),
+        np.linspace(S.S_RING, 1.0, 9),
         np.linspace(1.0, 3.9, 24)[1:],
         np.linspace(3.9, 4.9, 12)[1:],
         np.linspace(4.9, S.S_STEP1, 50)[1:],
@@ -137,7 +168,7 @@ def build(coll, mat, name="Hull"):
     # nose cap: fan to a point slightly ahead of the first ring
     first = grid[0]
     c = sum((v.co for v in first), first[0].co * 0) / len(first)
-    c.y -= 0.06
+    c.y -= 0.005
     tip = bm.verts.new(c)
     nu = len(first)
     for j in range(nu):

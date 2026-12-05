@@ -29,29 +29,7 @@ import mk                   # noqa: E402
 
 def cut(target, cutters, op="DIFFERENCE"):
     """Boolean with material transfer from the cutters (recess bottoms)."""
-    if not cutters:
-        return target
-    tmpc = bpy.data.collections.new("_cut_tmp")
-    bpy.context.scene.collection.children.link(tmpc)
-    for c in cutters:
-        for uc in list(c.users_collection):
-            uc.objects.unlink(c)
-        tmpc.objects.link(c)
-    m = target.modifiers.new("cut", "BOOLEAN")
-    m.operation = op
-    m.solver = "MANIFOLD"
-    m.operand_type = "COLLECTION"
-    m.collection = tmpc
-    if hasattr(m, "material_mode"):
-        m.material_mode = "TRANSFER"
-    bl.apply_modifiers(target)
-    for c in list(tmpc.objects):
-        me = c.data
-        bpy.data.objects.remove(c)
-        if me is not None and me.users == 0:
-            bpy.data.meshes.remove(me)
-    bpy.data.collections.remove(tmpc)
-    return target
+    return mk.boolean(target, cutters, op)
 
 
 def build(variant="game"):
@@ -71,7 +49,7 @@ def build(variant="game"):
     # --- openings -----------------------------------------------------------
     win_cut, win_glass = G.side_openings(cols["Glazing"], mats, depth_win=0.05 if game else 0.025, game=game)
     ck_cut, ck_glass = G.cockpit(cols["Glazing"], mats, depth=0.05 if game else 0.025, game=game)
-    tur_objs, tur_cut = G.build_turrets(cols["Turrets"], mats)
+    tur_objs, tur_cut = G.build_turrets(cols["Turrets"], mats, game)
     for c in win_cut + ck_cut + tur_cut:
         if c.data.materials and c.data.materials[0] is None:
             c.data.materials[0] = mats["skin"]
