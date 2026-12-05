@@ -1,0 +1,242 @@
+"""Kawanishi H8K2 Type 2 Flying Boat Model 12 (二式飛行艇一二型) – dimensions.
+
+All tables are in the aircraft frame of geom.py:
+  s = station from the nose (m, aft +), y = lateral (m, + port), z = height
+  above the forebody keel at the main step (m).
+
+Sources (see models/h8k2/REFERENCES.md):
+  * spec values: span 38.00 m, length 28.13 m, height 9.15 m, wing 160 m²
+  * hull lines: Commons "Kawanishi H8K3.svg" side/plan/front views, scaled
+    to 49.48 px/m (length) – the H8K3 shares the H8K2 hull; checked against
+    the H8K2 Model 12 3-view with scale bar (the-blueprints.com) and photos
+    of the surviving airframe No.426 (T-31) at JMSDF Kanoya.
+"""
+import math
+
+from geom import table
+
+SPAN = 38.00
+LENGTH = 28.13
+HEIGHT = 9.15
+WING_AREA = 160.0
+
+# ---------------------------------------------------------------------------
+# hull
+# ---------------------------------------------------------------------------
+S_STEP1 = 11.26          # main step (forebody keel ends)
+S_STEP2 = 17.02          # rear step
+S_HULL_END = 27.63       # front frame of the tail turret
+S_TAIL_TIP = 28.09       # rear of the tail turret glazing
+
+# keel (bottom centre line)
+KEEL_FWD = table([
+    (0.12, 2.78), (0.34, 2.51), (0.55, 2.26), (0.75, 2.04), (0.95, 1.87), (1.35, 1.60),
+    (1.76, 1.38), (2.16, 1.22), (2.57, 1.09), (2.97, 0.98), (3.38, 0.88), (4.18, 0.71),
+    (4.99, 0.57), (5.80, 0.45), (6.61, 0.36), (7.42, 0.28), (8.23, 0.21), (9.03, 0.16),
+    (9.84, 0.11), (10.65, 0.055), (11.26, 0.0)])
+KEEL_AFT = table([(11.26, 0.13), (12.27, 0.25), (13.48, 0.35), (14.69, 0.42), (15.91, 0.46),
+                  (16.71, 0.47), (17.02, 0.475)])
+KEEL_TAIL = table([(17.02, 0.665), (19.54, 1.28), (23.59, 2.27), (27.22, 3.16), (27.63, 3.27)])
+
+# chine (outer bottom edge) height
+CHINE_FWD = table([
+    (0.12, 2.80), (0.55, 2.40), (0.80, 2.12), (1.05, 2.02), (1.35, 1.95), (1.76, 1.83), (2.16, 1.74),
+    (2.57, 1.63), (2.97, 1.53), (3.38, 1.42), (4.18, 1.24), (4.99, 1.08), (5.80, 0.95),
+    (6.61, 0.84), (7.42, 0.76), (8.23, 0.70), (9.03, 0.64), (9.84, 0.59), (10.65, 0.54),
+    (11.26, 0.51)])
+CHINE_AFT = table([(11.26, 0.64), (12.27, 0.74), (13.48, 0.84), (14.69, 0.91), (15.91, 0.95),
+                   (16.71, 0.96), (17.02, 0.965)])
+CHINE_TAIL = table([(17.02, 1.10), (19.54, 1.64), (21.56, 2.07), (23.59, 2.50), (25.61, 2.93),
+                    (27.22, 3.27), (27.63, 3.33)])
+
+# chine half-beam (plan view outline)
+BEAM_FWD = table([
+    (0.12, 0.26), (0.34, 0.50), (0.65, 0.65), (0.95, 0.77), (1.25, 0.86), (1.56, 0.94),
+    (1.86, 1.00), (2.16, 1.06), (2.47, 1.12), (2.77, 1.175), (3.07, 1.22), (3.38, 1.275),
+    (3.68, 1.315), (3.98, 1.345), (4.28, 1.38), (4.59, 1.405), (4.89, 1.44), (5.19, 1.465),
+    (5.50, 1.485), (6.10, 1.505), (6.71, 1.525), (8.8, 1.525), (10.5, 1.52), (11.26, 1.515)])
+BEAM_AFT = table([(11.26, 1.47), (12.3, 1.42), (13.5, 1.34), (14.5, 1.25), (15.5, 1.16),
+                  (16.4, 1.125), (17.02, 1.115)])
+BEAM_TAIL = table([(17.02, 1.10), (18.33, 1.04), (19.54, 0.965), (20.76, 0.90), (21.97, 0.84),
+                   (23.18, 0.795), (24.39, 0.74), (25.2, 0.685), (26.01, 0.61), (26.82, 0.55),
+                   (27.63, 0.53)])
+
+# top centre line (deck / roof); the cockpit glazing is part of the hull
+TOP = table([
+    (0.12, 3.40), (0.34, 3.64), (0.55, 3.74), (0.95, 3.81), (1.35, 3.90), (1.76, 3.97),
+    (2.16, 4.03), (2.57, 4.08), (2.97, 4.13), (3.38, 4.19), (3.78, 4.24), (3.97, 4.27),
+    (4.44, 4.70), (4.89, 4.82), (5.6, 4.95), (6.47, 5.06), (7.4, 5.10), (9.0, 5.10),
+    (12.0, 5.06), (15.5, 4.97), (17.5, 4.89), (19.54, 4.84), (21.56, 4.77), (23.18, 4.72),
+    (25.0, 4.69), (26.6, 4.69), (27.63, 4.72)])
+
+# side "shoulder": height where the near-vertical side turns into the roof
+SHOULDER_Z = table([
+    (0.12, 3.05), (0.55, 3.10), (1.0, 3.18), (2.0, 3.32), (3.0, 3.45), (3.9, 3.62),
+    (4.4, 4.05), (5.0, 4.32), (6.5, 4.42), (7.4, 4.30), (8.5, 3.95), (11.0, 3.90),
+    (15.5, 3.85), (19.5, 3.80), (23.0, 3.85), (26.0, 3.95), (27.63, 4.05)])
+# side half-width at the shoulder
+SHOULDER_B = table([
+    (0.12, 0.24), (0.34, 0.44), (0.65, 0.58), (0.95, 0.68), (1.5, 0.82), (2.2, 0.95),
+    (3.0, 1.06), (3.9, 1.14), (4.4, 1.17), (5.5, 1.22), (6.7, 1.27), (8.0, 1.31),
+    (11.0, 1.33), (12.3, 1.31), (13.5, 1.26), (14.5, 1.19), (15.5, 1.12), (17.02, 1.07),
+    (19.54, 0.94), (21.97, 0.82), (24.39, 0.72), (26.01, 0.60), (27.63, 0.52)])
+# roundness of the roof (superellipse exponent: 2 = ellipse, larger = boxier)
+ROOF_N = table([(0.12, 2.0), (2.0, 2.1), (3.9, 2.4), (4.6, 3.2), (6.8, 3.3), (7.6, 2.4),
+                (12.0, 2.3), (20.0, 2.2), (27.63, 2.1)])
+# bottom concavity (1 = straight V, >1 = hollow); side flare exponent above the chine
+BOTTOM_P = table([(0.12, 1.0), (1.0, 1.55), (3.0, 1.45), (7.0, 1.30), (11.26, 1.22),
+                  (17.02, 1.15), (27.63, 1.05)])
+SIDE_Q = table([(0.12, 1.6), (1.0, 2.6), (2.5, 2.5), (5.0, 1.9), (8.0, 1.45), (11.26, 1.35),
+                (17.02, 1.2), (27.63, 1.1)])
+
+# spray-suppression strakes (かつおぶし) on the forebody bottom
+STRAKE = dict(s0=1.35, s1=7.45, t=0.62, width=0.22, height=0.075)
+
+# skeg / heel behind the rear step
+SKEG = dict(s0=17.02, s1=18.85, z_bottom=0.54, half_width=0.10)
+
+# horizontal panel laps on the hull side (heights, m) and frame stations
+SIDE_SEAMS_Z = [1.55, 2.15, 2.75, 3.32, 3.92]
+FRAME_PITCH = 0.98      # skin joints / frames visible as vertical seams
+
+# ---------------------------------------------------------------------------
+# wing (straight taper, rounded tips)
+# ---------------------------------------------------------------------------
+WING_LE = lambda b: 9.054 + 0.0613 * b          # leading edge station at span b
+WING_TE = lambda b: 15.43 - 0.1583 * b          # trailing edge station
+WING_TIP_B = 19.0
+WING_TIP_ROUND = 1.55   # span over which the tip is rounded
+
+
+def wing_lower(b):
+    """z of the lower surface along the 'max thickness' line (front view)."""
+    return 4.49 + 0.105 * (b - 5.73)
+
+
+def wing_upper(b):
+    return 5.46 + 0.044 * (b - 5.73)
+
+
+def wing_chord_plane(b):
+    return 0.5 * (wing_lower(b) + wing_upper(b))
+
+
+def wing_tc(b):
+    c = WING_TE(b) - WING_LE(b)
+    return (wing_upper(b) - wing_lower(b)) / c
+
+
+AILERON = dict(b0=10.6, b1=18.0, chord=0.22)
+FLAP = dict(b0=1.75, b1=10.45, chord=0.24)
+
+# ---------------------------------------------------------------------------
+# engines – Mitsubishi MK4Q Kasei 22, 14-cyl two-row radial
+# ---------------------------------------------------------------------------
+ENGINES = [  # (b, spinner tip station, thrust-line z)
+    dict(name="Inner", b=3.22, s_tip=6.92, z=4.93),
+    dict(name="Outer", b=7.27, s_tip=7.11, z=5.24),
+]
+COWL_D = 1.50            # cowling outer diameter
+COWL_LEN = 1.45          # cowling length (front lip to cowl flaps)
+PROP_D = 3.40            # four-blade constant-speed propeller
+SPINNER_LEN = 0.62
+SPINNER_D = 0.52
+NACELLE_END = 11.35      # aft end of the nacelle fairing (station)
+
+# ---------------------------------------------------------------------------
+# tail
+# ---------------------------------------------------------------------------
+# fin outline (s, z) measured on the H8K3 side view: straight leading edge,
+# round top, straight trailing edge; rudder hinge vertical at s=26.37 with a
+# horn balance at the top.
+FIN_OUTLINE = [(23.18, 4.60), (24.76, 8.10), (24.98, 8.52), (25.40, 8.85),
+               (25.87, 8.92), (26.30, 8.86), (26.68, 8.71), (26.96, 8.31),
+               (27.02, 8.10), (27.57, 4.60)]
+FIN = dict(s_hinge=26.37, horn_z0=7.97, horn_s=26.11, horn_z1=8.45, horn_top=(26.46, 8.75),
+           tc_root=0.105, tc_top=0.085, tab=(26.92, 27.36, 5.30, 6.40))
+TAILPLANE = dict(z=4.84, s_le_root=24.55, s_te_root=27.55, half_span=4.89,
+                 s_le_tip=25.30, s_te_tip=26.95, hinge_root=26.25, hinge_tip=26.30, t=0.10)
+
+# ---------------------------------------------------------------------------
+# wing-tip floats (fixed)
+# ---------------------------------------------------------------------------
+FLOAT = dict(b=12.45, s_nose=8.55, length=4.70, beam=0.95, depth=0.86, z_bottom=1.25,
+             step_frac=0.56)
+
+# ---------------------------------------------------------------------------
+# turrets and glazing
+# ---------------------------------------------------------------------------
+BOW_TURRET = dict(s=0.58, z=3.22, r=0.50)
+DORSAL_TURRET = dict(s=17.66, r=0.62, ring_h=0.10)
+TAIL_TURRET = dict(s0=27.63, s1=28.09, z0=3.33, z1=4.95, half=0.55)
+BLISTER = dict(s0=15.25, s1=16.70, z0=3.55, z1=4.42)
+ASTRODOME = dict(s=6.6, r=0.36)
+
+# ---------------------------------------------------------------------------
+# windows / hatches on the hull sides.
+#   side: 'P' port (+y), 'S' starboard (-y), 'B' both
+#   s0..s1, z0..z1 outline box; shape: rect / rrect / oval / trap(z0b,z1b)
+#   kind: window (glass), slot (vent recess), door (outline + porthole)
+# Port side from the H8K3/H8K2 drawings (port views) and photos
+# (Commons: side gunner detail, ball detail; 2000 Museum of Maritime Science);
+# starboard side from the Kanoya photos (nose detail, Kanoya01 side view).
+# ---------------------------------------------------------------------------
+WINDOWS = [
+    # nose – small windows behind the bow turret, just under the deck edge
+    dict(side="B", s0=0.55, s1=0.74, z0=3.45, z1=3.60, shape="rrect", r=0.03, kind="window"),
+    dict(side="B", s0=0.84, s1=1.14, z0=3.51, z1=3.62, shape="rrect", r=0.03, kind="window"),
+    # bombardier / navigator windows: two stacked, one lower and further aft
+    # (positions back-projected from the Kanoya photograph with a fitted camera)
+    dict(side="B", s0=0.82, s1=1.12, z0=2.68, z1=2.93, shape="rrect", r=0.035, kind="window"),
+    dict(side="B", s0=0.82, s1=1.12, z0=2.33, z1=2.49, shape="rrect", r=0.03, kind="window"),
+    dict(side="B", s0=1.31, s1=1.66, z0=1.98, z1=2.23, shape="rrect", r=0.035, kind="window"),
+    # radio operator's windows, starboard pair
+    dict(side="S", s0=2.36, s1=2.83, z0=2.25, z1=2.49, shape="rrect", r=0.04, kind="window"),
+    dict(side="S", s0=2.94, s1=3.30, z0=2.25, z1=2.49, shape="rrect", r=0.04, kind="window"),
+    # forward entry door with porthole (port)
+    dict(side="P", s0=3.44, s1=3.98, z0=2.24, z1=3.40, shape="oval", kind="door",
+         port=dict(s=3.73, z=3.19, r=0.13)),
+    dict(side="P", s0=9.47, s1=9.86, z0=2.30, z1=2.38, shape="rect", kind="slot"),
+    dict(side="S", s0=5.09, s1=5.46, z0=2.21, z1=2.33, shape="rrect", r=0.05, kind="slot"),
+    dict(side="B", s0=14.83, s1=15.22, z0=2.22, z1=2.30, shape="rect", kind="slot"),
+    # rear compartment window (port) and aft door
+    dict(side="P", s0=18.58, s1=19.04, z0=3.53, z1=3.80, shape="rrect", r=0.03, kind="window"),
+    dict(side="S", s0=18.83, s1=19.19, z0=3.37, z1=3.61, shape="rrect", r=0.03, kind="window"),
+    dict(side="P", s0=20.52, s1=21.10, z0=2.05, z1=3.36, shape="oval", kind="door",
+         port=dict(s=20.81, z=3.13, r=0.12)),
+    dict(side="B", s0=21.66, s1=22.05, z0=3.95, z1=4.04, shape="rect", kind="slot"),
+    # tail gunner's side windows (two stacked)
+    dict(side="B", s0=27.20, s1=27.50, z0=4.18, z1=4.50, shape="rrect", r=0.04, kind="window"),
+    dict(side="B", s0=27.20, s1=27.50, z0=3.82, z1=4.12, shape="rrect", r=0.04, kind="window"),
+]
+
+# cockpit glazing (side view outline, port & starboard identical)
+COCKPIT = dict(
+    s_windshield=3.97, s_roof_front=4.44, s_rear=7.21, sill_z0=3.96, sill_z1=4.03,
+    # lower row panes (s0, s1) – separated by 0.05 m frames
+    lower=[(4.44, 5.42), (5.52, 6.25), (6.33, 6.70), (6.76, 7.12)],
+    lower_top=4.52,
+    upper=[(4.62, 4.93), (5.05, 5.44), (5.48, 5.75), (5.80, 6.15), (6.19, 6.48)],
+)
+
+PAINT = dict(
+    green=(0x2b, 0x3a, 0x30),       # 濃緑色 (D1), slightly faded on the survivor
+    grey_bottom=(0xb4, 0xb1, 0xa4),  # hull bottom / spray area
+    grey_under=(0xb9, 0xb8, 0xa9),   # 明灰白色 wing under surfaces
+    yellow=(0xe8, 0xa6, 0x1e),       # IFF leading-edge stripe
+    red=(0xc4, 0x1e, 0x24),          # hinomaru
+    white=(0xec, 0xea, 0xe2),
+    prop=(0x6a, 0x3c, 0x2c),
+    spinner=(0xc8, 0x22, 0x26),
+    metal=(0x9a, 0x9b, 0x98),
+    black=(0x1b, 0x1c, 0x1c),
+)
+
+# national markings (Kanoya T-31, measured on the photographs with a fitted camera)
+HINOMARU_HULL = dict(s=17.70, z=2.90, r_red=1.10, r_white=1.21)
+HINOMARU_WING = dict(b=15.4, chord_frac=0.45, r=0.90)
+IFF_SPAN = (1.45, 8.6)
+FIN_CODE = dict(text="T-31", s=25.05, z=7.10, height=0.85)
+FIN_BANDS_Z = (6.31, 7.90)
+RED_DOT_STBD = dict(s=8.00, z=3.20, r=0.06)
+DRAFT_MARKS = dict(first=0.45, pitch=0.535, n=51)
