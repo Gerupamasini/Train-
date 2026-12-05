@@ -360,6 +360,62 @@ def frame_arc(name, coll, pts, mat, r=0.018):
     return mk.tube(name, coll, pts, r, mat, seg=8)
 
 
+def section_frames(name, coll, ob, planes, mat, r=0.02, skip_normals=(), step=0.03):
+    """Glazing bars: tubes along the intersections of mesh `ob` with planes
+    [(point, normal), ...].  Cut edges lying on faces whose normal is close to
+    one of `skip_normals` (internal caps of a boolean part) are dropped."""
+    out = []
+    skip = [Vector(n).normalized() for n in skip_normals]
+    for k, (co, no) in enumerate(planes):
+        bm = bmesh.new()
+        bm.from_mesh(ob.data)
+        bm.transform(ob.matrix_world)
+        res = bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], dist=1e-5,
+                                     plane_co=Vector(co), plane_no=Vector(no))
+        bm.normal_update()
+        cut = [e for e in res["geom_cut"] if isinstance(e, bmesh.types.BMEdge)
+               and not any(f.normal.dot(n) > 0.9 for f in e.link_faces for n in skip)]
+        adj = {}
+        for e in cut:
+            a, b = e.verts
+            adj.setdefault(a, []).append(b)
+            adj.setdefault(b, []).append(a)
+        seen = set()
+        starts = [v for v, l in adj.items() if len(l) == 1] + list(adj)
+        j = 0
+        for v0 in starts:
+            if v0 in seen:
+                continue
+            chain, cur = [v0], v0
+            seen.add(v0)
+            while True:
+                nxt = [w for w in adj[cur] if w not in seen]
+                if not nxt:
+                    break
+                cur = nxt[0]
+                seen.add(cur)
+                chain.append(cur)
+            closed = len(chain) > 3 and chain[0] in adj[chain[-1]]
+            pts = [v.co + v.normal * (0.6 * r) for v in chain]
+            if closed:
+                pts.append(pts[0])
+            # resample to an even spacing (bisect leaves very short edges)
+            res_pts = [pts[0]]
+            for p in pts[1:]:
+                if (p - res_pts[-1]).length >= step:
+                    res_pts.append(p)
+            if (pts[-1] - res_pts[-1]).length > 1e-4:
+                if len(res_pts) > 1 and (pts[-1] - res_pts[-1]).length < 0.3 * step:
+                    res_pts[-1] = pts[-1]
+                else:
+                    res_pts.append(pts[-1])
+            if len(res_pts) >= 2 and sum((res_pts[i + 1] - res_pts[i]).length for i in range(len(res_pts) - 1)) > 0.05:
+                out.append(mk.tube(f"{name}{k}_{j}", coll, res_pts, r, mat, seg=8))
+                j += 1
+        bm.free()
+    return out
+
+
 def bow_turret(coll, mats):
     B = S.BOW_TURRET
     c = P(B["s"], 0, B["z"])
@@ -420,7 +476,9 @@ def tail_turret(coll, mats):
     s0, s1 = T["s0"] - 0.02, T["s1"]
     h_end = np.array(H.half_section(H.params(S.S_HULL_END, "tail"), 18, 26, 22))
     zc = 0.5 * (h_end[:, 1].min() + h_end[:, 1].max())
-    glass_z0 = 4.18
+    # the glazing starts level with the bottom of the lower tail window
+    # (Kanoya tail photo); two rows of panes split at the window gap
+    glass_z0 = T["glass_z0"]
     rings, rings_g = [], []
     n = 14
     for i in range(n + 1):
@@ -444,15 +502,13 @@ def tail_turret(coll, mats):
     g.data.materials.clear()
     g.data.materials.append(mats["glass"])
     objs = [body, g]
-    # frames: vertical bars and a horizontal bar on the glazing
-    zt = rings[0][len(rings[0]) // 4][2] if False else S.TOP(S.S_HULL_END)
-    for k, yb in enumerate((-0.30, 0.0, 0.30)):
-        pts = []
-        for i in range(12):
-            t = i / 11
-            s = s0 + 0.05 + (s1 - s0 - 0.04) * t
-            pts.append(P(s, yb * math.sqrt(max(0.0, 1 - t ** 2.2)), zt + 0.02 - 0.55 * t ** 3))
-        objs.append(frame_arc(f"TailTurret_FrameBar{k}", coll, pts, mats["frame"], 0.02))
+    # frames: sill, mid-height bar, forward arch and the two corner bars that run
+    # over the roof and down the aft face
+    planes = [(P(0, 0, glass_z0 + 0.02), (0, 0, 1)), (P(0, 0, T["glass_zm"]), (0, 0, 1)),
+              (P(s0 + 0.06, 0, 0), (0, 1, 0))]
+    planes += [(P(0, sg * T["corner_y"], 0), (1, 0, 0)) for sg in (1, -1)]
+    objs += section_frames("TailTurret_Frame", coll, g, planes, mats["frame"], r=0.02,
+                           skip_normals=((0, -1, 0), (0, 0, -1)))
     objs.append(gun("TailTurret_Gun", coll, P(s1 - 0.1, 0, 4.45), Vector((0, 1, 0.12)), 1.25, mats))
     # tail lights
     for sx, yy in (("L", 0.18), ("R", -0.18)):

@@ -67,6 +67,9 @@ def rig(parts):
             bpy.data.collections["H8K2_Engines"].objects.link(prop)
             prop.location = hub
             prop.parent = root
+            # refresh matrix_world of the new empty before re-parenting children,
+            # otherwise they keep a stale identity parent matrix and get offset by the hub
+            bpy.context.view_layer.update()
             for k, o in parts.items():
                 if k.startswith((f"Blade_{e['name']}_{sx}", f"Spinner_{e['name']}_{sx}")):
                     mw = o.matrix_world.copy()

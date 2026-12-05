@@ -127,6 +127,8 @@ def wing_tc(b):
 
 
 AILERON = dict(b0=10.6, b1=18.0, chord=0.22)
+# external aileron hinge brackets (span stations, Kanoya photo)
+AILERON_BRACKETS_B = (11.2, 12.0, 13.3, 14.1, 15.6, 16.6, 17.5)
 FLAP = dict(b0=1.75, b1=10.45, chord=0.24)
 
 # ---------------------------------------------------------------------------
@@ -168,7 +170,8 @@ FLOAT = dict(b=12.45, s_nose=8.55, length=4.70, beam=0.95, depth=0.86, z_bottom=
 # ---------------------------------------------------------------------------
 BOW_TURRET = dict(s=0.58, z=3.22, r=0.50)
 DORSAL_TURRET = dict(s=17.66, r=0.62, ring_h=0.10)
-TAIL_TURRET = dict(s0=27.63, s1=28.09, z0=3.33, z1=4.95, half=0.55)
+TAIL_TURRET = dict(s0=27.63, s1=28.09, z0=3.33, z1=4.95, half=0.55,
+                   glass_z0=3.80, glass_zm=4.15, corner_y=0.26)
 BLISTER = dict(s0=15.25, s1=16.70, z0=3.55, z1=4.42)
 ASTRODOME = dict(s=6.6, r=0.36)
 
@@ -240,3 +243,12 @@ FIN_CODE = dict(text="T-31", s=25.05, z=7.10, height=0.85)
 FIN_BANDS_Z = (6.31, 7.90)
 RED_DOT_STBD = dict(s=8.00, z=3.20, r=0.06)
 DRAFT_MARKS = dict(first=0.45, pitch=0.535, n=51)
+
+
+# radio masts (name, s, height, aft lean, hook: >0 forward hook, <0 aft arm) and
+# aerial wires between mast heads / fixed points (s, y, z).  The two short
+# masts either side of the dorsal turret were measured on the Kanoya photos
+# (aft mast base s = 19.29 m, top z = 5.63 m, arm 0.4 m aft).
+MASTS = (("Mast_Fwd", 2.45, 0.95, 0.18, 0.30), ("Mast_Main", 7.70, 1.15, 0.10, 0.0),
+         ("Mast_DorsalFwd", 16.40, 0.78, 0.0, 0.0), ("Mast_DorsalAft", 19.29, 0.80, -0.03, -0.38))
+AERIALS = (("Mast_Main", "Mast_DorsalFwd"), ("Mast_DorsalAft", (24.80, 0.0, 8.25)))

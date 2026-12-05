@@ -37,8 +37,8 @@
 | Commons `Kawasishi_H8K_at_Kanoya01.JPG` <https://commons.wikimedia.org/wiki/File:Kawasishi_H8K_at_Kanoya01.JPG> | 右舷全景。カメラあてはめで右舷の窓・通風口・日の丸・ブリスター・後部窓を計測 |
 | Commons `Kawanishi_H8K2_-_nose_detail.jpg` <https://commons.wikimedia.org/wiki/File:Kawanishi_H8K2_-_nose_detail.jpg> | 機首、操縦席ガラスの枠割り、前部アンテナ柱 |
 | Commons `Kawanishi_H8K2_-_side_gunner_detail.jpg` | 側方銃座（涙滴形の開口とガラス張りの張り出し） |
-| Commons `Kawanishi_H8K2_-tail_gunner.jpg` | 尾部銃塔、尾部の窓、喫水標 |
-| Commons `Kawanishi_H8K2_ball_detail.jpg` | 上部銃塔 |
+| Commons `Kawanishi_H8K2_-tail_gunner.jpg` | 尾部銃塔（ガラスの範囲と枠割り）、尾部の窓、喫水標 |
+| Commons `Kawanishi_H8K2_ball_detail.jpg` | 上部銃塔、その前後の短いアンテナ柱と空中線 |
 | Commons `Kawanishi_H8K_-_wing_float_detail.jpg` | 翼端フロート、支柱 2 本と張線 6 本、主翼下面の日の丸 |
 | Commons `Kawanishi_H8K2_(Emily)_flying_boat.jpg` | 全体のプロポーション |
 | Commons `Bottom_of_H8K_01.JPG` | 艇底 |
@@ -55,5 +55,9 @@
 - 機首の爆撃手窓：図からの推定より約 0.2 m 低い位置に写真から修正。
 - 側方銃座：図・写真とも s = 15.25〜16.70 m。
 - 艇体の日の丸：写真から中心 s = 17.70 m, z = 2.90 m、赤の半径 1.10 m、白縁 0.11 m。
+- 尾部銃塔：最初はガラスを上半分（z 4.18 m 以上）だけとしていたが、鹿屋の尾部写真ではガラスの下端が後部下側の窓の下端（z ≈ 3.80 m）まであり、中段の横枠が上下の窓の間（z ≈ 4.15 m）に来る。写真を採用。
+- 機銃：鹿屋の展示機は銃身が外に出ていない。モデルには戦時中の 20 mm 機銃を別オブジェクトで付けている。
+- 上部銃塔の前後の短いアンテナ柱：三面図にはないが、鹿屋の写真（上部銃塔の近接写真と右舷全景）にある。右舷全景のカメラあてはめから後ろの柱は s = 19.29 m、頂部 z = 5.63 m、頂部に後ろ向きの腕（約 0.4 m）。空中線は主アンテナ柱 → 前の柱、後ろの柱の腕 → 垂直尾翼の頂部。
+- 補助翼の下面に外付けのヒンジ金具（右舷全景写真）。
 
 座標は「s = 機首からの距離（後ろ向き正）、y = 左右（左舷が正）、z = 主段（メインステップ）位置の竜骨からの高さ」です。

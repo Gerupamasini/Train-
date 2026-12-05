@@ -95,6 +95,10 @@ def build(variant="game"):
             for uc in list(o.users_collection):
                 uc.objects.unlink(o)
             cols["Details"].objects.link(o)
+        elif k.startswith("HingeBracket"):
+            for uc in list(o.users_collection):
+                uc.objects.unlink(o)
+            cols["Wing"].objects.link(o)
     parts.update(af)
     if game:
         for o in I.build(cols["Interior"], mats):

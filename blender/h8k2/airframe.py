@@ -282,20 +282,49 @@ def float_struts(sign, coll, mat_strut, mat_wire):
 # ---------------------------------------------------------------------------
 
 def masts(coll, mat, hull_top):
-    """Radio masts: forward mast with a hooked head and the main mast behind
-    the flight deck, plus the aerial wire to the fin."""
+    """Radio masts: forward mast with a hooked head, the main mast behind the
+    flight deck and the two short masts either side of the dorsal turret, plus
+    the aerial wires (main mast -> forward dorsal mast, aft dorsal mast -> fin)."""
     out = []
-    for nm, s, h, lean, hook in (("Mast_Fwd", 2.45, 0.95, 0.18, 0.30), ("Mast_Main", 7.70, 1.15, 0.10, 0.0)):
+    heads = {}
+    for nm, s, h, lean, hook in S.MASTS:
         z0 = hull_top(s) - 0.03
         p0 = P(s, 0, z0)
         p1 = P(s + lean, 0, z0 + h)
         pts = [p0, p0.lerp(p1, 0.5), p1]
-        out.append(mk.tube(nm, coll, pts, lambda i: (0.055, 0.04, 0.028)[i], mat, seg=10))
-        if hook > 0:
+        r0 = 0.055 if h > 0.9 else 0.045
+        out.append(mk.tube(nm, coll, pts, lambda i, r0=r0: (r0, 0.75 * r0, 0.5 * r0)[i], mat, seg=10))
+        heads[nm] = p1
+        if hook > 0:     # forward-pointing hook (bow mast)
             out.append(mk.tube(nm + "_Head", coll, [p1 + Vector((0, 0.06, -0.02)), p1 + Vector((0, -hook, 0.02))],
                                0.022, mat, seg=8))
-    top = P(7.80, 0, hull_top(7.70) - 0.03 + 1.15)
-    out.append(mk.tube("AerialWire", coll, [top, P(24.8, 0, 8.25)], 0.005, mat, seg=5))
+        elif hook < 0:   # short arm pointing aft and slightly up, carrying the wire
+            tip = p1 + Vector((0, -hook, 0.06))
+            out.append(mk.tube(nm + "_Arm", coll, [p1 + Vector((0, -0.03, -0.01)), tip], 0.016, mat, seg=8))
+            heads[nm] = tip
+    for k, (a, b) in enumerate(S.AERIALS):
+        pa = heads.get(a) or P(*a)
+        pb = heads.get(b) or P(*b)
+        out.append(mk.tube(f"AerialWire{k}", coll, [pa, pb], 0.005, mat, seg=5))
+    return out
+
+
+def hinge_brackets(coll, mat):
+    """External aileron hinge brackets under the trailing edge (Kanoya photo):
+    chordwise plates hanging below the hinge line."""
+    out = []
+    A_ = S.AILERON
+    for sign, sx in ((1, "L"), (-1, "R")):
+        for k, b in enumerate(S.AILERON_BRACKETS_B):
+            s_h = W.hinge_s(b, A_["chord"])
+            prof = []
+            for ds, dz in ((-0.42, 0.02), (0.06, 0.02), (0.06, -0.12), (0.0, -0.18), (-0.10, -0.18)):
+                s = s_h + ds
+                zl = W.surface_z(min(s, s_h - 0.01), b, "lower")
+                prof.append((s, zl + dz))
+            rings = [[P(s, sign * b + dy, z) for s, z in prof] for dy in (-0.011, 0.011)]
+            out.append(mk.solid_loft(f"HingeBracket_{sx}_{k}", coll, rings, mat, cap0="flat", cap1="flat",
+                                     smooth=0.0))
     return out
 
 
@@ -311,5 +340,7 @@ def build(coll, mats, hull_top):
         for ob in float_struts(sign, coll, mats["strut"], mats["wire"]):
             out[ob.name] = ob
     for ob in masts(coll, mats["strut"], hull_top):
+        out[ob.name] = ob
+    for ob in hinge_brackets(coll, mats["metal"]):
         out[ob.name] = ob
     return out
