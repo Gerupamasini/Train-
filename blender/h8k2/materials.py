@@ -35,7 +35,7 @@ def build():
     m["gun"] = bl.principled("H8K_Gun", (0.04, 0.04, 0.045), 0.35, 1.0)
     m["white"] = bl.principled("H8K_White", c("white"), 0.3, srgb=True)
     m["gauge"] = bl.principled("H8K_Gauge", (0.03, 0.03, 0.03), 0.15)
-    m["cockpit"] = bl.principled("H8K_CockpitInterior", (0.30, 0.33, 0.24), 0.7)   # 青竹色 / 機内色
+    m["cockpit"] = bl.principled("H8K_CockpitInterior", (0.13, 0.15, 0.08), 0.7)   # 川西 機内色 (green-grey)
     m["seat"] = bl.principled("H8K_Seat", (0.25, 0.18, 0.12), 0.6)
     m["rubber"] = bl.principled("H8K_Rubber", (0.03, 0.03, 0.03), 0.9)
     g = m["glass"]

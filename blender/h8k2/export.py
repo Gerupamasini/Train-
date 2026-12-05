@@ -135,8 +135,10 @@ PRINT_GROUPS = {
     # file suffix: name prefixes
     "airframe": ("Hull", "Wing_", "Nacelle_", "Cowl_", "CowlFlaps_", "Crankcase_", "Cylinder_",
                  "Spinner_", "Exhaust_", "CarbIntake_", "OilScoop_", "Fin", "Rudder", "Tailplane_",
-                 "TailFairing", "TailTurret", "BowTurret_", "DorsalTurret_", "Blister_", "Astrodome",
+                 "TailFairing", "TailTurret", "BowTurret_", "DorsalTurret_", "Blister_",
                  "Mast_", "TailLight_", "Baffle_"),
+    # cockpit canopy: separate part glued onto the flight deck (with the astrodome on its roof)
+    "canopy": ("Canopy", "Astrodome"),
     "floats": ("Float_", "FloatStrut_"),
     "props": ("Blade_",),
 }

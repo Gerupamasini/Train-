@@ -1,53 +1,18 @@
-"""Flight-deck cavity and a simplified cockpit interior seen through the
-glazing: floor, two pilot seats, control columns, instrument panel and
-glare shield, flight-engineer panel and the bulkhead behind."""
-import math
+"""Simplified cockpit interior seen through the canopy: floor, two pilot
+seats, control columns, instrument panel and glare shield, flight-engineer
+panel and the bulkhead behind. The flight-deck cavity itself is cut by
+canopy.cavity_cutter (cabin section inset by SKIN, from CAV_S0 to CAV_S1)."""
 
-import bmesh
-import numpy as np
 from mathutils import Vector
 
-import spec as S
-import hull as H
 from geom import P
+import canopy as C
 import mk
 from lib import bl
 
 SKIN = 0.035
 CAV_S0, CAV_S1 = 3.92, 7.30
 FLOOR_Z = 3.30
-
-
-def cockpit_cavity(coll):
-    """Inner offset of the hull limited to the flight deck (above the floor)."""
-    rings = []
-    ss = np.linspace(CAV_S0, CAV_S1, 26)
-    for s in ss:
-        pr = H.params(s)
-        pr = dict(pr)
-        pr["bc"] -= SKIN
-        pr["bs"] -= SKIN
-        pr["zt"] -= SKIN
-        pr["zs"] -= SKIN * 0.5
-        h = H.half_section(pr, 10, 20, 20)
-        h = [(y, max(z, FLOOR_Z)) for (y, z) in h if z >= FLOOR_Z - 0.3]
-        h = [(max(y - 0.0, 0.0), z) for y, z in h]
-        # make sure it starts on the centre line at floor level
-        h = [(0.0, FLOOR_Z)] + [p for p in h if p[1] > FLOOR_Z + 1e-3]
-        h[-1] = (0.0, h[-1][1])
-        ring = [P(s, y, z) for y, z in h] + [P(s, -y, z) for y, z in reversed(h[1:-1])]
-        rings.append(ring)
-    n = min(len(r) for r in rings)
-    rings = [r[:n] if len(r) == n else _resample(r, n) for r in rings]
-    return mk.solid_loft("cut_cockpit", coll, rings, None, "flat", "flat", smooth=None)
-
-
-def _resample(ring, n):
-    a = np.array([tuple(v) for v in ring] + [tuple(ring[0])])
-    seg = np.linalg.norm(np.diff(a, axis=0), axis=1)
-    L = np.concatenate([[0], np.cumsum(seg)])
-    t = np.linspace(0, L[-1], n + 1)[:-1]
-    return [Vector((np.interp(x, L, a[:, 0]), np.interp(x, L, a[:, 1]), np.interp(x, L, a[:, 2]))) for x in t]
 
 
 def seat(name, coll, s, y, mats):
@@ -84,8 +49,9 @@ def build(coll, mats):
         objs.append(mk.revolve_profile(f"Cockpit_Gauge{i:02d}", coll, [(0, 0), (0, 0.045), (0.015, 0.045), (0.015, 0)],
                                        P(4.49, y, FLOOR_Z + 1.06 - row * 0.16), Vector((0, -1, 0)),
                                        mats["gauge"], seg=16))
-    objs.append(bl.box("Cockpit_GlareShield", coll, (1.6, 0.25, 0.04), P(4.48, 0, FLOOR_Z + 1.20),
-                       mats["cockpit"], bevel=0.01))
+    # glare shield: kept behind the raked windscreen (outer panes sweep aft)
+    objs.append(bl.box("Cockpit_GlareShield", coll, (1.30, 0.20, 0.04), P(4.58, 0, FLOOR_Z + 1.20),
+                       mats["dark"], bevel=0.01))
     # throttle quadrant between the seats
     objs.append(bl.box("Cockpit_Throttles", coll, (0.22, 0.45, 0.55), P(5.0, 0, FLOOR_Z + 0.32),
                        mats["cockpit"], bevel=0.02))
@@ -95,6 +61,11 @@ def build(coll, mats):
     objs.append(bl.box("Cockpit_NavTable", coll, (0.7, 0.9, 0.04), P(6.40, 0.62, FLOOR_Z + 0.75),
                        mats["cockpit"], bevel=0.01))
     objs += seat("Seat_Engineer", coll, 6.15, -0.55, mats)
-    objs.append(bl.box("Cockpit_RearBulkhead", coll, (2.3, 0.04, 1.5), P(CAV_S1 - 0.04, 0, FLOOR_Z + 0.75),
-                       mats["cockpit"]))
+    # rear bulkhead: the cavity section itself (the roof here is already
+    # blending back into the fuselage), so it can never show through the skin
+    sb = CAV_S1 - 0.04
+    h = C.cavity_half(sb, FLOOR_Z, SKIN + 0.005)
+    ring = [(y, z) for (y, z) in h] + [(-y, z) for (y, z) in reversed(h[1:-1])]
+    objs.append(bl.prism("Cockpit_RearBulkhead", coll, ring, "XZ", sb - 10 - 0.02, sb - 10 + 0.02,
+                         mats["cockpit"]))
     return objs

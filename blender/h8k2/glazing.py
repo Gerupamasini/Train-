@@ -1,9 +1,10 @@
-"""Windows, doors, cockpit glazing, turrets, blisters and guns.
+"""Windows, doors, turrets, blisters and guns (the cockpit canopy is a
+separate part, see canopy.py).
 
 Every opening is described in a 2-D parameter space and mapped onto the
 analytic hull surface:
   side openings      (s, z)  -> y on the hull side
-  windshield panes   (y, z)  -> s on the cockpit front slope
+  chin windows       (s, y)  -> z on the bow chin
 For each opening a cutter solid is built (from slightly outside the skin to a
 given depth inside it) and, where glazed, a glass patch just below the skin.
 """
@@ -60,17 +61,6 @@ def side_point(s, z, sign, off=0.0):
     return P(p.x, sign * p.y, p.z)
 
 
-def roof_z(s, y):
-    """z of the roof (upper part of the section) at half-width y."""
-    h = _half(s)
-    k = int(np.argmax(h[:, 0]))
-    up = h[k:]
-    ys, zs = up[::-1, 0], up[::-1, 1]       # y increasing
-    if y >= ys[-1]:
-        return zs[-1]
-    return float(np.interp(y, ys, zs))
-
-
 def _bottom_z(s, y):
     pr = H.params(s)
     t = min(max(y, 0.0) / pr["bc"], 1.0)
@@ -88,31 +78,6 @@ def bottom_point(s, y, sign, off=0.0):
     p = Vector((s, y, z)) + n * off
     return P(p.x, sign * p.y, p.z)
 
-
-def front_s(y, z, lo=3.80, hi=4.70):
-    """Station on the cockpit front slope where the roof passes (y, z)."""
-    for _ in range(30):
-        m = 0.5 * (lo + hi)
-        if roof_z(m, y) < z:
-            lo = m
-        else:
-            hi = m
-    return 0.5 * (lo + hi)
-
-
-def front_point(y, z, sign, off=0.0):
-    s = front_s(abs(y), z)
-    d = 0.01
-    ds_dy = (front_s(abs(y) + d, z) - front_s(max(abs(y) - d, 0.0), z)) / (2 * d)
-    ds_dz = (front_s(abs(y), z + d) - front_s(abs(y), z - d)) / (2 * d)
-    n = Vector((-1.0, ds_dy, ds_dz)).normalized()       # (s, y, z), outward = forward
-    p = Vector((s, abs(y), z)) + n * off
-    return P(p.x, sign * math.copysign(p.y, y) if y != 0 else sign * p.y, p.z)
-
-
-# ---------------------------------------------------------------------------
-# outlines in parameter space
-# ---------------------------------------------------------------------------
 
 def rrect(a0, a1, b0, b1, r, n=40):
     r = min(r, 0.5 * (a1 - a0) - 1e-4, 0.5 * (b1 - b0) - 1e-4)
@@ -292,10 +257,6 @@ def bottom_mapper(sign):
     return lambda s, y, off: bottom_point(s, y, sign, off)
 
 
-def front_mapper(sign):
-    return lambda y, z, off: front_point(y, z, sign, off)
-
-
 def outline_of(w):
     if w["shape"] == "oval":
         return oval(w["s0"], w["s1"], w["z0"], w["z1"])
@@ -338,26 +299,6 @@ def side_openings(coll, mats, depth_win=0.05, depth_slot=0.03, game=True):
     return cutters, glass
 
 
-def cockpit_panes():
-    """[(kind, sign, outline)] kind: 'side' (s,z) or 'front' (y,z)."""
-    C = S.COCKPIT
-    panes = []
-    for sign in (+1, -1):
-        for (s0, s1) in C["lower"]:
-            panes.append(("side", sign, rrect(s0, s1, C["sill_z1"] + 0.03, C["lower_top"], 0.025, 24)))
-        for (s0, s1) in C["upper"]:
-            zt = min(S.TOP(s0), S.TOP(s1))
-            panes.append(("side", sign, rrect(s0, s1, C["lower_top"] + 0.07, zt - 0.09, 0.025, 24)))
-        # raked side panel of the windscreen
-        panes.append(("side", sign, rpoly(C["side_panel"], 0.03)))
-        # windshield: two rows, three panes per side
-        ys = [(0.04, 0.34), (0.40, 0.66), (0.72, 0.90)]
-        for (y0, y1) in ys:
-            for (z0, z1) in C["front_rows"]:
-                panes.append(("front", sign, rrect(y0, y1, z0, z1, 0.02, 20)))
-    return panes
-
-
 # bomb-aimer's window on the raked chin: one wide window (~0.75 m) split by a
 # mullion on the keel line (Kanoya head-on photo); (s, |y|) corners per pane
 CHIN_WINDOWS = [((0.27, 0.035), (0.55, 0.035), (0.55, 0.38), (0.27, 0.34))]
@@ -373,18 +314,6 @@ def chin_windows(coll, mats, depth=0.04, game=True):
             cutters.append(opening_cutter(f"cut_chin{k}{sx}", coll, ol, mp, depth, mat_bottom=mats["interior"]))
             if game:
                 glass.append(glass_patch(f"ChinWindow_{k}_{sx}_Glass", coll, ol, mp, 0.008, mats["glass"]))
-    return cutters, glass
-
-
-def cockpit(coll, mats, depth=0.06, game=True):
-    cutters, glass = [], []
-    for i, (kind, sign, ol) in enumerate(cockpit_panes()):
-        mp = side_mapper(sign) if kind == "side" else front_mapper(sign)
-        if kind == "front" and sign < 0:
-            ol = [(a, b) for a, b in ol]
-        cutters.append(opening_cutter(f"cut_ck{i}", coll, ol, mp, depth, mat_bottom=mats["interior"]))
-        if game:
-            glass.append(glass_patch(f"Cockpit_Pane{i:02d}_Glass", coll, ol, mp, 0.008, mats["glass"]))
     return cutters, glass
 
 

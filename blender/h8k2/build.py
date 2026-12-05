@@ -24,6 +24,7 @@ import airframe as A        # noqa: E402
 import glazing as G         # noqa: E402
 import materials as M       # noqa: E402
 import interior as I        # noqa: E402
+import canopy as C          # noqa: E402
 import mk                   # noqa: E402
 
 
@@ -38,7 +39,7 @@ def build(variant="game"):
     mats = M.build()
     root = bl.collection("H8K2")
     cols = {k: bl.collection(f"H8K2_{k}", root) for k in
-            ("Hull", "Glazing", "Wing", "Engines", "Tail", "Floats", "Turrets", "Interior", "Details")}
+            ("Hull", "Canopy", "Glazing", "Wing", "Engines", "Tail", "Floats", "Turrets", "Interior", "Details")}
     parts = {}
 
     hull = H.build(cols["Hull"], mats["skin"])
@@ -46,18 +47,20 @@ def build(variant="game"):
     mk.shade(hull, 32)
     parts["Hull"] = hull
 
+    # --- cockpit canopy (separate part on the flight deck) ----------------------
+    for o in C.build(cols["Canopy"], mats, hull, game):
+        parts[o.name] = o
+
     # --- openings -----------------------------------------------------------
     win_cut, win_glass = G.side_openings(cols["Glazing"], mats, depth_win=0.05 if game else 0.025, game=game)
-    ck_cut, ck_glass = G.cockpit(cols["Glazing"], mats, depth=0.05 if game else 0.025, game=game)
     tur_objs, tur_cut = G.build_turrets(cols["Turrets"], mats, game)
-    for c in win_cut + ck_cut + tur_cut:
+    for c in win_cut + tur_cut:
         if c.data.materials and c.data.materials[0] is None:
             c.data.materials[0] = mats["skin"]
     if game:
-        cav = I.cockpit_cavity(cols["Interior"])
-        cut(hull, [cav])
-    cut(hull, win_cut + ck_cut + tur_cut)
-    parts.update({o.name: o for o in win_glass + ck_glass + tur_objs})
+        cut(hull, [C.cavity_cutter(cols["Interior"], I.CAV_S0, I.CAV_S1, I.FLOOR_Z, I.SKIN)])
+    cut(hull, win_cut + tur_cut)
+    parts.update({o.name: o for o in win_glass + tur_objs})
 
     # --- wing, engines, tail, floats -------------------------------------------
     parts.update(W.build(cols["Wing"], mats, separate_surfaces=game))

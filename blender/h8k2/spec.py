@@ -68,18 +68,24 @@ BEAM_TAIL = table([(17.02, 1.10), (18.33, 1.04), (19.54, 0.965), (20.76, 0.90), 
                    (23.18, 0.795), (24.39, 0.74), (25.2, 0.685), (26.01, 0.61), (26.82, 0.55),
                    (27.63, 0.53)])
 
-# top centre line (deck / roof); the cockpit glazing is part of the hull
+# top centre line: nose deck, then the canopy roof and the fuselage behind it
+# (the windscreen between s 3.97 and 4.40 is a separate part, canopy.py)
 TOP = table([
     (0.58, 4.03), (0.95, 4.05), (1.35, 4.08), (1.76, 4.12), (2.16, 4.16), (2.57, 4.21),
     (2.97, 4.26), (3.38, 4.31), (3.78, 4.36), (3.97, 4.40),
     (4.40, 4.79), (4.89, 4.85), (5.6, 4.95), (6.47, 5.05), (7.4, 5.09), (9.0, 5.10),
     (12.0, 5.06), (15.5, 4.97), (17.5, 4.89), (19.54, 4.84), (21.56, 4.77), (23.18, 4.72),
     (25.0, 4.69), (26.6, 4.69), (27.63, 4.72)])
+# flight deck under the canopy: the nose deck carries on aft at about the
+# same height; the canopy stands on it (its side walls meet the deck at the
+# sill, z ~4.0) and the fuselage behind the canopy rises to the roof again
+DECK_TOP = table([(3.38, 4.31), (3.78, 4.36), (3.97, 4.40), (4.6, 4.42), (5.6, 4.44), (6.7, 4.46),
+                  (8.5, 4.48)])
 
 # side "shoulder": height where the near-vertical side turns into the roof
 SHOULDER_Z = table([
     (0.58, 3.30), (1.0, 3.36), (2.0, 3.47), (3.0, 3.58), (3.9, 3.72),
-    (4.4, 4.08), (5.0, 4.32), (6.5, 4.42), (7.4, 4.30), (8.5, 3.95), (11.0, 3.90),
+    (4.6, 3.75), (5.6, 3.77), (6.7, 3.79), (7.6, 3.87), (8.5, 3.95), (11.0, 3.90),
     (15.5, 3.85), (19.5, 3.80), (23.0, 3.85), (26.0, 3.95), (27.63, 4.05)])
 # side half-width at the shoulder
 # (fuller upper hull: the sides stay nearly vertical up to a large-radius
@@ -90,7 +96,7 @@ SHOULDER_B = table([
     (11.0, 1.33), (12.3, 1.31), (13.5, 1.26), (14.5, 1.19), (15.5, 1.12), (17.02, 1.07),
     (19.54, 0.94), (21.97, 0.82), (24.39, 0.72), (26.01, 0.60), (27.63, 0.52)])
 # roundness of the roof (superellipse exponent: 2 = ellipse, larger = boxier)
-ROOF_N = table([(0.58, 2.15), (2.0, 2.3), (3.9, 2.5), (4.6, 3.2), (6.8, 3.3), (7.6, 2.4),
+ROOF_N = table([(0.58, 2.15), (2.0, 2.3), (3.9, 2.5), (6.7, 2.5), (8.5, 2.4),
                 (12.0, 2.3), (20.0, 2.2), (27.63, 2.1)])
 # bottom concavity (1 = straight V, >1 = hollow); side flare exponent above the chine
 BOTTOM_P = table([(0.15, 1.0), (0.58, 1.25), (1.0, 1.55), (3.0, 1.45), (7.0, 1.30), (11.26, 1.22),
@@ -220,6 +226,9 @@ WINDOWS = [
     # forward entry door with porthole (port)
     dict(side="P", s0=3.44, s1=3.98, z0=2.24, z1=3.40, shape="oval", kind="door",
          port=dict(s=3.73, z=3.19, r=0.13)),
+    # flight-deck windows behind the canopy (Kanoya01: sill lower than the canopy's)
+    dict(side="B", s0=6.70, s1=6.87, z0=3.97, z1=4.47, shape="rrect", r=0.025, kind="window"),
+    dict(side="B", s0=6.91, s1=7.17, z0=3.86, z1=4.45, shape="rrect", r=0.025, kind="window"),
     dict(side="P", s0=9.47, s1=9.86, z0=2.30, z1=2.38, shape="rect", kind="slot"),
     dict(side="S", s0=5.09, s1=5.46, z0=2.21, z1=2.33, shape="rrect", r=0.05, kind="slot"),
     dict(side="B", s0=14.83, s1=15.22, z0=2.22, z1=2.30, shape="rect", kind="slot"),
@@ -234,19 +243,31 @@ WINDOWS = [
     dict(side="B", s0=27.20, s1=27.50, z0=3.82, z1=4.12, shape="rrect", r=0.04, kind="window"),
 ]
 
-# cockpit glazing (side view outline, port & starboard identical)
-# (pane stations measured on the Kanoya01 side view; the raked side panel of
-#  the windscreen runs from the deck corner back to the first side pane)
-COCKPIT = dict(
-    s_windshield=3.97, s_roof_front=4.40, s_rear=7.21, sill_z0=3.96, sill_z1=4.03,
-    # lower row panes (s0, s1) – separated by 0.03-0.05 m frames
-    lower=[(4.66, 5.08), (5.12, 5.45), (5.49, 5.78), (5.83, 6.09), (6.13, 6.37), (6.41, 6.65),
-           (6.70, 6.87), (6.91, 7.10)],
-    lower_top=4.52,
+# cockpit canopy: a separate part (canopy.py) standing on the flight deck.
+# Cross-section (hull.cabin_corners): side wall from the deck (half-width
+# w_base) up to z_wall with a little tumblehome, a chamfer up to the roof edge
+# (w_roof, roof_drop below the centre line), and a flat roof band |y| < w_band.
+# The fuselage behind the canopy keeps this section and blends into the normal
+# hull section by s_blend. Windscreen: three flat panels a side (centre and
+# outer front panels raked like the deck-to-roof line, an upright corner panel
+# meeting the raked front edge of the side wall at w0/w1).
+# (H8K3 side/plan views; Kanoya No.426 side view and nose photos; Hasegawa
+#  1/72 kit photos for the panel layout)
+CANOPY = dict(
+    s_rear=6.675,
+    s_blend=(6.95, 8.40),
+    w_base=1.20, w_top=1.165, z_wall=4.58, w_roof=0.80, roof_drop=0.05, w_band=0.42, band_drop=0.006,
+    # windscreen: centre line base (on the deck) and top (roof front)
+    base=(3.97, 4.40), top=(4.40, 4.79),
+    sweep_centre=0.30, y_mid=0.45, sweep_outer=0.62, y_corner=0.95,
+    # raked front edge of the side wall: (s at the sill, s at the wall top)
+    wall_front=(4.50, 4.74),
+    # glazing bars: side wall panes (s0, s1), chamfer panes, roof panes (two rows)
+    lower=[(4.66, 5.08), (5.12, 5.45), (5.49, 5.78), (5.83, 6.09), (6.13, 6.37), (6.41, 6.65)],
     upper=[(4.78, 5.07), (5.16, 5.75), (5.87, 6.21), (6.30, 6.62)],
-    # windscreen side panel (s, z) corners and the two rows of front panes (z)
-    side_panel=[(4.25, 4.22), (4.61, 4.09), (4.61, 4.70), (4.43, 4.73)],
-    front_rows=[(4.46, 4.60), (4.64, 4.74)],
+    roof=[(4.80, 5.10), (5.13, 5.44), (5.47, 5.79), (5.83, 6.24), (6.27, 6.62)],
+    roof_rows=(0.61,),
+    bar=0.045, bar_out=0.014, bar_in=0.010,
 )
 
 PAINT = dict(

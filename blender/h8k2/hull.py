@@ -8,6 +8,12 @@ Cross-section (half, y >= 0), from the keel round to the top centre line:
 Forward of the bow bulkhead ring (s < S_RING) the hull is only the raked chin
 under the glazed bow cap: its top is the flat shelf the cap stands on, whose
 plan outline is the cap's bottom outline (chin_halfwidth).
+
+Flight deck (S_DECK0 <= s < CANOPY s_rear): the roof is the low, rounded
+deck the separate canopy (canopy.py) stands on.  Behind the canopy the roof is
+the cabin section (cabin_roof: deck shoulder, side wall, chamfer, roof) so
+the canopy fits flush; it blends into the normal superellipse roof by
+CANOPY s_blend[1].
 """
 import math
 
@@ -18,6 +24,8 @@ import spec as S
 from geom import P, loft
 
 NB, NS, NT = 18, 26, 22        # points per half-section segment (loft)
+CK = S.CANOPY
+S_DECK0 = 3.78                 # nose deck -> flight deck (DECK_TOP meets TOP here)
 
 
 _ring_w = {}
@@ -38,8 +46,21 @@ def chin_halfwidth(s):
     return ring_halfwidth(B["z_bottom"]) * math.sqrt(max(0.0, 1.0 - t * t))
 
 
-def params(s, region=None):
-    """Section parameters at station s. region: 'fwd','aft','tail' (auto)."""
+def cabin_weight(s):
+    """1 on the cabin section just behind the canopy, easing to 0 (normal hull)."""
+    a, b = CK["s_blend"]
+    if s <= a:
+        return 1.0
+    if s >= b:
+        return 0.0
+    u = (s - a) / (b - a)
+    return 1.0 - u * u * (3.0 - 2.0 * u)
+
+
+def params(s, region=None, cabin=False):
+    """Section parameters at station s. region: 'fwd','aft','tail' (auto).
+    cabin=True gives the full cabin section anywhere on the flight deck (used
+    for the canopy and the cockpit cavity)."""
     if region is None:
         region = "fwd" if s <= S.S_STEP1 else ("aft" if s <= S.S_STEP2 else "tail")
     if region == "fwd" and s < S.S_RING:
@@ -57,10 +78,81 @@ def params(s, region=None):
     else:
         zk, zc, bc = S.KEEL_TAIL(s), S.CHINE_TAIL(s), S.BEAM_TAIL(s)
     zt = S.TOP(s)
-    zs = min(S.SHOULDER_Z(s), zt - 0.12)
     bs = min(S.SHOULDER_B(s), bc - 0.005)
-    return dict(zk=zk, zc=zc, bc=bc, zs=zs, bs=bs, zt=zt, n=S.ROOF_N(s),
-                p=S.BOTTOM_P(s), q=S.SIDE_Q(s), region=region)
+    pr = dict(zk=zk, zc=zc, bc=bc, bs=bs, zt=zt, n=S.ROOF_N(s),
+              p=S.BOTTOM_P(s), q=S.SIDE_Q(s), region=region)
+    if region == "fwd" and s >= S_DECK0:
+        zd = S.DECK_TOP(s)
+        pr["zt_deck"] = zd
+        if s < CK["s_rear"] and not cabin:
+            pr["zt"] = zd                      # flight deck under the canopy
+        else:
+            pr["cabin"] = 1.0 if cabin else cabin_weight(s)
+        pr["zs"] = min(S.SHOULDER_Z(s), zd - 0.12)
+    else:
+        pr["zs"] = min(S.SHOULDER_Z(s), zt - 0.12)
+    return pr
+
+
+def deck_z(pr, y):
+    """Height of the flight-deck surface (superellipse roof of the deck
+    section) at half-width y; pr from params()."""
+    bs, zs, zd, n = pr["bs"], pr["zs"], pr.get("zt_deck", pr["zt"]), pr["n"]
+    c = min(max(y / bs, 0.0), 1.0) ** (n / 2.0)
+    sn = math.sqrt(max(0.0, 1.0 - c * c))
+    return zs + (zd - zs) * sn ** (2.0 / n)
+
+
+def cabin_corners(pr, inset=0.0):
+    """Corner points (y, z) of the cabin section above the deck, port half:
+    wall base (on the deck), wall top, roof edge, roof band edge, top centre.
+    inset > 0 offsets the straight sides inwards (cavity / glazing inside)."""
+    R = pr["zt"]
+    wb = min(CK["w_base"], pr["bs"] - 0.004)
+    zb = deck_z(pr, wb)
+    pts = [(wb, zb), (CK["w_top"], CK["z_wall"]), (CK["w_roof"], R - CK["roof_drop"]),
+           (CK["w_band"], R - CK["band_drop"]), (0.0, R)]
+    if inset <= 0:
+        return pts
+    # offset each segment inwards and intersect neighbours
+    import numpy as _np
+    a = _np.asarray(pts, float)
+    lines = []
+    for p0, p1 in zip(a[:-1], a[1:]):
+        t = (p1 - p0) / _np.linalg.norm(p1 - p0)
+        nrm = _np.array([-t[1], t[0]])          # left of travel (up / towards y=0) = inwards
+        lines.append((p0 + nrm * inset, t))
+    out = [tuple(lines[0][0])]
+    for (q0, t0), (q1, t1) in zip(lines[:-1], lines[1:]):
+        A = _np.array([t0, -t1]).T
+        k = _np.linalg.solve(A, q1 - q0)
+        out.append(tuple(q0 + t0 * k[0]))
+    out.append((0.0, R - inset))
+    return out
+
+
+def cabin_roof(pr, nt):
+    """nt-1 points (y, z) of the cabin roof after the shoulder (bs, zs):
+    deck shoulder curve to the wall base, then the straight cabin sides."""
+    bs, zs, zd, n = pr["bs"], pr["zs"], pr["zt_deck"], pr["n"]
+    corners = cabin_corners(pr, pr.get("inset", 0.0))
+    wb, zb = corners[0]
+    th_b = math.acos(min(1.0, (min(wb, bs) / bs) ** (n / 2.0)))
+    m = nt - 1
+    frac = [0.14, 0.16, 0.24, 0.22, 0.24]
+    cnt = [max(1, int(round(f * m))) for f in frac]
+    cnt[2] += m - sum(cnt)
+    pts = []
+    for i in range(1, cnt[0] + 1):
+        th = th_b * i / cnt[0]
+        pts.append((bs * math.cos(th) ** (2.0 / n), zs + (zd - zs) * math.sin(th) ** (2.0 / n)))
+    pts[-1] = (wb, zb)
+    for k in range(4):
+        (y0, z0), (y1, z1) = corners[k], corners[k + 1]
+        for i in range(1, cnt[k + 1] + 1):
+            u = i / cnt[k + 1]
+            pts.append((y0 + (y1 - y0) * u, z0 + (z1 - z0) * u))
+    return pts
 
 
 def half_section(pr, nb=NB, ns=NS, nt=NT, extra_z=()):
@@ -83,12 +175,19 @@ def half_section(pr, nb=NB, ns=NS, nt=NT, extra_z=()):
         y = bs + (bc - bs) * (1 - u) ** pr["q"]
         pts.append((y, zc + (zs - zc) * u))
     n = pr["n"]
+    w = pr.get("cabin", 0.0)
+    roof = []
     for i in range(1, nt):
         th = (math.pi / 2) * i / (nt - 1)
         c, s_ = math.cos(th), math.sin(th)
         y = bs * (c ** (2.0 / n)) if c > 1e-9 else 0.0
         z = zs + (zt - zs) * (s_ ** (2.0 / n))
-        pts.append((y, z))
+        roof.append((y, z))
+    roof[-1] = (0.0, zt)
+    if w > 0.0:
+        cab = cabin_roof(pr, nt)
+        roof = [((1 - w) * a[0] + w * b[0], (1 - w) * a[1] + w * b[1]) for a, b in zip(roof, cab)]
+    pts += roof
     pts[-1] = (0.0, zt)
     return pts
 
@@ -133,6 +232,9 @@ def stations():
         np.linspace(3.9, 4.9, 12)[1:],
         np.linspace(4.9, S.S_STEP1, 50)[1:],
     ]))
+    sr = CK["s_rear"]
+    st = [s for s in st if abs(s - sr) > 0.03] + [sr - 0.004, sr]
+    st.sort()
     aft = list(np.linspace(S.S_STEP1 + 0.03, S.S_STEP2, 34))
     tail = list(np.linspace(S.S_STEP2 + 0.03, S.S_HULL_END, 64))
     return st, aft, tail
