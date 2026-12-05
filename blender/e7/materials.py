@@ -65,6 +65,9 @@ def _weather(nb, base, gloss=0.16):
 
 def _paint_finish(nb, rough):
     nb.ln(rough, nb.bsdf.inputs["Roughness"])
+    # the pigment layer reflects little: the sheen comes from the clear coat,
+    # so the colour stays deep with crisp reflections (photos)
+    nb.bsdf.inputs["Specular IOR Level"].default_value = 0.22
     nb.bsdf.inputs["Coat Weight"].default_value = 0.45         # glossy clear coat
     nb.bsdf.inputs["Coat Roughness"].default_value = 0.06
     pos = nb.n("ShaderNodeAttribute", attribute_name="wpos").outputs["Vector"]
@@ -98,14 +101,16 @@ def paint_material(name, srgb, gloss=0.18):
     return m
 
 
-def lamp_material(name, color, strength, mode):
-    """Emissive lamp lit when scene["lights"] == mode."""
-    m = bl.principled(name, color, 0.25)
+def lamp_material(name, color, strength, mode, base=None):
+    """Emissive lamp lit when scene["lights"] == mode (`base`: its colour
+    when off, default the light colour)."""
+    m = bl.principled(name, base or color, 0.25)
     nb = NB(m)
     on = nb.math("COMPARE", scene_value(nb, "lights"), float(mode), 0.5)
     nb.bsdf.inputs["Emission Color"].default_value = (*color, 1.0)
     nb.ln(nb.math("MULTIPLY", on, strength), nb.bsdf.inputs["Emission Strength"])
     m["exp_emit"] = list(color)
+    m["exp_base"] = list(base or color)
     return m
 
 
@@ -117,7 +122,7 @@ def build(tex):
     M["under_paint"] = paint_material("E7_Underside", LV.UNDER, 0.35)
     M["inner"] = P("Body_Inner", (0.80, 0.79, 0.76), 0.5)   # interior wall panels
     M["glass_side"] = glass("Glass_Side", (0.30, 0.34, 0.36), 0.02)
-    M["glass_front"] = glass("Glass_Front", (0.62, 0.70, 0.68), 0.01)
+    M["glass_front"] = glass("Glass_Front", (0.20, 0.30, 0.30), 0.01)   # green tint: the cab reads dark teal (photos)
     M["glass_door"] = glass("Glass_Door", (0.34, 0.38, 0.40), 0.02)
     M["rubber"] = P("Rubber", (0.018, 0.018, 0.018), 0.7)
     M["black_plastic"] = P("Black_Plastic", (0.02, 0.02, 0.022), 0.45)
@@ -128,8 +133,8 @@ def build(tex):
     M["reflector"] = P("Lamp_Reflector", (0.95, 0.95, 0.95), 0.04, 1.0)
     M["headlight_lens"] = glass("Headlight_Lens", (0.96, 0.96, 0.94), 0.02)
     M["headlight_emit"] = lamp_material("Headlight_LED", (1.0, 0.97, 0.90), 60.0, 1)
-    M["taillight"] = lamp_material("TailLight_LED", (1.0, 0.03, 0.02), 30.0, 2)
-    M["housing"] = P("Lamp_Housing", (0.03, 0.03, 0.035), 0.4, 0.3)
+    M["taillight"] = lamp_material("TailLight_LED", (1.0, 0.03, 0.02), 30.0, 2, base=(0.12, 0.02, 0.02))
+    M["housing"] = P("Lamp_Housing", (0.30, 0.31, 0.32), 0.25, 0.9)    # silver lamp chamber (photos)
     M["dest_led_side"] = emission_image("LED_Side", tex["led_side"], 3.0)
     M["underbody"] = grime_material("Underbody", tex["t_underbody"], rough=0.7, ao_dirt=0.6)
     M["underbody_gray"] = grime_material("Underbody_Grey", tex["t_grey"], rough=0.6, ao_dirt=0.6)

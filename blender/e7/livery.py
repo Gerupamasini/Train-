@@ -1,14 +1,18 @@
 """E7 / W7 livery atlas and the other generated textures (PIL + numpy).
 
 The body atlas is drawn in the skin's own (x, s) coordinates (see
-body.uv_of): u along the car, v = signed arc length around the section
-from the roof centre line.  Every paint line is defined relative to the
+body.uv_of): u along the car (geom.xi, stretched over the last metre of
+the nose), v = signed arc length around the section from the roof centre
+line.  Behind the hood every paint line is defined relative to the
 feature lines of the surface (geom.feature_s), so the bands follow the
 shape exactly -- the copper roof band rides the shoulder and becomes the
 diagonal band beside the blue beak, the waist band dips across the front
-doors and runs along the nose flank, both converge at the coupler-cover
-parting line.  Edges are anti-aliased by their true distance (the slope of
-a line in (x, s) is taken into account).
+doors and runs straight along the nose flank.  The feature lines all meet
+at the tip, so ahead of spec.X_NOSE_FV the hood is drawn in the front view
+(y, z) instead: the roof band runs down both sides of the blue hood to the
+bottom of the nose and turns into the waist band, and the blue cap ends in
+a level lower edge (photos, see spec.NOSE_BAND / CAP_Z).  Edges are
+anti-aliased by their distance in texels.
 
 Colours are sampled from sunlit photographs (E723-1 at Omiya, F12 at
 Shin-Takaoka) and corrected for the clear coat sheen.
@@ -26,7 +30,7 @@ from lib.textures import FONT_B, FONT_BI, FONT_JP, gauge_image, led_image, tilea
 # atlas layout (must match body.uv_of / uv_end)
 U_X0, U_LEN = S.X_END - 0.05, 30.0
 S_MAX = 5.8
-END_U0 = 26.2
+END_U0 = 26.5
 
 IVORY = (236, 236, 229)          # アイボリーホワイト
 BLUE = (14, 76, 182)             # 空色 (sky blue, deep and saturated)
@@ -34,9 +38,7 @@ COPPER = (164, 112, 78)          # 銅色
 CANOPY = (14, 16, 20)            # black canopy paint around the windscreen
 UNDER = (128, 130, 130)          # underside / underframe
 SKIRT = (188, 190, 190)          # side skirts between the bogies (light grey, photo W1)
-SEAM = (60, 60, 60)
-X_PART = 13.02                   # coupler cover parting line (bands end here)
-X_CONV = 11.40                   # waist band starts rising to meet the roof band
+SEAM = (40, 48, 70)              # panel gaps on the blue cap (shadowed blue)
 
 LIVERIES = {
     "e7": {"title": "E7系 (JR東日本)", "logo": "E7", "number": "E723-1", "owner": "JR EAST"},
@@ -49,8 +51,17 @@ LIVERY_ORDER = ["e7", "w7"]
 # feature lines sampled along x
 # ---------------------------------------------------------------------------
 
+def _dense(tab, i, lo, hi, n=2048):
+    """Monotone cubic through column i of tab (rows (z, ...)) on a dense
+    grid, for vectorised lookups with np.interp."""
+    zs = np.linspace(lo, hi, n)
+    f = G.Pchip([r[0] for r in tab], [r[i] for r in tab])
+    return zs, np.array([f(z) for z in zs])
+
+
 class Lines:
-    """Feature arc lengths as functions of x (sampled every 5 mm)."""
+    """Feature arc lengths as functions of x (sampled every 5 mm), the skin
+    sections of the nose (for the front-view paint) and the band edges."""
 
     def __init__(self, dx=0.005):
         self.x = np.arange(S.X_END, S.X_TIP + 1e-9, dx)
@@ -62,18 +73,83 @@ class Lines:
             can.append(G.canopy_s(x))
         self.f = {k: np.array(v) for k, v in f.items()}
         self.f["canopy"] = np.array(can)
+        # nose sections (s, y, z) ahead of the front-view limit, 0.5 mm apart
+        # over the last 0.3 m where the skin turns to face forward
+        self.nx = np.concatenate([np.arange(S.X_NOSE_FV - 2 * dx, S.X_TIP - 0.3, dx),
+                                  np.arange(S.X_TIP - 0.3, S.X_TIP, 0.0005), [S.X_TIP]])
+        sec = [G._sec(x) for x in self.nx]
+        self.sec_s = np.array([s for _, s, _ in sec])
+        self.sec_y = np.array([a[:, 0] for a, _, _ in sec])
+        self.sec_z = np.array([a[:, 1] for a, _, _ in sec])
+        # front-view band edges |y|(z)
+        self.fz, self.f_in = _dense(S.NOSE_BAND, 1, 0.0, 3.0)
+        _, self.f_out = _dense(S.NOSE_BAND, 2, 0.0, 3.0)
+        # roof band: ROOF_BAND offsets from the shoulder line up to
+        # ROOF_BAND_X0, then a cubic run to the front-view edges at X_NOSE_FV
+        # (value and slope), so the band edge has no kink where the rules meet
+        sh = self.f["sh"]
+        for k, (off, tab) in enumerate(((S.ROOF_BAND[0], self.f_in), (S.ROOF_BAND[1], self.f_out))):
+            xa, h = S.X_NOSE_FV, 0.10
+            sa = [self._s_fv(xa + d, tab) - G.feature_s(xa + d, "sh") for d in (0.0, h)]
+            m1 = (sa[1] - sa[0]) / h
+            x0 = S.ROOF_BAND_X0
+            t = np.clip((self.x - x0) / (xa - x0), 0.0, 1.0)
+            L = xa - x0
+            o = (2 * t ** 3 - 3 * t ** 2 + 1) * off + (-2 * t ** 3 + 3 * t ** 2) * sa[0] + (t ** 3 - t ** 2) * L * m1
+            self.f["rb%d" % k] = sh + o
+        # waist band edges
+        wa = self.f["waist"]
+        for k in (1, 2):
+            self.f["wb%d" % k] = wa + np.interp(self.x, [r[0] for r in S.WAIST_BAND], [r[k] for r in S.WAIST_BAND])
+
+    def _s_fv(self, x, tab):
+        """Arc length where the section at x crosses the front-view edge
+        |y| = tab(z), first crossing from the roof centre line."""
+        a, ss, _ = G._sec(x)
+        g = np.interp(a[:, 1], self.fz, tab) - a[:, 0]
+        i = int(np.argmax(g < 0))
+        t = g[i - 1] / (g[i - 1] - g[i])
+        return float(ss[i - 1] + t * (ss[i] - ss[i - 1]))
 
     def at(self, name, xs):
         return np.interp(xs, self.x, self.f[name])
 
-    def slope(self, name, xs):
-        g = np.gradient(self.f[name], self.x)
-        return np.interp(xs, self.x, g)
+    def yz(self, xs, A):
+        """Skin (y, z) at columns xs (all >= X_NOSE_FV) and rows |s| = A:
+        two (len(A), len(xs)) arrays (linear between the 5 mm sections)."""
+        Y = np.empty((len(A), len(xs)))
+        Z = np.empty_like(Y)
+        n = len(self.nx)
+        for j, x in enumerate(xs):
+            i = int(min(max(np.searchsorted(self.nx, x) - 1, 0), n - 2))
+            t = min(max((x - self.nx[i]) / (self.nx[i + 1] - self.nx[i]), 0.0), 1.0)
+            y0 = np.interp(A, self.sec_s[i], self.sec_y[i])
+            y1 = np.interp(A, self.sec_s[i + 1], self.sec_y[i + 1])
+            z0 = np.interp(A, self.sec_s[i], self.sec_z[i])
+            z1 = np.interp(A, self.sec_s[i + 1], self.sec_z[i + 1])
+            Y[:, j] = y0 + (y1 - y0) * t
+            Z[:, j] = z0 + (z1 - z0) * t
+        return Y, Z
 
 
 def _cov(d, px):
     """Coverage of a half-plane at signed distance d (metres, + inside)."""
     return np.clip(0.5 + d / px, 0.0, 1.0)
+
+
+def _aa(f):
+    """Coverage of f > 0 on a texel grid: f over its gradient is the signed
+    distance in texels (works for any implicit edge)."""
+    gy, gx = np.gradient(f)
+    g = np.maximum(np.hypot(gx, gy), 1e-12)
+    return np.clip(0.5 + f / g, 0.0, 1.0)
+
+
+def _line(f, half):
+    """Coverage of a line f = 0 of half width `half` texels."""
+    gy, gx = np.gradient(f)
+    g = np.maximum(np.hypot(gx, gy), 1e-12)
+    return np.clip(half + 0.5 - np.abs(f) / g, 0.0, 1.0)
 
 
 def _lerp(col, m, c):
@@ -90,40 +166,53 @@ def _body_chunk(L, xs, ss, px):
     X = xs[None, :]
     A = np.abs(ss)[:, None]
     H, W = len(ss), len(xs)
-    dx = max(float(xs[1] - xs[0]), 1e-6) if W > 1 else 1e-3
+    ds = abs(float(ss[1] - ss[0])) if H > 1 else 1e-3      # s per texel row
 
     def edge(f, sign):
-        """Coverage of sign * (f(x) - |s|) > 0 for a line s = f(x), using its
-        true distance (slope in (x, s))."""
-        k = np.sqrt(1.0 + np.gradient(f, dx) ** 2)[None, :] if W > 2 else 1.0
-        return _cov(sign * (f[None, :] - A) / k, px)
+        """Coverage of sign * (f(x) - |s|) > 0 for a line s = f(x): its
+        distance in texels (the columns need not be evenly spaced in x)."""
+        g = np.gradient(f) if W > 2 else np.zeros_like(f)
+        return np.clip(0.5 + sign * (f[None, :] - A) / np.sqrt(g ** 2 + ds ** 2)[None, :], 0.0, 1.0)
 
-    sh, wa = L.at("sh", xs), L.at("waist", xs)
-    hw = S.COPPER_W / 2
-    rb0, rb1 = sh + S.ROOF_BAND[0], sh + S.ROOF_BAND[1]
-    # the waist band rises over the last metre of the nose and meets the
-    # roof band at the parting line (photo E723-1)
-    gap = np.maximum(0.0, (wa - hw) - rb1)
-    t = np.clip((xs - X_CONV) / (X_PART - 0.04 - X_CONV), 0.0, 1.0)
-    wc = wa - gap * t * t * (3 - 2 * t)
+    wa = L.at("waist", xs)
+    rb0, rb1 = L.at("rb0", xs), L.at("rb1", xs)
+    wb1, wb2 = L.at("wb1", xs), L.at("wb2", xs)
     col = np.empty((H, W, 3), np.float32)
     col[:] = np.asarray(IVORY, np.float32) / 255.0
-    tip = _cov(X - X_PART, px)                    # 1 ahead of the parting line
-    body = 1.0 - tip
-    col = _lerp(col, edge(rb0, 1) * body, BLUE)
-    col = _lerp(col, edge(rb0, -1) * edge(rb1, 1) * body, COPPER)
-    col = _lerp(col, edge(wc - hw, -1) * edge(wc + hw, 1) * body, COPPER)
+    fv = xs >= S.X_NOSE_FV                         # front-view columns
+    side = ~fv[None, :]
+    # roof, upper body and the bands, drawn along the skin (x, s)
+    col = _lerp(col, edge(rb0, 1) * side, BLUE)
+    col = _lerp(col, edge(rb0, -1) * edge(rb1, 1) * side, COPPER)
+    waist = edge(wb1, -1) * edge(wb2, 1)
+    col = _lerp(col, waist * side, COPPER)
     # blue line under the waist band, ending in a point behind the cab
     xe = S.BLUE_LINE_X1
     taper = np.clip((xe - xs) / 0.90, 0.0, 1.0)
     b0, b1 = S.BLUE_LINE
     line = edge(wa + b0, -1) * edge(wa + b0 + (b1 - b0) * taper, 1) * (X < xe)
     col = _lerp(col, line, BLUE)
-    # nose tip ahead of the parting line: blue down to the band's lower edge
-    col = _lerp(col, edge(wc + hw, 1) * tip, BLUE)
-    # parting line (coupler cover) seam
-    seam = np.clip(1.0 - np.abs(X - X_PART) / 0.003, 0, 1) * edge(L.at("crease", xs), 1)
-    col = _lerp(col, seam, SEAM)
+    # the hood ahead of X_NOSE_FV, drawn in the front view (y, z)
+    if fv.any():
+        j = np.nonzero(fv)[0]
+        Y, Z = L.yz(xs[j], np.abs(ss))
+        ay = np.abs(Y)
+        f_in = np.interp(Z, L.fz, L.f_in) - ay           # > 0 inside the band (hood)
+        f_out = np.interp(Z, L.fz, L.f_out) - ay         # > 0 inside the band's outer edge
+        z0, z1 = S.CAP_Z
+        f_bot = Z - (z0 + (z1 - z0) * np.clip(ay / 0.9, 0.0, 1.5) ** 2)   # > 0 above the cap edge
+        a_in, a_out, a_bot = _aa(f_in), _aa(f_out), _aa(f_bot)
+        c = col[:, j]
+        c = _lerp(c, a_in * a_bot, BLUE)
+        c = _lerp(c, (1.0 - a_in) * a_out * a_bot, COPPER)
+        c = _lerp(c, waist[:, j] * (1.0 - a_out), COPPER)
+        # coupler cover parting line (half ellipse) and the cap's lower edge
+        yc, zc, zt = S.COUPLER_SEAM
+        g = np.sqrt((Y / yc) ** 2 + ((Z - zc) / (zt - zc)) ** 2) - 1.0
+        hw = 0.0025 / px
+        seam = _line(g, hw) * (Z > zc) * a_in
+        seam = np.maximum(seam, _line(f_bot, hw) * a_out * (Z > z0 - 0.1))
+        col[:, j] = _lerp(c, seam * 0.8, SEAM)
     # black canopy around the windscreen and cab side windows
     can = L.at("canopy", xs)
     col = _lerp(col, edge(can, 1) * (can > 0.01)[None, :], CANOPY)
@@ -227,7 +316,7 @@ def decals(lv):
 
 def _place(img, dec, x0, x1, z0, z1, side, N, Hpx):
     """Paste an upright decal (viewer's view of that side) onto the atlas."""
-    u0, u1 = (x0 - U_X0) / U_LEN, (x1 - U_X0) / U_LEN
+    u0, u1 = (G.xi(x0) - U_X0) / U_LEN, (G.xi(x1) - U_X0) / U_LEN
     xm = (x0 + x1) / 2
     s_top, s_bot = abs(G.s_of_z(xm, z1)), abs(G.s_of_z(xm, z0))
     if side > 0:          # +Y: s grows downwards, x grows to the viewer's left
@@ -252,7 +341,7 @@ def make_livery(path, N=16384, lv=None, chunk=1024):
     out = np.empty((Hpx, N, 3), np.uint8)
     for c0 in range(0, N, chunk):
         us = (np.arange(c0, min(N, c0 + chunk)) + 0.5) / N
-        xs = U_X0 + us * U_LEN
+        xs = G.x_of_xi(U_X0 + us * U_LEN)
         col = _body_chunk(L, np.clip(xs, S.X_END, S.X_TIP), ss, px)
         endm = us > (END_U0 - 0.2) / U_LEN
         if endm.any():

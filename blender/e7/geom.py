@@ -178,6 +178,49 @@ def point_at_s(x, s_val):
 
 
 # ---------------------------------------------------------------------------
+# atlas coordinate along the car
+# ---------------------------------------------------------------------------
+# The texture atlas runs along x (u = xi(x)).  Over the last metre of the
+# nose the skin turns to face forward and its feature lines get steep, so
+# a texel column there would cover centimetres of the front face: xi(x)
+# stretches that part in proportion to the 3D arc length of the steepest
+# feature line, using WARP_EXTRA metres of spare atlas length ahead of the
+# tip (in front of the rear end wall region, body.END_U0).
+X_WARP = 12.4
+WARP_EXTRA = 0.44
+_WARP = {}
+
+
+def _warp():
+    if not _WARP:
+        n = 6001
+        t = np.linspace(0.0, 1.0, n)
+        xs = S.X_TIP - (S.X_TIP - X_WARP) * (1.0 - t) ** 3     # dense towards the tip
+        g = np.ones(n - 1)
+        dx = np.diff(xs)
+        for k in ("top", "sh", "waist", "crease", "bottom"):
+            a = np.array([(x,) + tuple(features(x)[k]) for x in xs])
+            g = np.maximum(g, np.linalg.norm(np.diff(a, axis=0), axis=1) / dx)
+        ex = np.concatenate([[0.0], np.cumsum((g - 1.0) * dx)])
+        _WARP["x"], _WARP["xi"] = xs, xs + WARP_EXTRA * ex / ex[-1]
+    return _WARP["x"], _WARP["xi"]
+
+
+def xi(x):
+    """Atlas coordinate (metres) of the station x (scalar or array)."""
+    xs, xw = _warp()
+    r = np.where(np.asarray(x) < X_WARP, x, np.interp(x, xs, xw))
+    return float(r) if np.ndim(r) == 0 else r
+
+
+def x_of_xi(v):
+    """Inverse of xi (atlas coordinates beyond the tip give X_TIP)."""
+    xs, xw = _warp()
+    r = np.where(np.asarray(v) < X_WARP, v, np.interp(v, xw, xs))
+    return float(r) if np.ndim(r) == 0 else r
+
+
+# ---------------------------------------------------------------------------
 # stations and the closed outer skin
 # ---------------------------------------------------------------------------
 

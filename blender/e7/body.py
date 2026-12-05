@@ -3,7 +3,9 @@ cavity), window / door / cab / headlight / gangway openings, and the
 skin-conforming glazing and door leaves.
 
 Texture atlas (UV) of the painted skin, see uv_of():
-  u = (x - U_X0) / U_LEN          along the car (1.8 mm per texel at 16k)
+  u = (xi(x) - U_X0) / U_LEN      along the car (1.8 mm per texel at 16k;
+                                  geom.xi stretches the last metre of the
+                                  nose, where the skin turns forward)
   v = 0.5 + s / (2 * S_MAX)       s = signed arc length around the section
                                   from the roof centre line (+ on the +Y side)
   rear end wall: planar (y, z) region at u > END_U0.
@@ -25,14 +27,14 @@ from e7 import spec as S
 
 U_X0, U_LEN = S.X_END - 0.05, 30.0
 S_MAX = 5.8
-END_U0 = 26.2                 # rear end wall region (metres along u)
+END_U0 = 26.5                 # rear end wall region (metres along u)
 WALL = 0.05
 X_IN_END = 11.30              # front end of the inner cavity (cab nose)
 Z_IN_FLOOR = 1.06
 
 
 def uv_of(x, s):
-    return (x - U_X0) / U_LEN, 0.5 + s / (2 * S_MAX)
+    return (G.xi(x) - U_X0) / U_LEN, 0.5 + s / (2 * S_MAX)
 
 
 def uv_end(y, z):

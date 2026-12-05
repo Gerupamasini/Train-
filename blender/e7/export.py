@@ -46,10 +46,11 @@ def game_lamps(key=None):
         if m is None or "exp_emit" not in m:
             continue
         col = list(m["exp_emit"])
+        on = nm == "Headlight_LED"
         nt, b = X.reset_material(m)
-        b.inputs["Base Color"].default_value = (*col, 1.0)
+        b.inputs["Base Color"].default_value = (*(col if on else list(m.get("exp_base", col))), 1.0)
         b.inputs["Emission Color"].default_value = (*col, 1.0)
-        b.inputs["Emission Strength"].default_value = 8.0 if nm == "Headlight_LED" else 0.0
+        b.inputs["Emission Strength"].default_value = 8.0 if on else 0.0
         b.inputs["Roughness"].default_value = 0.25
 
 
