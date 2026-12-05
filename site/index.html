@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>乗り物 3D モデル</title>
+  <meta name="description" content="Blender のスクリプトで作った鉄道車両・航空機の 3D モデルを、ブラウザで切り替えて見られるビューアです。">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='6' width='26' height='17' rx='5' fill='%232f9e6e'/%3E%3Crect x='7' y='10' width='7' height='6' rx='1.5' fill='%23fff'/%3E%3Crect x='18' y='10' width='7' height='6' rx='1.5' fill='%23fff'/%3E%3Ccircle cx='10' cy='26' r='3' fill='%23333'/%3E%3Ccircle cx='22' cy='26' r='3' fill='%23333'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/4.4.0/model-viewer.min.js"></script>
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <h1 class="brand" id="site-title">乗り物 3D モデル</h1>
+    <a class="repo-link" id="repo-link" href="#" hidden>GitHub</a>
+  </header>
+
+  <main class="layout">
+    <section class="stage" aria-label="3D ビュー">
+      <model-viewer
+        id="viewer"
+        camera-controls
+        touch-action="pan-y"
+        interaction-prompt="none"
+        shadow-intensity="1"
+        shadow-softness="0.9"
+        exposure="1"
+        min-camera-orbit="auto 2deg 0.3m"
+        max-camera-orbit="auto 178deg auto"
+        interpolation-decay="120"
+        ar
+        ar-modes="webxr scene-viewer quick-look"
+        ar-scale="auto"
+        alt="3D モデル">
+        <div slot="progress-bar"></div>
+        <button slot="ar-button" class="chip ar-button">AR で見る</button>
+      </model-viewer>
+
+      <div class="stage-head">
+        <p class="stage-kind" id="stage-kind"></p>
+        <h2 class="stage-title" id="stage-title">読み込み中…</h2>
+        <p class="stage-sub" id="stage-sub"></p>
+      </div>
+
+      <div class="loading" id="loading" hidden>
+        <div class="loading-bar"><span id="loading-fill"></span></div>
+        <p id="loading-text">読み込み中…</p>
+      </div>
+
+      <p class="stage-error" id="stage-error" role="alert" hidden></p>
+
+      <div class="stage-tools">
+        <div class="views" id="views" role="group" aria-label="視点"></div>
+        <div class="toggles">
+          <button type="button" class="chip" id="btn-rotate" aria-pressed="false">自動回転</button>
+          <button type="button" class="chip" id="btn-sky" aria-pressed="false">背景: 空</button>
+          <button type="button" class="chip" id="btn-fullscreen">全画面</button>
+        </div>
+      </div>
+      <p class="hint">ドラッグで回転・ホイール/ピンチで拡大・右ドラッグ/2 本指で移動・ダブルクリックで注視点を移動</p>
+    </section>
+
+    <aside class="panel">
+      <nav class="model-list" aria-label="モデル">
+        <h2 class="panel-heading">モデル</h2>
+        <ul id="model-list"></ul>
+      </nav>
+
+      <section class="panel-section" id="variant-section">
+        <h2 class="panel-heading">塗装・仕様</h2>
+        <div class="variant-list" id="variant-list" role="group" aria-label="塗装・仕様"></div>
+      </section>
+
+      <section class="panel-section" id="quality-section">
+        <h2 class="panel-heading">表示品質</h2>
+        <div class="segmented" role="group" aria-label="表示品質">
+          <button type="button" id="q-full" aria-pressed="true">詳細<small id="q-full-size"></small></button>
+          <button type="button" id="q-lite" aria-pressed="false">軽量<small id="q-lite-size"></small></button>
+        </div>
+        <p class="note">軽量版は外装のみで、車内や内部の部品を省いています。</p>
+      </section>
+
+      <section class="panel-section">
+        <h2 class="panel-heading">明るさ</h2>
+        <input type="range" id="exposure" min="0.4" max="2" step="0.05" value="1" aria-label="明るさ">
+      </section>
+
+      <section class="panel-section">
+        <h2 class="panel-heading">情報</h2>
+        <p class="description" id="description"></p>
+        <dl class="facts" id="facts"></dl>
+        <p class="actions">
+          <a class="button" id="download" href="#" download>GLB をダウンロード</a>
+          <a class="button ghost" id="source-link" href="#" target="_blank" rel="noopener" hidden>ソースを見る</a>
+        </p>
+      </section>
+
+      <footer class="panel-foot" id="generated"></footer>
+    </aside>
+  </main>
+
+  <noscript><p class="noscript">このページの表示には JavaScript が必要です。</p></noscript>
+</body>
+</html>

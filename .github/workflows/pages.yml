@@ -1,0 +1,52 @@
+# 3D モデルビューアを組み立てて GitHub Pages に公開します。
+# 既定ブランチにないモデルは、ほかのブランチからも集めます（tools/build_site.py）。
+name: Pages
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    # ほかのブランチで更新されたモデルも、1 日 1 回取り込む
+    - cron: "23 19 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    # push は既定ブランチのときだけ。PR ではビルドの確認だけをします
+    if: github.event_name != 'push' || github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # 全ブランチを取得して、ほかのブランチのモデルも探す
+
+      - name: Build site
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch || github.ref_name }}
+        run: python3 tools/build_site.py --out _site --default-branch "$DEFAULT_BRANCH"
+
+      - uses: actions/upload-pages-artifact@v4
+        if: github.event_name != 'pull_request'
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
