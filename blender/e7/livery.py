@@ -137,12 +137,23 @@ def _cov(d, px):
     return np.clip(0.5 + d / px, 0.0, 1.0)
 
 
-def _aa(f):
-    """Coverage of f > 0 on a texel grid: f over its gradient is the signed
-    distance in texels (works for any implicit edge)."""
+def _dist(f):
+    """Signed distance in texels to the edge f = 0 of an implicit function
+    sampled on the texel grid (f over its gradient)."""
     gy, gx = np.gradient(f)
-    g = np.maximum(np.hypot(gx, gy), 1e-12)
-    return np.clip(0.5 + f / g, 0.0, 1.0)
+    return f / np.maximum(np.hypot(gx, gy), 1e-12)
+
+
+def _aa(f):
+    """Coverage of f > 0 on a texel grid (works for any implicit edge)."""
+    return np.clip(0.5 + _dist(f), 0.0, 1.0)
+
+
+def _smin(a, b, k):
+    """Smooth minimum of two signed distances (rounds the corner where two
+    edges meet over about k)."""
+    h = np.clip(k - np.abs(a - b), 0.0, None) / k
+    return np.minimum(a, b) - h * h * k * 0.25
 
 
 def _line(f, half):
@@ -168,11 +179,14 @@ def _body_chunk(L, xs, ss, px):
     H, W = len(ss), len(xs)
     ds = abs(float(ss[1] - ss[0])) if H > 1 else 1e-3      # s per texel row
 
-    def edge(f, sign):
-        """Coverage of sign * (f(x) - |s|) > 0 for a line s = f(x): its
-        distance in texels (the columns need not be evenly spaced in x)."""
+    def dist(f, sign):
+        """Signed distance in texels to a line s = f(x), positive where
+        sign * (f(x) - |s|) > 0 (the columns need not be evenly spaced in x)."""
         g = np.gradient(f) if W > 2 else np.zeros_like(f)
-        return np.clip(0.5 + sign * (f[None, :] - A) / np.sqrt(g ** 2 + ds ** 2)[None, :], 0.0, 1.0)
+        return sign * (f[None, :] - A) / np.sqrt(g ** 2 + ds ** 2)[None, :]
+
+    def edge(f, sign):
+        return np.clip(0.5 + dist(f, sign), 0.0, 1.0)
 
     wa = L.at("waist", xs)
     rb0, rb1 = L.at("rb0", xs), L.at("rb1", xs)
@@ -201,17 +215,26 @@ def _body_chunk(L, xs, ss, px):
         f_out = np.interp(Z, L.fz, L.f_out) - ay         # > 0 inside the band's outer edge
         z0, z1 = S.CAP_Z
         f_bot = Z - (z0 + (z1 - z0) * np.clip(ay / 0.9, 0.0, 1.5) ** 2)   # > 0 above the cap edge
-        a_in, a_out, a_bot = _aa(f_in), _aa(f_out), _aa(f_bot)
-        c = col[:, j]
-        c = _lerp(c, a_in * a_bot, BLUE)
-        c = _lerp(c, (1.0 - a_in) * a_out * a_bot, COPPER)
-        c = _lerp(c, waist[:, j] * (1.0 - a_out), COPPER)
+        a_in, a_out = _aa(f_in), _aa(f_out)
+        # one lower edge for the cap, the hood band and the waist band: the
+        # waist band's lower edge runs into the cap edge (they meet at a
+        # shallow angle near |y| = 1), so the bands join without a step
+        sub = (slice(None), j)
+        low = np.clip(0.5 + _smin(dist(wb2, 1)[sub], _dist(f_bot), 0.03 / px), 0.0, 1.0)
+        w_b = a_in * low
+        w_c = ((1.0 - a_in) * a_out + edge(wb1, -1)[sub] * (1.0 - a_out)) * low
+        w = np.clip(w_b + w_c, 1e-6, 1.0)
+        k = np.minimum(1.0, w_b + w_c) / w
+        w_b, w_c = (w_b * k)[..., None], (w_c * k)[..., None]
+        c = (col[:, j] * (1.0 - w_b - w_c) + w_b * np.asarray(BLUE, np.float32) / 255.0
+             + w_c * np.asarray(COPPER, np.float32) / 255.0)
         # coupler cover parting line (half ellipse) and the cap's lower edge
         yc, zc, zt = S.COUPLER_SEAM
         g = np.sqrt((Y / yc) ** 2 + ((Z - zc) / (zt - zc)) ** 2) - 1.0
         hw = 0.0025 / px
         seam = _line(g, hw) * (Z > zc) * a_in
-        seam = np.maximum(seam, _line(f_bot, hw) * a_out * (Z > z0 - 0.1))
+        fade = np.clip((1.0 - ay) / 0.15, 0.0, 1.0)      # fades out where the bands join
+        seam = np.maximum(seam, _line(f_bot, hw) * fade * fade * (3 - 2 * fade) * (Z > z0 - 0.1))
         col[:, j] = _lerp(c, seam * 0.8, SEAM)
     # black canopy around the windscreen and cab side windows
     can = L.at("canopy", xs)
