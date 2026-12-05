@@ -23,8 +23,8 @@ Each part type once, origin at its mounting point (see blender/lib/parts/__init_
 | E7_Door_Rear_R | doors | 0.83×0.25×2.06 | 1 | Door_Rear_R |
 | E7_Door_Rear_Seal_L | doors | 0.84×0.20×2.06 | 1 | Door_Rear_Seal_L |
 | E7_Door_Rear_Seal_R | doors | 0.84×0.20×2.06 | 1 | Door_Rear_Seal_R |
-| E7_HeadLight_L | front | 1.66×0.25×0.64 | 1 | HeadLight_L |
-| E7_HeadLight_R | front | 1.66×0.25×0.64 | 1 | HeadLight_R |
+| E7_HeadLight_L | front | 1.66×0.25×0.65 | 1 | HeadLight_L |
+| E7_HeadLight_R | front | 1.66×0.25×0.65 | 1 | HeadLight_R |
 | E7_Wiper_0 | front | 0.19×0.59×0.19 | 1 | Wiper_L |
 | E7_Wiper_1 | front | 0.19×0.59×0.19 | 1 | Wiper_R |
 | E7_CrewStep | side | 0.30×0.09×0.03 | 2 | Step_CrewDoor_L, Step_CrewDoor_R |
