@@ -20,8 +20,12 @@ VIEWS = {
     "cockpit": ((5.2, -7.6, 5.6), (0.0, -4.6, 4.5), 40),
     "cockpit_stbd": ((-7.0, -5.6, 5.3), (0.0, -5.0, 4.5), 50),
     "engines": ((13.0, -14.0, 5.5), (5.5, -2.5, 5.0), 40),
+    "bow_bottom": ((-5.0, -18.5, -1.6), (0.0, -6.0, 1.7), 40),
     "tail_gunner": ((-6.5, 21.5, 4.5), (0.0, 17.0, 4.2), 45),
 }
+
+# views without the sea (the hull bottom and the katsuobushi seen from below)
+NO_SEA = {"bow_bottom"}
 
 
 def setup_world(strength=1.0, rot_deg=150.0):
@@ -121,7 +125,10 @@ def render_views(outdir, views=None, samples=96, w=1920, h=1080):
     setup_render(samples, w, h)
     sc = bpy.context.scene
     for k in (views or VIEWS):
-        sc.camera = bpy.data.objects["Cam_" + k]
+        sc.camera = bpy.data.objects.get("Cam_" + k) or camera("Cam_" + k, *VIEWS[k])
+        sea_ob = bpy.data.objects.get("Sea")
+        if sea_ob:
+            sea_ob.hide_render = k in NO_SEA
         sc.render.filepath = os.path.join(outdir, f"h8k2_{k}.png")
         bpy.ops.render.render(write_still=True)
         print("[h8k2] rendered", k, flush=True)

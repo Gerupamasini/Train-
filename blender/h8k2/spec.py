@@ -69,7 +69,8 @@ BEAM_TAIL = table([(17.02, 1.10), (18.33, 1.04), (19.54, 0.965), (20.76, 0.90), 
                    (27.63, 0.53)])
 
 # top centre line: nose deck, then the canopy roof and the fuselage behind it
-# (the windscreen between s 3.97 and 4.40 is a separate part, canopy.py)
+# (the canopy roof follows it from s ~4.4 aft; ahead of that the raked, rounded
+#  windscreen of canopy.py meets the deck at s ~4.25)
 TOP = table([
     (0.58, 4.03), (0.95, 4.05), (1.35, 4.08), (1.76, 4.12), (2.16, 4.16), (2.57, 4.21),
     (2.97, 4.26), (3.38, 4.31), (3.78, 4.36), (3.97, 4.40),
