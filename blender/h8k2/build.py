@@ -58,7 +58,7 @@ def build(variant="game"):
         if c.data.materials and c.data.materials[0] is None:
             c.data.materials[0] = mats["skin"]
     if game:
-        cut(hull, [C.cavity_cutter(cols["Interior"], I.CAV_S0, I.CAV_S1, I.FLOOR_Z, I.SKIN)])
+        cut(hull, C.cavity_cutter(cols["Interior"], I.CAV_S0, I.CAV_S1, I.FLOOR_Z, I.SKIN))
     cut(hull, win_cut + tur_cut)
     parts.update({o.name: o for o in win_glass + tur_objs})
 

@@ -31,29 +31,29 @@ def build(coll, mats):
                        P(0.5 * (CAV_S0 + CAV_S1), 0, FLOOR_Z + 0.02), mats["cockpit"]))
     # pilot seats (captain port, co-pilot starboard)
     for nm, y in (("Seat_Captain", 0.48), ("Seat_CoPilot", -0.48)):
-        objs += seat(nm, coll, 5.30, y, mats)
+        objs += seat(nm, coll, 5.52, y, mats)
         # control column with yoke
         objs.append(mk.tube(nm.replace("Seat", "Column"), coll,
-                            [P(4.85, y, FLOOR_Z), P(4.88, y, FLOOR_Z + 0.55), P(4.82, y, FLOOR_Z + 0.85)],
+                            [P(5.10, y, FLOOR_Z), P(5.13, y, FLOOR_Z + 0.55), P(5.07, y, FLOOR_Z + 0.85)],
                             0.03, mats["dark"], seg=10))
         objs.append(mk.tube(nm.replace("Seat", "Yoke"), coll,
-                            [P(4.80, y - 0.17, FLOOR_Z + 0.92), P(4.82, y - 0.12, FLOOR_Z + 0.88),
-                             P(4.82, y + 0.12, FLOOR_Z + 0.88), P(4.80, y + 0.17, FLOOR_Z + 0.92)],
+                            [P(5.05, y - 0.17, FLOOR_Z + 0.92), P(5.07, y - 0.12, FLOOR_Z + 0.88),
+                             P(5.07, y + 0.12, FLOOR_Z + 0.88), P(5.05, y + 0.17, FLOOR_Z + 0.92)],
                             0.018, mats["dark"], seg=8))
     # instrument panel and glare shield
-    objs.append(bl.box("Cockpit_InstrumentPanel", coll, (1.6, 0.05, 0.40), P(4.52, 0, FLOOR_Z + 0.98),
+    objs.append(bl.box("Cockpit_InstrumentPanel", coll, (1.6, 0.05, 0.40), P(4.77, 0, FLOOR_Z + 0.98),
                        mats["dark"], bevel=0.01))
     for i in range(14):
         col, row = i % 7, i // 7
         y = -0.66 + col * 0.22
         objs.append(mk.revolve_profile(f"Cockpit_Gauge{i:02d}", coll, [(0, 0), (0, 0.045), (0.015, 0.045), (0.015, 0)],
-                                       P(4.49, y, FLOOR_Z + 1.06 - row * 0.16), Vector((0, -1, 0)),
+                                       P(4.74, y, FLOOR_Z + 1.06 - row * 0.16), Vector((0, -1, 0)),
                                        mats["gauge"], seg=16))
     # glare shield: kept behind the raked windscreen (outer panes sweep aft)
-    objs.append(bl.box("Cockpit_GlareShield", coll, (1.30, 0.20, 0.04), P(4.58, 0, FLOOR_Z + 1.20),
+    objs.append(bl.box("Cockpit_GlareShield", coll, (1.30, 0.20, 0.04), P(4.83, 0, FLOOR_Z + 1.20),
                        mats["dark"], bevel=0.01))
     # throttle quadrant between the seats
-    objs.append(bl.box("Cockpit_Throttles", coll, (0.22, 0.45, 0.55), P(5.0, 0, FLOOR_Z + 0.32),
+    objs.append(bl.box("Cockpit_Throttles", coll, (0.22, 0.45, 0.55), P(5.25, 0, FLOOR_Z + 0.32),
                        mats["cockpit"], bevel=0.02))
     # flight engineer / navigator stations behind
     objs.append(bl.box("Cockpit_EngineerPanel", coll, (0.06, 0.9, 0.7), P(6.55, -0.55, FLOOR_Z + 0.95),

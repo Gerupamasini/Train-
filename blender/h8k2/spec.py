@@ -243,30 +243,46 @@ WINDOWS = [
     dict(side="B", s0=27.20, s1=27.50, z0=3.82, z1=4.12, shape="rrect", r=0.04, kind="window"),
 ]
 
-# cockpit canopy: a separate part (canopy.py) standing on the flight deck.
-# Cross-section (hull.cabin_corners): side wall from the deck (half-width
-# w_base) up to z_wall with a little tumblehome, a chamfer up to the roof edge
-# (w_roof, roof_drop below the centre line), and a flat roof band |y| < w_band.
-# The fuselage behind the canopy keeps this section and blends into the normal
-# hull section by s_blend. Windscreen: three flat panels a side (centre and
-# outer front panels raked like the deck-to-roof line, an upright corner panel
-# meeting the raked front edge of the side wall at w0/w1).
-# (H8K3 side/plan views; Kanoya No.426 side view and nose photos; Hasegawa
-#  1/72 kit photos for the panel layout)
+# cockpit canopy: a separate part (canopy.py) standing on the flight deck,
+# built as smooth surfaces (no flat panels):
+#  * cabin section (hull.cabin_arch): superellipse arch from the wall base on
+#    the deck (half-width w_base) to the roof centre (TOP):
+#      (y/w_base)^p + ((z - z_base)/(TOP - z_base))^q = 1
+#    -> near-upright side wall (1.20 m at the deck, ~1.16 m at z 4.58) that
+#    rounds into a flat roof.  The fuselage behind the canopy keeps this
+#    section and blends into the normal hull section by s_blend.
+#  * windscreen prow: s >= F(y, z) = s_c(z) + (s_w(z) - s_c(z)) (|y|/w_base)^plan_m
+#    with the centre line s_c raked from the foot `tip` (ds/dz = rake) and
+#    the corner line s_w from `corner` (station at the deck at y = w_base,
+#    ds/dz): a rounded, raked prow.  Prow and cabin are joined by a smooth
+#    maximum (fillet radius ~ fillet), so the windscreen flows into the roof
+#    and the side walls without creases.
+#  * glazing bars follow curves on that surface: foot, wall top (z_wall, all
+#    round the front), the windscreen top edge (where prow and roof meet),
+#    the A-pillar (the lower windscreen edge, carried on over the shoulder to
+#    the roof edge at a_top), the roof edge / roof row / roof band lines
+#    (y_roof, roof_rows, y_band) that continue down the windscreen to the foot
+#    at ws_foot, the centre post, and the pane divisions of the side rows.
+# Placement from the Kanoya No.426 side photo (camera fitted locally on the
+# flight-deck, radio-room windows and masts): windscreen centre line meets
+# the deck at s ~4.25 and rounds into the roof at s ~4.55, z ~4.77; the
+# A-pillar leans forward from the roof edge (s 5.22) through the wall top
+# (s 5.07) to the sill (s 4.69); side posts at 5.15/5.49/5.83/6.12/6.40.
+# (H8K3 side/plan views, Hasegawa 1/72 kit photos and a CAD render for the
+#  rounded shape and the pane layout)
 CANOPY = dict(
     s_rear=6.675,
     s_blend=(6.95, 8.40),
-    w_base=1.20, w_top=1.165, z_wall=4.58, w_roof=0.80, roof_drop=0.05, w_band=0.42, band_drop=0.006,
-    # windscreen: centre line base (on the deck) and top (roof front)
-    base=(3.97, 4.40), top=(4.40, 4.79),
-    sweep_centre=0.30, y_mid=0.45, sweep_outer=0.62, y_corner=0.95,
-    # raked front edge of the side wall: (s at the sill, s at the wall top)
-    wall_front=(4.50, 4.74),
-    # glazing bars: side wall panes (s0, s1), chamfer panes, roof panes (two rows)
-    lower=[(4.66, 5.08), (5.12, 5.45), (5.49, 5.78), (5.83, 6.09), (6.13, 6.37), (6.41, 6.65)],
-    upper=[(4.78, 5.07), (5.16, 5.75), (5.87, 6.21), (6.30, 6.62)],
-    roof=[(4.80, 5.10), (5.13, 5.44), (5.47, 5.79), (5.83, 6.24), (6.27, 6.62)],
-    roof_rows=(0.61,),
+    w_base=1.20, p=2.6, q=5.0,
+    tip=(4.25, 4.40), rake=0.80,
+    corner=(4.56, 0.85), plan_m=1.6, fillet=0.12,
+    z_wall=4.58, y_roof=0.80, y_band=0.42, roof_rows=(0.61,),
+    ws_foot=(0.42, 0.85), a_top=5.22,
+    # side panes (s0, s1): wall (lower) row, shoulder (upper) row, roof row;
+    # the rows start at the A-pillar
+    lower=[(4.66, 5.12), (5.16, 5.45), (5.49, 5.78), (5.83, 6.09), (6.13, 6.37), (6.41, 6.65)],
+    upper=[(5.24, 5.75), (5.87, 6.21), (6.30, 6.62)],
+    roof=[(4.80, 5.20), (5.24, 5.44), (5.47, 5.79), (5.83, 6.24), (6.27, 6.62)],
     bar=0.045, bar_out=0.014, bar_in=0.010,
 )
 

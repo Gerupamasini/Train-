@@ -1,22 +1,25 @@
-"""Cockpit canopy (風防) of the H8K2: a separate part standing on the flight deck.
+"""Cockpit canopy (風防) of the H8K2: a separate part standing on the flight deck,
+built from smooth surfaces (dimensions in spec.CANOPY).
 
-Shape (aircraft frame s, y, z; dimensions in spec.CANOPY):
-  * cross-section = hull.cabin_corners(): a side wall rising from the deck with
-    a little tumblehome, a chamfer, and a low roof whose centre band
-    (|y| < w_band) is skinned.  The fuselage behind the rear frame keeps the
-    same section (hull.py), so the part fits flush.
-  * windscreen = three flat panels a side forming a convex prow: the centre
-    and outer front panels are raked like the deck-to-roof line (the outer one
-    swept back more), the near-upright corner panel meets the raked front edge
-    of the side wall.
-  * glazing bars: windscreen edges and divisions, sill, wall top, roof edge,
-    the pane divisions of the side wall, chamfer and roof rows, rear frame.
+Shape (aircraft frame s, y, z):
+  * cabin: the superellipse arch of hull.cabin_arch (near-upright side wall
+    rounding into a flat roof), the same section the fuselage keeps behind
+    the canopy, so the part fits flush at the rear frame.
+  * windscreen prow: s >= F(y, z), a raked surface that is rounded in plan
+    (centre line raked from the foot, corners raked back more).
+  * the two are joined by a smooth maximum of their (approximate) signed
+    distances, so the windscreen rounds into the roof and the side walls.
 
-The solid is a loft of the cabin section (from inside the hull up to the
-roof), minus one half-space box per windscreen panel, minus the hull (so its
-foot follows the deck exactly).
+The body is the implicit solid field() <= 0.  Its surface is meshed by casting
+rays: in sections behind S_A from a centre line, and over a hemisphere from
+a point on that line in front of it, which gives a structured quad mesh with
+one pole (inside the hull, under the deck).
+
+Glazing bars are curves on that surface (sill, wall top, windscreen top
+edge, A-pillars, roof lines continuing down the windscreen, centre post,
+pane divisions, rear frame), swept as flat bars along the surface normal.
   game : Canopy_Glass (open glass shell), Canopy_Frame (bars + skinned roof band)
-  print: Canopy (closed solid with the bars as raised frames)
+  print: Canopy (closed solid with raised frames, trimmed to the deck)
 """
 import math
 
@@ -32,10 +35,11 @@ import mk
 from lib import bl
 
 CK = S.CANOPY
-S_LOFT0 = 3.85        # cabin loft starts ahead of the windscreen (cut off by the panels)
-Z_EMBED = 3.55        # bottom of the loft, inside the hull
+Z_EMBED = 3.80        # bottom of the solid, inside the hull
 GAP = 0.004           # canopy rear face this far ahead of the hull's rear-frame step
 S_END = CK["s_rear"] - 0.004 - GAP
+S_A = 5.15            # behind this the canopy is the plain cabin section
+Z_A = 4.15            # height of the ray centre line (pole of the front hemisphere under the deck)
 
 
 def V(s, y, z):
@@ -48,279 +52,333 @@ def vec(ds, dy, dz):
 
 
 # ---------------------------------------------------------------------------
-# section and windscreen panels
+# section tables (vectorised lookups along s)
 # ---------------------------------------------------------------------------
 
-def corners(s, inset=0.0):
-    return H.cabin_corners(H.params(s, cabin=True), inset)
+def _tables():
+    sg = np.arange(3.0, 7.21, 0.01)
+    cols = {k: [] for k in ("wb", "zb", "top", "bs", "zs", "zd", "n")}
+    for s in sg:
+        pr = H.params(float(s), cabin=True)
+        wb, zb, R = H.cabin_base(pr)
+        cols["wb"].append(wb)
+        cols["zb"].append(zb)
+        cols["top"].append(R)
+        cols["bs"].append(pr["bs"])
+        cols["zs"].append(pr["zs"])
+        cols["zd"].append(pr.get("zt_deck", pr["zt"]))
+        cols["n"].append(pr["n"])
+    tb = {k: np.asarray(v, float) for k, v in cols.items()}
+    # cabin roof: TOP behind the windscreen, carried forward with its slope
+    # (the windscreen itself comes from the prow)
+    s0 = 4.60
+    i0 = int(np.searchsorted(sg, s0))
+    slope = (tb["top"][i0 + 35] - tb["top"][i0]) / (sg[i0 + 35] - sg[i0])
+    R = tb["top"].copy()
+    front = sg < s0
+    R[front] = tb["top"][i0] + slope * (sg[front] - sg[i0])
+    tb["R"] = R
+    return sg, tb
 
 
-def _plane3(p, q, r):
-    A = np.array([[1.0, p[1], p[2]], [1.0, q[1], q[2]], [1.0, r[1], r[2]]])
-    return tuple(float(x) for x in np.linalg.solve(A, np.array([p[0], q[0], r[0]])))
+SG, TB = _tables()
 
 
-def deck_at(s, y):
-    return H.deck_z(H.params(s, cabin=True), y)
+def sec(s):
+    s = np.asarray(s, float)
+    return (np.interp(s, SG, TB["wb"]), np.interp(s, SG, TB["zb"]), np.interp(s, SG, TB["R"]))
 
 
-def _build_planes():
-    (s0, z0), (s1, z1) = CK["base"], CK["top"]
-    c = (s1 - s0) / (z1 - z0)
-    a = s0 - c * z0
-    b1, ym, b2 = CK["sweep_centre"], CK["y_mid"], CK["sweep_outer"]
-    F1 = (a, b1, c)
-    F2 = (a + (b1 - b2) * ym, b2, c)
-    # foot of the outer front panel at y_corner (on the deck)
-    yq = CK["y_corner"]
-    z = 4.2
-    for _ in range(40):
-        s = F2[0] + F2[1] * yq + F2[2] * z
-        z = deck_at(s, yq)
-    Q1 = (F2[0] + F2[1] * yq + F2[2] * z, yq, z)
-    sw0, sw1 = CK["wall_front"]
-    W0 = (sw0, CK["w_base"], deck_at(sw0, CK["w_base"]))
-    W1 = (sw1, CK["w_top"], CK["z_wall"])
-    F3 = _plane3(Q1, W0, W1)
-    return [F1, F2, F3]
-
-
-PLANES = _build_planes()
-
-
-def ws_s(y, z, planes=PLANES):
-    """Station of the windscreen at (y, z) (max over the convex prow)."""
-    y = abs(y)
-    return max(a + b * y + c * z for a, b, c in planes)
-
-
-def ws_facet(y, z):
-    y = abs(y)
-    v = [a + b * y + c * z for a, b, c in PLANES]
-    return int(np.argmax(v))
-
-
-def ws_normal(y, z, k=None):
-    """Outward normal (Blender) of windscreen panel k at (y, z)."""
-    if k is None:
-        k = ws_facet(y, z)
-    a, b, c = PLANES[k]
-    sg = 1.0 if y >= 0 else -1.0
-    return vec(-1.0, b * sg, c).normalized()
-
-
-def inset_planes(t):
-    """Panels moved aft (into the canopy) by t along their normals."""
-    return [(a + t * math.sqrt(1 + b * b + c * c), b, c) for a, b, c in PLANES]
+def deck(s, y):
+    """Flight-deck height at (s, y), vectorised (hull.deck_z)."""
+    s = np.asarray(s, float)
+    bs, zs, zd, n = (np.interp(s, SG, TB[k]) for k in ("bs", "zs", "zd", "n"))
+    c = np.clip(np.abs(y) / bs, 0.0, 1.0) ** (n / 2.0)
+    sn = np.sqrt(np.clip(1.0 - c * c, 0.0, None))
+    return zs + (zd - zs) * sn ** (2.0 / n)
 
 
 # ---------------------------------------------------------------------------
-# cabin surface parametrisation
-#   segment k: 0 wall, 1 chamfer, 2 roof (outer band), 3 roof centre band
+# implicit body
 # ---------------------------------------------------------------------------
 
-def cab_yz(s, k, u, inset=0.0):
-    cs = corners(s, inset)
-    (y0, z0), (y1, z1) = cs[k], cs[k + 1]
-    return y0 + (y1 - y0) * u, z0 + (z1 - z0) * u
+def f_cab(s, y, z):
+    """Approximate signed distance to the cabin (superellipse arch over
+    upright walls), negative inside."""
+    wb, zb, R = sec(s)
+    p, q = CK["p"], CK["q"]
+    h = R - zb
+    ay = np.abs(y) / wb
+    uz = np.clip((z - zb) / h, 0.0, None)
+    g = ay ** p + uz ** q - 1.0
+    gy = p * ay ** (p - 1.0) / wb
+    gz = q * uz ** (q - 1.0) / h
+    return g / np.maximum(np.sqrt(gy * gy + gz * gz), 1.0)
 
 
-def cab_point(s, k, u, sign=1, off=0.0):
-    y, z = cab_yz(s, k, u)
-    p = V(s, sign * y, z)
-    if off:
-        p = p + cab_normal(s, k, u, sign) * off
+_ZC = float(sec(CK["corner"][0])[1])        # deck height at the windscreen corner
+
+
+def prow_F(y, z):
+    ts, tz = CK["tip"]
+    cs, cr = CK["corner"]
+    W, m, rk = CK["w_base"], CK["plan_m"], CK["rake"]
+    sc = ts + rk * (z - tz)
+    sw = cs + cr * (z - _ZC)
+    ay = np.abs(y) / W
+    F = sc + (sw - sc) * ay ** m
+    Fy = (sw - sc) * m * ay ** (m - 1.0) / W
+    Fz = rk + (cr - rk) * ay ** m
+    return F, Fy, Fz
+
+
+def f_prow(s, y, z):
+    F, Fy, Fz = prow_F(y, z)
+    return (F - s) / np.sqrt(1.0 + Fy * Fy + Fz * Fz)
+
+
+def smax(a, b, k):
+    h = np.clip(0.5 + 0.5 * (a - b) / k, 0.0, 1.0)
+    return b + (a - b) * h + k * h * (1.0 - h)
+
+
+def field(pts, inset=0.0, s_end=S_END, z_bot=Z_EMBED, s_front=None):
+    """Signed field of the canopy body at points (N, 3) in (s, y, z)."""
+    s, y, z = pts[:, 0], pts[:, 1], pts[:, 2]
+    f = smax(f_cab(s, y, z), f_prow(s, y, z), CK["fillet"]) + inset
+    f = np.maximum(f, s - s_end)
+    f = np.maximum(f, z_bot - z)
+    if s_front is not None:
+        f = np.maximum(f, s_front - s)
+    return f
+
+
+def grad(pts, fn=field, e=1e-4):
+    g = np.zeros_like(pts)
+    for i in range(3):
+        d = np.zeros(3)
+        d[i] = e
+        g[:, i] = (fn(pts + d) - fn(pts - d)) / (2 * e)
+    return g
+
+
+def project(pts, fn=field, it=6):
+    """Move points onto the surface fn = 0 (Newton steps along the gradient)."""
+    p = np.array(pts, float)
+    for _ in range(it):
+        g = grad(p, fn)
+        p = p - (fn(p) / np.maximum((g * g).sum(1), 1e-9))[:, None] * g
     return p
 
 
-def cab_normal(s, k, u, sign=1):
-    d = 0.01
-    ps = cab_point(s + d, k, u, sign) - cab_point(s - d, k, u, sign)
-    uu = min(max(u, 0.02), 0.98)
-    pu = cab_point(s, k, uu + 0.01, sign) - cab_point(s, k, uu - 0.01, sign)
-    n = ps.cross(pu) if sign > 0 else pu.cross(ps)
-    n.normalize()
-    # outward: away from the centre line / upwards
-    y, z = cab_yz(s, k, u)
-    ref = Vector((sign * y, 0.0, z - 4.2))
-    if n.dot(ref) < 0:
-        n = -n
-    return n
+def normals(pts, fn=field):
+    g = grad(pts, fn)
+    return g / np.linalg.norm(g, axis=1)[:, None]
 
 
-def cab_ws_s(k, u):
-    """Station where the cabin line (k, u) meets the windscreen."""
-    lo, hi = 3.6, 5.6
-    for _ in range(50):
-        m = 0.5 * (lo + hi)
-        y, z = cab_yz(m, k, u)
-        if m < ws_s(y, z):
-            lo = m
-        else:
-            hi = m
-    return 0.5 * (lo + hi)
-
-
-def upper_z(s, y):
-    """Height of the cabin's upper surface (wall top / chamfer / roof) at half-width y."""
-    cs = corners(s)
-    for k in (3, 2, 1):
-        (y0, z0), (y1, z1) = cs[k + 1], cs[k]      # y increasing
-        if y <= y1 + 1e-9:
-            u = 0.0 if y1 == y0 else (y - y0) / (y1 - y0)
-            return z0 + (z1 - z0) * u
-    return cs[1][1]
-
-
-def top_edge(y):
-    """Windscreen top edge (meets the roof / chamfer) at half-width y -> (s, z)."""
-    lo, hi = 3.6, 5.6
-    for _ in range(50):
-        m = 0.5 * (lo + hi)
-        z = upper_z(m, y)
-        if m < ws_s(y, z):
-            lo = m
-        else:
-            hi = m
-    s = 0.5 * (lo + hi)
-    return s, upper_z(s, y)
-
-
-def base_edge(y):
-    """Windscreen foot on the deck at half-width y -> (s, z)."""
-    lo, hi = 3.6, 4.9
-    for _ in range(50):
-        m = 0.5 * (lo + hi)
-        s = ws_s(y, m)
-        if m < deck_at(s, y):
-            lo = m
-        else:
-            hi = m
-    z = 0.5 * (lo + hi)
-    return ws_s(y, z), z
+def cast(org, dirs, fn=field, rmax=4.0, step=0.02, outside=False):
+    """Distance along each ray (org + r*dir) to the first crossing of fn = 0.
+    org inside (fn < 0) unless outside=True.  NaN where nothing is found."""
+    dirs = np.asarray(dirs, float)
+    org = np.broadcast_to(np.asarray(org, float), dirs.shape)
+    n = len(dirs)
+    lo = np.zeros(n)
+    hi = np.full(n, np.nan)
+    r = step
+    sgn = -1.0 if outside else 1.0
+    while r <= rmax and np.isnan(hi).any():
+        v = sgn * fn(org + r * dirs)
+        todo = np.isnan(hi)
+        hit = todo & (v > 0)
+        hi[hit] = r
+        lo[todo & ~hit] = r
+        r += step
+    ok = ~np.isnan(hi)
+    a, b = lo[ok], hi[ok]
+    o, d = org[ok], dirs[ok]
+    for _ in range(36):
+        m = 0.5 * (a + b)
+        v = sgn * fn(o + m[:, None] * d)
+        a = np.where(v > 0, a, m)
+        b = np.where(v > 0, m, b)
+    out = np.full(n, np.nan)
+    out[ok] = 0.5 * (a + b)
+    return out
 
 
 # ---------------------------------------------------------------------------
-# solids
+# mesh: section rings behind S_A, a hemisphere of rays in front
 # ---------------------------------------------------------------------------
 
-def _section(s, inset=0.0, z_bottom=Z_EMBED):
-    """Closed section ring [(y, z)] and per-edge kind ('cap', 'glass', 'band')."""
-    cs = corners(s, inset)
-    wb, zb = cs[0]
-    wt, zw = cs[1]
-    # wall continued 5 cm below the deck, then inwards and down (inside the hull)
-    ext = (wb + (wb - wt) * 0.05 / (zw - zb), zb - 0.05)
-    port = [(0.0, z_bottom), (wb - 0.035, z_bottom), (wb - 0.035, zb - 0.10), ext] + list(cs)
-    # edge kinds along the port half (bottom centre -> top centre)
-    pk = ["cap", "cap", "cap", "glass", "glass", "glass", "glass", "band"]
-    # ring: port bottom->top, then starboard from the band corner back down
+def ring_dirs(n_arch=60):
+    """In-section ray directions (dy, dz) from (0, Z_A): through the cabin
+    ring at S_A (bottom, wall, arch), port bottom -> top -> starboard bottom."""
+    wb, zb, R = (float(x) for x in sec(S_A))
+    arch = H.arch_points(wb, zb, R, n_arch)
+    port = [(0.0, Z_EMBED), (0.5 * wb, Z_EMBED), (wb, Z_EMBED), (wb, 0.5 * (Z_EMBED + zb))] + arch
     ring = port + [(-y, z) for (y, z) in reversed(port[1:-1])]
-    kinds = pk + list(reversed(pk))
-    assert len(kinds) == len(ring)
-    return ring, kinds
+    d = np.array([(0.0, y, z - Z_A) for (y, z) in ring])
+    return d / np.linalg.norm(d, axis=1)[:, None]
 
 
-def cabin_loft(name, coll, s0, s1, mats_k, inset=0.0, z_bottom=Z_EMBED, step=0.04):
-    """Closed loft of the cabin section; faces get material index by kind."""
-    n = max(3, int(round((s1 - s0) / step)) + 1)
-    ss = np.linspace(s0, s1, n)
+def body_mesh(name, coll, fn, s_end, n_beta=36, ds=0.025, mat_fn=None, mats=()):
+    """Closed mesh of the body fn <= 0 (rear cap at s_end)."""
+    D = ring_dirs()
+    m = len(D)
+    rows = []
+    # front hemisphere: beta = pi/2 (pole, straight forward) ... 0 (section at S_A)
+    A0 = np.array([S_A, 0.0, Z_A])
+    fwd = np.array([-1.0, 0.0, 0.0])
+    for k in range(n_beta - 1, 0, -1):
+        b = 0.5 * math.pi * k / n_beta
+        d = math.cos(b) * D + math.sin(b) * fwd
+        d /= np.linalg.norm(d, axis=1)[:, None]
+        r = cast(A0, d, fn)
+        rows.append(A0 + r[:, None] * d)
+    pole = A0 + cast(A0, fwd[None, :], fn)[0] * fwd
+    ns = max(2, int(round((s_end - S_A) / ds)) + 1)
+    for s in np.linspace(S_A, s_end - 1e-6, ns):
+        o = np.array([s, 0.0, Z_A])
+        r = cast(o, D, fn)
+        rows.append(o + r[:, None] * D)
+    rows = np.array(rows)
+    if np.isnan(rows).any() or np.isnan(pole).any():
+        raise RuntimeError(f"{name}: ray cast missed the surface")
     bm = bmesh.new()
-    rings, kinds = [], None
-    for s in ss:
-        r, kinds = _section(s, inset, z_bottom)
-        rings.append([bm.verts.new(V(s, y, z)) for (y, z) in r])
-    m = len(rings[0])
-    idx = {"glass": 0, "band": 1, "cap": 2}
-    for A, B in zip(rings[:-1], rings[1:]):
+    vp = bm.verts.new(V(*pole))
+    vr = [[bm.verts.new(V(*p)) for p in row] for row in rows]
+    faces = []
+    for i in range(m):
+        j = (i + 1) % m
+        faces.append(bm.faces.new((vp, vr[0][i], vr[0][j])))
+    for A, B in zip(vr[:-1], vr[1:]):
         for i in range(m):
             j = (i + 1) % m
-            f = bm.faces.new((A[i], A[j], B[j], B[i]))
-            f.material_index = idx[kinds[i]]
-    for ring, rev in ((rings[0], True), (rings[-1], False)):
-        f = bm.faces.new(list(reversed(ring)) if rev else ring)
-        f.material_index = 2
+            faces.append(bm.faces.new((A[i], A[j], B[j], B[i])))
+    cap = bm.faces.new(list(reversed(vr[-1])))
+    if mat_fn is not None:
+        for f in faces:
+            c = f.calc_center_median()
+            f.material_index = mat_fn(c.y + 10.0, c.x, c.z)
+        cap.material_index = mat_fn(None, None, None)
     ob = mk.to_object(name, bm, coll)
-    for mt in mats_k:
+    for mt in mats:
         ob.data.materials.append(mt)
     return ob
 
 
-def panel_box(name, coll, plane, sign, mat, y0=-1.6, y1=1.6, z0=3.2, z1=5.8, s_far=-4.0):
-    """Half-space box in front of windscreen panel `plane` (mirrored by sign)."""
-    a, b, c = plane
-    bm = bmesh.new()
-    corners_yz = [(y0, z0), (y1, z0), (y1, z1), (y0, z1)]
-    back = [bm.verts.new(V(a + b * sign * y + c * z, y, z)) for (y, z) in corners_yz]
-    front = [bm.verts.new(V(s_far, y, z)) for (y, z) in corners_yz]
-    for i in range(4):
-        j = (i + 1) % 4
-        bm.faces.new((back[i], back[j], front[j], front[i]))
-    bm.faces.new(back)
-    bm.faces.new(list(reversed(front)))
-    ob = mk.to_object(name, bm, coll)
-    ob.data.materials.append(mat)
-    return ob
+# ---------------------------------------------------------------------------
+# curves on the surface
+# ---------------------------------------------------------------------------
+
+def _resample3(p, n):
+    p = np.asarray(p, float)
+    L = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))])
+    t = np.linspace(0.0, L[-1], n)
+    return np.stack([np.interp(t, L, p[:, i]) for i in range(3)], 1)
 
 
-def panel_boxes(coll, mat, planes=PLANES, tag="ws"):
-    out = []
-    for k, pl in enumerate(planes):
-        for sign in (1, -1):
-            out.append(panel_box(f"cut_{tag}{k}{'L' if sign > 0 else 'R'}", coll, pl, sign, mat))
-    return out
+def _run(p, keep):
+    """Longest contiguous run of points where keep is True."""
+    best, cur = (0, 0), None
+    for i, k in enumerate(list(keep) + [False]):
+        if k and cur is None:
+            cur = i
+        elif not k and cur is not None:
+            if i - cur > best[1] - best[0]:
+                best = (cur, i)
+            cur = None
+    return p[best[0]:best[1]]
 
 
-def cavity_half(s, z_floor, skin=0.035):
-    """Port half of the flight-deck cavity section at s, [(y, z)] from the
-    floor on the centre line up to the roof on the centre line: the cabin
-    section inset by the skin (under the canopy) or the hull's own blend back
-    into the fuselage roof behind it, so it always stays inside the skin."""
-    pr = dict(H.params(s, cabin=s < CK["s_rear"]))
-    pr["bc"] -= skin
-    pr["bs"] -= skin
-    pr["zs"] -= skin * 0.5
-    pr["zt_deck"] -= skin
-    pr["zt"] -= skin
-    pr["inset"] = skin
-    h = H.half_section(pr, 10, 20, 24)
-    h = [(y, max(z, z_floor)) for (y, z) in h if z >= z_floor - 0.3]
-    h = [(0.0, z_floor)] + [p for p in h if p[1] > z_floor + 1e-3]
-    h[-1] = (0.0, h[-1][1])
-    return h
+def section_curve(s, a0=-1.2, a1=0.5 * math.pi, n=240):
+    """Port half of the surface section at station s, from the angle a0
+    (below the deck) up to the top centre, as rays from (s, 0, Z_A)."""
+    a = np.linspace(a0, a1, n)
+    d = np.stack([np.zeros(n), np.cos(a), np.sin(a)], 1)
+    o = np.array([s, 0.0, Z_A])
+    r = cast(o, d)
+    return o + r[:, None] * d
 
 
-def cavity_cutter(coll, s0, s1, z_floor, skin=0.035):
-    """Cockpit cavity under and inside the canopy (game), from the floor up,
-    its front following the (inset) windscreen panels."""
-    n = max(3, int(round((s1 - s0) / 0.05)) + 1)
+def foot_curve(n_front=40, ds=0.08):
+    """Port half of the canopy foot on the deck: windscreen foot from the
+    centre line out to the corner, then along the side wall to the rear."""
+    pts = []
+    W = float(sec(S_A)[0])
+    for y in np.linspace(0.0, W - 0.004, n_front):
+        lo, hi = 3.5, 5.2
+        for _ in range(40):
+            m = 0.5 * (lo + hi)
+            v = field(np.array([[m, y, float(deck(m, y))]]))[0]
+            lo, hi = (m, hi) if v > 0 else (lo, m)
+        s = 0.5 * (lo + hi)
+        pts.append((s, y, float(deck(s, y))))
+    s0 = pts[-1][0]
+    for s in np.arange(s0 + ds, S_END, ds).tolist() + [S_END]:
+        wb, zb, _ = sec(s)
+        pts.append((s, float(wb), float(zb)))
+    return np.array(pts)
+
+
+def wall_top_curve(z, n_front=50, ds=0.08):
+    """Port half of the horizontal line z on the surface: round the front
+    (rays in the plane z from (S_A, 0, z)), then along the side wall."""
+    g = np.linspace(0.0, 0.5 * math.pi, n_front)
+    d = np.stack([-np.cos(g), np.sin(g), np.zeros(n_front)], 1)
+    o = np.array([S_A, 0.0, z])
+    front = o + cast(o, d)[:, None] * d
+    ss = np.arange(S_A + ds, S_END, ds).tolist() + [S_END - 1e-4]
+    side = []
+    for s in ss:
+        o = np.array([s, 0.0, z])
+        side.append(o + cast(o, np.array([[0.0, 1.0, 0.0]]))[0] * np.array([0.0, 1.0, 0.0]))
+    return np.concatenate([front, np.array(side)])
+
+
+def top_line(y, s0, s1, n=40):
+    """Surface points seen from above at half-width y, s0..s1."""
     ss = np.linspace(s0, s1, n)
-    rings = [cavity_half(s, z_floor, skin) for s in ss]
-    L = min(len(r) for r in rings)
-    rings = [r if len(r) == L else _resample(r, L) for r in rings]
-    bm = bmesh.new()
-    vr = []
-    for s, h in zip(ss, rings):
-        vr.append([bm.verts.new(V(s, y, z)) for (y, z) in h] +
-                  [bm.verts.new(V(s, -y, z)) for (y, z) in reversed(h[1:-1])])
-    m = len(vr[0])
-    for A, B in zip(vr[:-1], vr[1:]):
-        for i in range(m):
-            j = (i + 1) % m
-            bm.faces.new((A[i], A[j], B[j], B[i]))
-    bm.faces.new(list(reversed(vr[0])))
-    bm.faces.new(vr[-1])
-    cav = mk.to_object("cut_cockpit", bm, coll)
-    mk.boolean(cav, panel_boxes(coll, None, inset_planes(skin), "wsi"))
-    return cav
+    o = np.stack([ss, np.full(n, y), np.full(n, 6.0)], 1)
+    d = np.tile([0.0, 0.0, -1.0], (n, 1))
+    r = cast(o, d, outside=True, rmax=3.0)
+    return o + r[:, None] * d
 
 
-def _resample(h, n):
-    a = np.asarray(h, float)
-    seg = np.linalg.norm(np.diff(a, axis=0), axis=1)
-    L = np.concatenate([[0], np.cumsum(seg)])
-    t = np.linspace(0, L[-1], n)
-    return [(float(np.interp(x, L, a[:, 0])), float(np.interp(x, L, a[:, 1]))) for x in t]
+def crease_curve(n=90):
+    """Port half of the windscreen edge (where the prow meets the cabin):
+    for rays in the section from (., 0, Z_A), the station where the cabin
+    point on that ray reaches the prow surface; from the deck up to the top."""
+    a = np.linspace(-0.6, 0.5 * math.pi, n)
+    d = np.stack([np.zeros(n), np.cos(a), np.sin(a)], 1)
+    s = np.full(n, 4.6)
+    for _ in range(4):
+        o = np.stack([s, np.zeros(n), np.full(n, Z_A)], 1)
+        r = cast(o, d, fn=lambda p: np.maximum(f_cab(p[:, 0], p[:, 1], p[:, 2]), Z_EMBED - p[:, 2]))
+        q = o + r[:, None] * d
+        s = prow_F(q[:, 1], q[:, 2])[0]
+    q[:, 0] = s
+    q = project(q)
+    keep = q[:, 2] >= deck(q[:, 0], q[:, 1]) - 0.002
+    return _run(q, keep)
+
+
+def chord(a, b, n=24):
+    """Straight chord a -> b projected onto the surface."""
+    t = np.linspace(0.0, 1.0, n)[:, None]
+    return project(a[None, :] * (1 - t) + b[None, :] * t)
+
+
+def _crease_at_y(cr, y):
+    """Point of the (upper) crease at half-width y."""
+    up = cr[cr[:, 2] > CK["z_wall"]]
+    i = np.argsort(up[:, 1])
+    return np.array([np.interp(y, up[i, 1], up[i, k]) for k in range(3)])
+
+
+def _foot_at_y(ft, y):
+    fr = ft[ft[:, 1] < float(sec(S_A)[0]) - 0.005]
+    return np.array([np.interp(y, fr[:, 1], fr[:, k]) for k in range(3)])
 
 
 # ---------------------------------------------------------------------------
@@ -358,162 +416,146 @@ def bar(name, coll, pts, nrms, mat, w=None, h_out=None, h_in=None, ext=0.5):
     return mk.solid_loft(name, coll, rings, mat, "flat", "flat", smooth=None)
 
 
-def _lin(a, b, n):
-    return [a + (b - a) * i / (n - 1) for i in range(n)]
+def _bl(p):
+    """(N, 3) surface points (s, y, z) -> Blender points and normals."""
+    nr = normals(p)
+    return [V(*q) for q in p], [vec(*n) for n in nr]
+
+
+def _mirror(p):
+    q = np.array(p, float)
+    q[:, 1] *= -1.0
+    return q
+
+
+def _both(p):
+    """Port half -> full curve across the centre line (starboard reversed)."""
+    return np.concatenate([_mirror(p)[::-1][:-1], p])
 
 
 def bar_paths():
-    """[(name, points, normals, width)] in Blender coordinates."""
-    out = []
+    """[(name, points (N,3) s/y/z, width)] for the whole canopy, and the
+    windscreen edge curve (port half)."""
     W = CK["bar"]
     Wm = W * 1.35                 # main frames, sill
-    s_end = S_END
-    ym = CK["y_mid"]
+    zw = CK["z_wall"]
+    out = []
+    ft = foot_curve()
+    cr = crease_curve()
+    # sill: just above the foot, all round
+    sill = ft.copy()
+    sill[:, 2] += 0.02
+    sill = project(sill)
+    out.append(("Canopy_Bar_Sill", _resample3(_both(sill), 140), Wm))
+    # wall top: horizontal line round the front and along the sides
+    out.append(("Canopy_Bar_WallTop", _resample3(_both(wall_top_curve(zw)), 140), W))
+    # windscreen top edge (prow meets roof) and the A-pillar: the lower
+    # windscreen edge, carried on over the shoulder to the roof edge at a_top
+    i = int(np.argmax(cr[:, 2] >= zw))
+    t = (zw - cr[i - 1, 2]) / (cr[i, 2] - cr[i - 1, 2])
+    j = project((cr[i - 1] + t * (cr[i] - cr[i - 1]))[None, :])[0]
+    out.append(("Canopy_Bar_WsTop", _resample3(_both(np.concatenate([[j], cr[i:]])), 80), W))
+    a_top = top_line(CK["y_roof"], CK["a_top"], CK["a_top"] + 0.01, n=2)[0]
+    pil = _resample3(np.concatenate([cr[:i], [j], chord(j, a_top, 16)[1:]]), 40)
+    for sx, sg in (("L", 1), ("R", -1)):
+        out.append((f"Canopy_Bar_APillar_{sx}", pil if sg > 0 else _mirror(pil), Wm))
+    # roof lines from the rear frame forward to the windscreen edge; the band
+    # and roof-edge lines continue down the windscreen to the foot
+    yb, yr = CK["y_band"], CK["y_roof"]
+    for nm, y, yf in (("Band", yb, CK["ws_foot"][0]), ("RoofEdge", yr, CK["ws_foot"][1])):
+        c = _crease_at_y(cr, y)
+        top = top_line(y, c[0], S_END - 1e-3)
+        f = _foot_at_y(ft, yf)
+        f[2] += 0.02
+        ws = chord(project(f[None, :])[0], c)
+        line = _resample3(np.concatenate([ws[:-1], top]), 70)
+        for sx, sg in (("L", 1), ("R", -1)):
+            out.append((f"Canopy_Bar_{nm}_{sx}", line if sg > 0 else _mirror(line), W))
+    for j, y in enumerate(CK["roof_rows"]):
+        c = _crease_at_y(cr, y)
+        line = top_line(y, c[0], S_END - 1e-3)
+        for sx, sg in (("L", 1), ("R", -1)):
+            out.append((f"Canopy_Bar_RoofRow{j}_{sx}", line if sg > 0 else _mirror(line), W * 0.8))
+    # centre post of the windscreen
+    f = _foot_at_y(ft, 0.0)
+    f[2] += 0.02
+    c = _crease_at_y(cr, 0.0)
+    out.append(("Canopy_Bar_WsCentre", chord(project(f[None, :])[0], c, 16), W))
 
-    def ws_pt(y, z, off=0.0):
-        s = ws_s(y, z)
-        return V(s, y, z) + ws_normal(y, z) * off
+    # side pane divisions (sections across the cabin)
+    def division(nm, s, lo, hi, w):
+        c = section_curve(s)
+        keep = np.array([lo(q) and hi(q) for q in c])
+        c = _run(c, keep)
+        if len(c) >= 3:
+            c = _resample3(c, 10)
+            for sx, sg in (("L", 1), ("R", -1)):
+                out.append((f"{nm}_{sx}", c if sg > 0 else _mirror(c), w))
 
-    # --- windscreen ---------------------------------------------------------
-    # foot on the deck and top edge (roof front, chamfer front), port+stbd
-    wb = corners(4.6)[0][0]
-    ys = _lin(0.0, wb, 26)
-    for sign, sx in ((1, "L"), (-1, "R")):
-        pts, nr = [], []
-        for y in ys:
-            s, z = base_edge(y)
-            z += 0.022
-            pts.append(V(ws_s(y, z), sign * y, z))
-            nr.append(ws_normal(sign * y, z))
-        out.append((f"Canopy_Bar_WsFoot_{sx}", pts, nr, Wm))
-        pts, nr = [], []
-        for y in _lin(0.0, CK["w_top"] - 0.002, 30):
-            s, z = top_edge(y)
-            n = ws_normal(sign * y, z)
-            k = 3 if y < CK["w_band"] else (2 if y < CK["w_roof"] else 1)
-            nc = cab_normal(s, k, 0.5, sign)
-            pts.append(V(s, sign * y, z))
-            nr.append((n + nc).normalized())
-        out.append((f"Canopy_Bar_WsTop_{sx}", pts, nr, W))
-        # panel division centre/outer (vertical in plan at y_mid)
-        s0, z0 = base_edge(ym)
-        s1, z1 = top_edge(ym)
-        zz = _lin(z0, z1, 8)
-        out.append((f"Canopy_Bar_WsMid_{sx}", [V(ws_s(ym, z), sign * ym, z) for z in zz],
-                    [ws_normal(sign * ym, z, 0) + ws_normal(sign * ym, z, 1) for z in zz], W))
-        # outer front / corner panel division (F2 = F3)
-        (a2, b2, c2), (a3, b3, c3) = PLANES[1], PLANES[2]
-        pts, nr = [], []
-        for z in np.linspace(3.9, 4.9, 60):
-            y = ((a2 - a3) + (c2 - c3) * z) / (b3 - b2)
-            if y < 0 or y > CK["w_base"]:
-                continue
-            s = a2 + b2 * y + c2 * z
-            if z < deck_at(s, y) - 0.005:
-                continue
-            if z > upper_z(s, y) + 0.005:
-                break
-            if y > corners(s)[0][0] + 0.002 and z < CK["z_wall"]:
-                break
-            pts.append(V(s, sign * y, z))
-            nr.append(ws_normal(sign * y, z, 1) + ws_normal(sign * y, z, 2))
-        if len(pts) >= 2:
-            out.append((f"Canopy_Bar_WsCorner_{sx}", pts, nr, W))
-        # raked front edge of the side wall (corner panel meets the wall)
-        pts, nr = [], []
-        for u in _lin(0.0, 1.0, 10):
-            s = cab_ws_s(0, u)
-            pts.append(cab_point(s, 0, u, sign))
-            nr.append(cab_normal(s, 0, u, sign) + ws_normal(sign * cab_yz(s, 0, u)[0], cab_yz(s, 0, u)[1], 2))
-        out.append((f"Canopy_Bar_WallFront_{sx}", pts, nr, W))
-        # transom across the windscreen at the height of the wall top
-        zw = CK["z_wall"]
-        pts, nr = [], []
-        for y in _lin(0.0, 1.3, 40):
-            s = ws_s(y, zw)
-            if y > corners(s)[0][0] - 0.01 or y > upper_y(s, zw):
-                break
-            pts.append(V(s, sign * y, zw))
-            nr.append(ws_normal(sign * y, zw))
-        if len(pts) >= 2:
-            out.append((f"Canopy_Bar_WsTransom_{sx}", pts, nr, W))
-    # centre post
-    s0, z0 = base_edge(0.0)
-    s1, z1 = top_edge(0.0)
-    zz = _lin(z0, z1, 6)
-    out.append(("Canopy_Bar_WsCentre", [V(ws_s(0, z), 0, z) for z in zz],
-                [ws_normal(0.001, z) + ws_normal(-0.001, z) for z in zz], W))
+    def above_deck(q):
+        return q[2] >= float(deck(q[0], q[1])) - 0.01
 
-    # --- cabin: longitudinal bars ------------------------------------------
-    def along(nm, k, u, sign, w, s_from=None):
-        s0 = cab_ws_s(k, u) if s_from is None else s_from
-        ss = _lin(s0, s_end, max(4, int((s_end - s0) / 0.15)))
-        return (nm, [cab_point(s, k, u, sign) for s in ss], [cab_normal(s, k, u, sign) for s in ss], w)
-
-    for sign, sx in ((1, "L"), (-1, "R")):
-        out.append(along(f"Canopy_Bar_Sill_{sx}", 0, 0.05, sign, Wm))
-        out.append(along(f"Canopy_Bar_WallTop_{sx}", 1, 0.0, sign, W))
-        out.append(along(f"Canopy_Bar_RoofEdge_{sx}", 2, 0.0, sign, W))
-        out.append(along(f"Canopy_Bar_RoofBand_{sx}", 3, 0.0, sign, W))
-        for j, yr in enumerate(CK["roof_rows"]):
-            u = (CK["w_roof"] - yr) / (CK["w_roof"] - CK["w_band"])
-            out.append(along(f"Canopy_Bar_RoofRow{j}_{sx}", 2, u, sign, W * 0.8))
-
-        # --- cabin: transverse bars (pane divisions) ---------------------------
-        def across(nm, s, k, w, u0=0.0, u1=1.0):
-            uu = _lin(u0, u1, 6)
-            return (nm, [cab_point(s, k, u, sign) for u in uu], [cab_normal(s, k, u, sign) for u in uu], w)
-
-        lo = CK["lower"]
-        for i in range(len(lo) - 1):
-            s = 0.5 * (lo[i][1] + lo[i + 1][0])
-            w = Wm if abs(s - 5.805) < 0.01 else W * 0.9
-            out.append(across(f"Canopy_Bar_Wall{i}_{sx}", s, 0, w))
-        up = CK["upper"]
-        for i in range(len(up) - 1):
-            s = 0.5 * (up[i][1] + up[i + 1][0])
-            out.append(across(f"Canopy_Bar_Chamfer{i}_{sx}", s, 1, W * 0.9))
-        rf = CK["roof"]
-        for i in range(len(rf) - 1):
-            s = 0.5 * (rf[i][1] + rf[i + 1][0])
-            out.append(across(f"Canopy_Bar_Roof{i}_{sx}", s, 2, W * 0.8))
-    # rear frame: the whole outline at the back
-    s = s_end - Wm * 0.5
-    pts, nr = [], []
-    for sign in (1, -1):
-        seq = [(k, u) for k in range(4) for u in _lin(0.0, 1.0, 5)[:-1]] + [(3, 1.0)]
-        if sign < 0:
-            seq = list(reversed(seq))[1:]
-        for k, u in seq:
-            pts.append(cab_point(s, k, u, sign))
-            nr.append(cab_normal(s, k, u, sign))
-    out.append(("Canopy_Bar_Rear", pts, nr, Wm))
-    return out
-
-
-def upper_y(s, z):
-    """Half-width of the cabin at height z (wall / chamfer / roof)."""
-    cs = corners(s)
-    for k in range(4):
-        (y0, z0), (y1, z1) = cs[k], cs[k + 1]
-        if z0 - 1e-9 <= z <= z1 + 1e-9 and z1 > z0:
-            return y0 + (y1 - y0) * (z - z0) / (z1 - z0)
-    return 0.0
+    lo = CK["lower"]
+    for i in range(len(lo) - 1):
+        s = 0.5 * (lo[i][1] + lo[i + 1][0])
+        heavy = abs(s - 5.805) < 0.01
+        division(f"Canopy_Bar_Wall{i}", s, above_deck,
+                 (lambda q: q[1] >= yb - 0.01) if heavy else (lambda q: q[2] <= zw + 0.01),
+                 Wm if heavy else W * 0.9)
+    up = CK["upper"]
+    for i in range(len(up) - 1):
+        s = 0.5 * (up[i][1] + up[i + 1][0])
+        if abs(s - 5.81) < 0.02:
+            continue                  # the heavy frame runs through
+        division(f"Canopy_Bar_Upper{i}", s, lambda q: q[2] >= zw - 0.01, lambda q: q[1] >= yr - 0.01, W * 0.9)
+    rf = CK["roof"]
+    for i in range(len(rf) - 1):
+        s = 0.5 * (rf[i][1] + rf[i + 1][0])
+        if abs(s - 5.81) < 0.02:
+            continue
+        division(f"Canopy_Bar_Roof{i}", s, lambda q: q[1] <= yr + 0.01, lambda q: q[1] >= yb - 0.01, W * 0.8)
+    # rear frame: the whole outline above the deck
+    c = section_curve(S_END - Wm * 0.5)
+    c = _run(c, np.array([above_deck(q) for q in c]))
+    out.append(("Canopy_Bar_Rear", _resample3(_both(c), 60), Wm))
+    return out, cr
 
 
 # ---------------------------------------------------------------------------
 # assembly
 # ---------------------------------------------------------------------------
 
+def _band_test(cr):
+    """In the skinned roof band: |y| < y_band behind the windscreen edge."""
+    up = cr[cr[:, 2] > CK["z_wall"]]
+    i = np.argsort(up[:, 1])
+    ys, ss = up[i, 1], up[i, 0]
+    yb = CK["y_band"]
+
+    def test(s, y, z):
+        return abs(y) < yb and s > float(np.interp(abs(y), ys, ss)) + 0.01 and z > CK["z_wall"]
+    return test
+
+
 def build(coll, mats, hull, game=True):
     """hull: the clean hull solid (used to trim the canopy foot; not modified)."""
     cap = bpy.data.materials.get("H8K_CanopyCap") or bl.principled("H8K_CanopyCap", (0.2, 0.2, 0.2), 0.8)
     glass = mats["glass"] if game else mats["frame"]
-    sol = cabin_loft("Canopy" if not game else "Canopy_Glass", coll, S_LOFT0, S_END,
-                     [glass, mats["frame"], cap])
-    mk.boolean(sol, panel_boxes(coll, glass))
+    paths, cr = bar_paths()
+    band = _band_test(cr)
+
+    def mat_fn(s, y, z):
+        if s is None:
+            return 2                                  # rear cap
+        if z < float(deck(s, y)) - 0.01:
+            return 2
+        return 1 if band(s, y, z) else 0
+
+    sol = body_mesh("Canopy" if not game else "Canopy_Glass", coll, field, S_END,
+                    mat_fn=mat_fn, mats=(glass, mats["frame"], cap))
     bars = []
-    for nm, pts, nr, w in bar_paths():
+    for nm, p, w in paths:
+        pts, nr = _bl(p)
         b = bar(nm, coll, pts, nr, mats["frame"], w=w)
         if b is not None:
             bars.append(b)
@@ -530,7 +572,6 @@ def build(coll, mats, hull, game=True):
         cutters.append(bl.box_minmax("cut_canopy_rear", coll, (-2.5, S_END - 10.0, 2.5),
                                      (2.5, S_END - 8.0, 6.5), cap))
     mk.boolean(sol, cutters)
-    objs = []
     if game:
         # open glass shell: drop the foot and rear faces; the skinned roof band
         # goes with the frame
@@ -539,9 +580,9 @@ def build(coll, mats, hull, game=True):
         names = [m.name if m else "" for m in sol.data.materials]
         kill = [f for f in bm.faces if names[f.material_index].startswith(("H8K_CanopyCap", "H8K_Skin"))]
         bmesh.ops.delete(bm, geom=kill, context="FACES")
-        band = [f for f in bm.faces if names[f.material_index] == mats["frame"].name]
         bm2 = bm.copy()
-        bmesh.ops.delete(bm, geom=band, context="FACES")
+        bmesh.ops.delete(bm, geom=[f for f in bm.faces if names[f.material_index] == mats["frame"].name],
+                         context="FACES")
         bm.to_mesh(sol.data)
         bm.free()
         bmesh.ops.delete(bm2, geom=[f for f in bm2.faces if names[f.material_index] != mats["frame"].name],
@@ -555,14 +596,12 @@ def build(coll, mats, hull, game=True):
             roof.materials.append(m)
         _solidify(rob, 0.02)
         sol.data.materials[0] = mats["glass"]
-        mk.shade(sol, 20.0)
+        mk.shade(sol, 60.0)
         frame = bl.join(bars + [rob], "Canopy_Frame")
         mk.shade(frame, 30.0)
-        objs = [sol, frame]
-    else:
-        mk.shade(sol, 20.0)
-        objs = [sol] + bars
-    return objs
+        return [sol, frame]
+    mk.shade(sol, 30.0)
+    return [sol]
 
 
 def _solidify(ob, t):
@@ -570,3 +609,56 @@ def _solidify(ob, t):
     m.thickness = t
     m.offset = -1.0
     bl.apply_modifiers(ob)
+
+
+# ---------------------------------------------------------------------------
+# cockpit cavity (game)
+# ---------------------------------------------------------------------------
+
+def cavity_half(s, z_floor, skin=0.035):
+    """Port half of the flight-deck cavity section at s >= s_rear: the hull's
+    cabin section (blending back into the fuselage roof) inset by the skin."""
+    pr = dict(H.params(s))
+    pr["bc"] -= skin
+    pr["bs"] -= skin
+    pr["zs"] -= skin * 0.5
+    pr["zt_deck"] -= skin
+    pr["zt"] -= skin
+    pr["inset"] = skin
+    h = H.half_section(pr, 10, 20, 24)
+    h = [(y, max(z, z_floor)) for (y, z) in h if z >= z_floor - 0.3]
+    h = [(0.0, z_floor)] + [p for p in h if p[1] > z_floor + 1e-3]
+    h[-1] = (0.0, h[-1][1])
+    return h
+
+
+def cavity_cutter(coll, s0, s1, z_floor, skin=0.035):
+    """Cockpit cavity (game): under the canopy the canopy body inset by the
+    skin, from the floor up (front clipped at s0); behind the canopy the
+    hull's cabin section inset, to s1.  Returns the cutter objects."""
+    s_mid = S_END + 0.06
+
+    def fn(p):
+        return field(p, inset=skin, s_end=s_mid, z_bot=z_floor, s_front=s0)
+
+    a = body_mesh("cut_cockpit", coll, fn, s_mid)
+    sr = CK["s_rear"] - 0.05
+    n = max(3, int(round((s1 - sr) / 0.05)) + 1)
+    ss = np.linspace(sr, s1, n)
+    rings = [cavity_half(s, z_floor, skin) for s in ss]
+    L = min(len(r) for r in rings)
+    rings = [r if len(r) == L else [tuple(x) for x in H.resample(r, L)] for r in rings]
+    bm = bmesh.new()
+    vr = []
+    for s, h in zip(ss, rings):
+        vr.append([bm.verts.new(V(s, y, z)) for (y, z) in h] +
+                  [bm.verts.new(V(s, -y, z)) for (y, z) in reversed(h[1:-1])])
+    m = len(vr[0])
+    for A, B in zip(vr[:-1], vr[1:]):
+        for i in range(m):
+            j = (i + 1) % m
+            bm.faces.new((A[i], A[j], B[j], B[i]))
+    bm.faces.new(list(reversed(vr[0])))
+    bm.faces.new(vr[-1])
+    b = mk.to_object("cut_cockpit_aft", bm, coll)
+    return [a, b]

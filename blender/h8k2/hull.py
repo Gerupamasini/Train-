@@ -11,8 +11,9 @@ plan outline is the cap's bottom outline (chin_halfwidth).
 
 Flight deck (S_DECK0 <= s < CANOPY s_rear): the roof is the low, rounded
 deck the separate canopy (canopy.py) stands on.  Behind the canopy the roof is
-the cabin section (cabin_roof: deck shoulder, side wall, chamfer, roof) so
-the canopy fits flush; it blends into the normal superellipse roof by
+the cabin section (cabin_roof: deck shoulder, then the superellipse cabin arch
+of cabin_arch: near-upright side wall rounding into a flat roof) so the
+canopy fits flush; it blends into the normal superellipse roof by
 CANOPY s_blend[1].
 """
 import math
@@ -103,56 +104,71 @@ def deck_z(pr, y):
     return zs + (zd - zs) * sn ** (2.0 / n)
 
 
-def cabin_corners(pr, inset=0.0):
-    """Corner points (y, z) of the cabin section above the deck, port half:
-    wall base (on the deck), wall top, roof edge, roof band edge, top centre.
-    inset > 0 offsets the straight sides inwards (cavity / glazing inside)."""
-    R = pr["zt"]
+def cabin_base(pr):
+    """Cabin section at a station (pr from params(..., cabin=True)):
+    half-width wb and height zb of the wall base on the deck, roof centre R."""
     wb = min(CK["w_base"], pr["bs"] - 0.004)
-    zb = deck_z(pr, wb)
-    pts = [(wb, zb), (CK["w_top"], CK["z_wall"]), (CK["w_roof"], R - CK["roof_drop"]),
-           (CK["w_band"], R - CK["band_drop"]), (0.0, R)]
-    if inset <= 0:
-        return pts
-    # offset each segment inwards and intersect neighbours
-    import numpy as _np
-    a = _np.asarray(pts, float)
-    lines = []
-    for p0, p1 in zip(a[:-1], a[1:]):
-        t = (p1 - p0) / _np.linalg.norm(p1 - p0)
-        nrm = _np.array([-t[1], t[0]])          # left of travel (up / towards y=0) = inwards
-        lines.append((p0 + nrm * inset, t))
-    out = [tuple(lines[0][0])]
-    for (q0, t0), (q1, t1) in zip(lines[:-1], lines[1:]):
-        A = _np.array([t0, -t1]).T
-        k = _np.linalg.solve(A, q1 - q0)
-        out.append(tuple(q0 + t0 * k[0]))
-    out.append((0.0, R - inset))
-    return out
+    return wb, deck_z(pr, wb), pr["zt"]
+
+
+def arch_dense(wb, zb, R, n=300):
+    """Dense superellipse arch (port half) from the wall base (wb, zb) up to
+    the roof centre (0, R):  (y/wb)^p + ((z-zb)/(R-zb))^q = 1.  Sampled in z
+    on the wall and in y on the roof so both ends are resolved."""
+    p, q = CK["p"], CK["q"]
+    h = R - zb
+    us = 0.85
+    u = np.linspace(0.0, us, n)
+    a = np.stack([wb * (1.0 - u ** q) ** (1.0 / p), zb + h * u], 1)
+    vs = (1.0 - us ** q) ** (1.0 / p)
+    v = np.linspace(vs, 0.0, n)[1:]
+    b = np.stack([wb * v, zb + h * (1.0 - v ** p) ** (1.0 / q)], 1)
+    return np.concatenate([a, b])
+
+
+def resample(pts, n):
+    """n points evenly spaced by arc length along the polyline pts (k, 2)."""
+    a = np.asarray(pts, float)
+    L = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(a, axis=0), axis=1))])
+    t = np.linspace(0.0, L[-1], n)
+    return np.stack([np.interp(t, L, a[:, i]) for i in range(a.shape[1])], 1)
+
+
+def arch_points(wb, zb, R, n, inset=0.0):
+    """n points (y, z) of the cabin arch by arc length, wall base first and
+    roof centre last; inset > 0 offsets the arch inwards along its normals."""
+    a = arch_dense(wb, zb, R)
+    if inset > 0.0:
+        t = np.gradient(a, axis=0)
+        t /= np.linalg.norm(t, axis=1)[:, None]
+        nrm = np.stack([-t[:, 1], t[:, 0]], 1)        # left of travel = inwards
+        a = a + nrm * inset
+        a[-1, 0] = 0.0
+    out = resample(a, n)
+    out[-1, 0] = 0.0
+    return [(float(y), float(z)) for y, z in out]
+
+
+def cabin_arch(pr, n, inset=0.0):
+    wb, zb, R = cabin_base(pr)
+    return arch_points(wb, zb, R, n, inset)
 
 
 def cabin_roof(pr, nt):
     """nt-1 points (y, z) of the cabin roof after the shoulder (bs, zs):
-    deck shoulder curve to the wall base, then the straight cabin sides."""
-    bs, zs, zd, n = pr["bs"], pr["zs"], pr["zt_deck"], pr["n"]
-    corners = cabin_corners(pr, pr.get("inset", 0.0))
-    wb, zb = corners[0]
-    th_b = math.acos(min(1.0, (min(wb, bs) / bs) ** (n / 2.0)))
+    deck shoulder curve to the wall base, then the cabin arch."""
+    bs, zs, n = pr["bs"], pr["zs"], pr["n"]
     m = nt - 1
-    frac = [0.14, 0.16, 0.24, 0.22, 0.24]
-    cnt = [max(1, int(round(f * m))) for f in frac]
-    cnt[2] += m - sum(cnt)
+    c0 = max(1, int(round(0.14 * m)))
+    arch = cabin_arch(pr, m - c0 + 1, pr.get("inset", 0.0))
+    wb, zb = arch[0]
+    th_b = math.acos(min(1.0, (min(wb, bs) / bs) ** (n / 2.0)))
     pts = []
-    for i in range(1, cnt[0] + 1):
-        th = th_b * i / cnt[0]
-        pts.append((bs * math.cos(th) ** (2.0 / n), zs + (zd - zs) * math.sin(th) ** (2.0 / n)))
+    for i in range(1, c0 + 1):
+        th = th_b * i / c0
+        pts.append((bs * math.cos(th) ** (2.0 / n), zs + (pr["zt_deck"] - zs) * math.sin(th) ** (2.0 / n)))
     pts[-1] = (wb, zb)
-    for k in range(4):
-        (y0, z0), (y1, z1) = corners[k], corners[k + 1]
-        for i in range(1, cnt[k + 1] + 1):
-            u = i / cnt[k + 1]
-            pts.append((y0 + (y1 - y0) * u, z0 + (z1 - z0) * u))
-    return pts
+    return pts + arch[1:]
 
 
 def half_section(pr, nb=NB, ns=NS, nt=NT, extra_z=()):
