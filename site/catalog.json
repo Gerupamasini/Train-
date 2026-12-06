@@ -57,6 +57,24 @@
         { "name": "斜め後", "orbit": "145deg 65deg auto" },
         { "name": "真上", "orbit": "180deg 3deg auto" }
       ]
+    },
+    {
+      "id": "h6k",
+      "name": "九七式飛行艇 二三型（H6K5）",
+      "subtitle": "川西 九七式大艇・横浜海軍航空隊（ソロモン 1942 年）",
+      "kind": "飛行艇",
+      "description": "全幅 40.00 m・全長 25.63 m（実機諸元）。三面図・写真・プラモデルを突き合わせ、窓の位置まで再現しました。操縦席キャノピーと銃座 4 か所（前部・側方・上部・尾部）は別部品で、操縦席の内装や金星エンジンまで作っています。",
+      "variants": [
+        { "key": "default", "name": "横浜空 Y-41（濃緑色）" }
+      ],
+      "views": [
+        { "name": "斜め前", "orbit": "35deg 70deg auto" },
+        { "name": "正面", "orbit": "0deg 85deg auto" },
+        { "name": "側面", "orbit": "90deg 88deg auto" },
+        { "name": "斜め後", "orbit": "145deg 65deg auto" },
+        { "name": "真上", "orbit": "180deg 3deg auto" },
+        { "name": "操縦席", "orbit": "35deg 62deg 7m", "target": "0m 3m 6.6m", "interior": true }
+      ]
     }
   ]
 }
