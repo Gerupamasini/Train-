@@ -1,0 +1,62 @@
+{
+  "title": "乗り物 3D モデル",
+  "environment": "models/shared/hdri/kloofendal_48d_partly_cloudy_puresky_2k.hdr",
+  "models": [
+    {
+      "id": "kiha101",
+      "name": "キハ 101 形",
+      "subtitle": "JR 東日本 左沢線 FRUITS LINER",
+      "kind": "気動車",
+      "description": "左沢線を走る気動車。部品約 300 点で、車内・床下機器・台車まで作り込んでいます。",
+      "variants": [
+        { "key": "aterazawa", "name": "左沢線 FRUITS LINER", "note": "実車・現行" },
+        { "key": "kiha100", "name": "キハ 100 系 標準色", "note": "if" },
+        { "key": "kiha100_black", "name": "ブラック顔・登場時風", "note": "if" }
+      ],
+      "views": [
+        { "name": "斜め前", "orbit": "35deg 72deg auto" },
+        { "name": "側面", "orbit": "0deg 90deg auto" },
+        { "name": "正面", "orbit": "90deg 86deg auto" },
+        { "name": "真上", "orbit": "0deg 3deg auto" },
+        { "name": "床下", "orbit": "25deg 115deg auto" },
+        { "name": "車内", "orbit": "90deg 88deg 7m", "target": "-3m 2.3m 0m", "interior": true }
+      ]
+    },
+    {
+      "id": "e7",
+      "name": "E7 系 / W7 系 新幹線",
+      "subtitle": "E723 形（1 号車・東京方先頭車）",
+      "kind": "新幹線",
+      "description": "北陸新幹線の東京方先頭車。車内・台車まで作り込んでいます。",
+      "variants": [
+        { "key": "e7", "name": "E7 系", "note": "JR 東日本" },
+        { "key": "w7", "name": "W7 系", "note": "JR 西日本" }
+      ],
+      "views": [
+        { "name": "斜め前", "orbit": "35deg 72deg auto" },
+        { "name": "側面", "orbit": "0deg 90deg auto" },
+        { "name": "正面", "orbit": "90deg 86deg auto" },
+        { "name": "真上", "orbit": "0deg 3deg auto" },
+        { "name": "床下", "orbit": "25deg 115deg auto" },
+        { "name": "車内", "orbit": "90deg 88deg 7m", "target": "-4m 2.2m 0m", "interior": true }
+      ]
+    },
+    {
+      "id": "h8k2",
+      "name": "二式飛行艇 一二型（H8K2）",
+      "subtitle": "川西 二式大艇・鹿屋の現存機 T-31",
+      "kind": "飛行艇",
+      "description": "鹿屋航空基地史料館の現存機を再現。全幅 38.00 m・全長 28.13 m・全高 9.15 m（実機諸元）。操縦席の内装やエンジンまで作っています。",
+      "variants": [
+        { "key": "default", "name": "鹿屋の現存機 T-31" }
+      ],
+      "views": [
+        { "name": "斜め前", "orbit": "35deg 70deg auto" },
+        { "name": "正面", "orbit": "0deg 85deg auto" },
+        { "name": "側面", "orbit": "90deg 88deg auto" },
+        { "name": "斜め後", "orbit": "145deg 65deg auto" },
+        { "name": "真上", "orbit": "180deg 3deg auto" }
+      ]
+    }
+  ]
+}

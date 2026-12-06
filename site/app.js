@@ -1,0 +1,338 @@
+// 乗り物 3D モデル ビューア
+// models.json（tools/build_site.py が作る）を読み、<model-viewer> の表示を切り替えます。
+
+const $ = (id) => document.getElementById(id);
+
+const viewer = $("viewer");
+const DEFAULT_VIEWS = [{ name: "斜め", orbit: "35deg 70deg auto" }];
+
+const state = {
+  data: null,
+  model: null, // models.json の 1 件
+  variant: null, // model.variants の 1 件
+  lite: false,
+  sky: false,
+  view: 0,
+  keepCamera: null, // 塗装・品質の切り替えで視点を保つ
+  dims: null, // 読み込んだモデルの外形
+};
+
+const mb = (bytes) => `${(bytes / 1e6).toFixed(1)} MB`;
+
+function el(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") node.className = v;
+    else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
+    else node.setAttribute(k, v);
+  }
+  for (const c of children) if (c != null) node.append(c);
+  return node;
+}
+
+// ---- URL（#m=…&v=…&q=lite） ----
+
+function readHash() {
+  const p = new URLSearchParams(location.hash.slice(1));
+  return { m: p.get("m"), v: p.get("v"), lite: p.get("q") === "lite" };
+}
+
+function writeHash() {
+  const p = new URLSearchParams({ m: state.model.id });
+  if (state.model.variants.length > 1) p.set("v", state.variant.key);
+  if (state.lite) p.set("q", "lite");
+  history.replaceState(null, "", "#" + p.toString());
+}
+
+// ---- 一覧 ----
+
+function renderModelList() {
+  const list = $("model-list");
+  list.replaceChildren(
+    ...state.data.models.map((m) =>
+      el(
+        "li",
+        {},
+        el(
+          "button",
+          { type: "button", class: "model-item", "data-id": m.id, onclick: () => selectModel(m.id) },
+          el("span", { class: "name" }, m.name),
+          m.kind ? el("span", { class: "kind" }, m.kind) : el("span"),
+          m.subtitle ? el("span", { class: "sub" }, m.subtitle) : null,
+        ),
+      ),
+    ),
+  );
+}
+
+function renderModelPanel() {
+  const m = state.model;
+  for (const b of document.querySelectorAll(".model-item")) {
+    b.setAttribute("aria-current", String(b.dataset.id === m.id));
+  }
+
+  $("stage-kind").textContent = m.kind || "";
+  $("stage-title").textContent = m.name;
+  $("stage-sub").textContent = m.subtitle || "";
+  $("description").textContent = m.description || "";
+  document.title = `${m.name} – ${state.data.title || "3D モデル"}`;
+
+  $("variant-section").hidden = m.variants.length < 2;
+  $("variant-list").replaceChildren(
+    ...m.variants.map((v) =>
+      el(
+        "button",
+        { type: "button", class: "variant", "data-key": v.key, onclick: () => selectVariant(v.key) },
+        el("span", {}, v.name),
+        v.note ? el("small", {}, v.note) : null,
+      ),
+    ),
+  );
+
+  $("views").replaceChildren(
+    ...modelViews().map((v, i) =>
+      el("button", { type: "button", class: "chip", "data-view": i, onclick: () => setView(i) }, v.name),
+    ),
+  );
+}
+
+function modelViews() {
+  const views = state.model.views;
+  return views && views.length ? views : DEFAULT_VIEWS;
+}
+
+function renderVariantState() {
+  const v = state.variant;
+  for (const b of document.querySelectorAll(".variant")) {
+    b.setAttribute("aria-pressed", String(b.dataset.key === v.key));
+  }
+  const lite = state.lite && Boolean(v.lite);
+  $("q-full").setAttribute("aria-pressed", String(!lite));
+  $("q-lite").setAttribute("aria-pressed", String(lite));
+  $("q-lite").disabled = !v.lite;
+  $("q-full-size").textContent = mb(v.full.bytes);
+  $("q-lite-size").textContent = v.lite ? mb(v.lite.bytes) : "なし";
+
+  // 車内の視点は詳細版でだけ使える
+  const views = modelViews();
+  for (const b of document.querySelectorAll("#views .chip")) {
+    const interior = Boolean(views[Number(b.dataset.view)].interior);
+    b.disabled = interior && lite;
+    b.title = b.disabled ? "車内は詳細版でだけ表示できます" : "";
+  }
+
+  const file = currentFile();
+  const dl = $("download");
+  dl.href = file.url;
+  dl.setAttribute("download", file.url.split("/").pop());
+  dl.textContent = `GLB をダウンロード（${mb(file.bytes)}）`;
+  renderFacts();
+}
+
+function renderFacts() {
+  const m = state.model;
+  const src = m.source;
+  const facts = $("facts");
+  const rows = [];
+  const dims = state.dims;
+  if (dims) {
+    // 水平の 2 辺は長い順、最後が高さ（バウンディングボックス）
+    const [a, b] = [dims.x, dims.z].sort((p, q) => q - p);
+    rows.push(["外形", `${a.toFixed(2)} × ${b.toFixed(2)} m・高さ ${dims.y.toFixed(2)} m`]);
+  }
+  rows.push(["ファイル", el("code", {}, currentFile().url.split("/").pop())]);
+  const branch = el("span", {}, el("code", {}, src.branch));
+  if (!src.default) branch.append(el("span", { class: "badge", title: "既定ブランチにまだマージされていません" }, "未マージ"));
+  rows.push(["ブランチ", branch]);
+  rows.push(["コミット", el("span", {}, el("code", {}, src.commit.slice(0, 7)), `（${src.date.slice(0, 10)}）`)]);
+  facts.replaceChildren(...rows.flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)]));
+
+  const repo = state.data.repository;
+  const link = $("source-link");
+  link.hidden = !repo;
+  if (repo) link.href = `${repo}/tree/${encodeURIComponent(src.branch).replace(/%2F/g, "/")}/models/${m.id}`;
+}
+
+function currentFile() {
+  return state.lite && state.variant.lite ? state.variant.lite : state.variant.full;
+}
+
+// ---- 切り替え ----
+
+function selectModel(id, variantKey) {
+  const m = state.data.models.find((x) => x.id === id) || state.data.models[0];
+  const sameModel = state.model && state.model.id === m.id;
+  state.model = m;
+  state.variant =
+    m.variants.find((v) => v.key === variantKey) || (sameModel ? state.variant : m.variants[0]);
+  if (!sameModel) {
+    state.keepCamera = null;
+    state.view = 0;
+    state.dims = null;
+    renderModelPanel();
+  }
+  load();
+}
+
+function selectVariant(key) {
+  const v = state.model.variants.find((x) => x.key === key);
+  if (!v || v === state.variant) return;
+  state.variant = v;
+  rememberCamera();
+  load();
+}
+
+function setLite(lite) {
+  if (lite === state.lite || (lite && !state.variant.lite)) return;
+  state.lite = lite;
+  rememberCamera();
+  load();
+}
+
+function rememberCamera() {
+  state.keepCamera = {
+    orbit: viewer.getCameraOrbit().toString(),
+    target: viewer.getCameraTarget().toString(),
+    fov: `${viewer.getFieldOfView()}deg`,
+  };
+}
+
+function applyView(i) {
+  const views = modelViews();
+  const v = views[i] || views[0];
+  state.view = i;
+  viewer.cameraOrbit = v.orbit || "auto auto auto";
+  viewer.cameraTarget = v.target || "auto auto auto";
+  viewer.fieldOfView = v.fov || "auto";
+  for (const b of document.querySelectorAll("#views .chip")) {
+    b.setAttribute("aria-pressed", String(Number(b.dataset.view) === i));
+  }
+}
+
+function setView(i) {
+  applyView(i);
+  setRotate(false);
+}
+
+function load() {
+  const file = currentFile();
+  renderVariantState();
+  writeHash();
+  $("stage-error").hidden = true;
+  if (viewer.src === file.url) return;
+
+  $("loading-fill").style.width = "0%";
+  $("loading-text").textContent = `読み込み中… ${mb(file.bytes)}`;
+  $("loading").hidden = false;
+  viewer.alt = `${state.model.name}（${state.variant.name}）の 3D モデル`;
+  viewer.src = file.url;
+}
+
+viewer.addEventListener("progress", (e) => {
+  const p = e.detail.totalProgress;
+  $("loading-fill").style.width = `${Math.round(p * 100)}%`;
+  if (p >= 1) $("loading").hidden = true;
+});
+
+viewer.addEventListener("load", () => {
+  $("loading").hidden = true;
+  if (state.keepCamera) {
+    viewer.cameraOrbit = state.keepCamera.orbit;
+    viewer.cameraTarget = state.keepCamera.target;
+    viewer.fieldOfView = state.keepCamera.fov;
+    state.keepCamera = null;
+  } else {
+    applyView(state.view);
+  }
+  viewer.jumpCameraToGoal();
+  state.dims = viewer.getDimensions();
+  renderFacts();
+});
+
+viewer.addEventListener("error", () => {
+  $("loading").hidden = true;
+  const err = $("stage-error");
+  err.textContent = `モデルを読み込めませんでした（${currentFile().url}）。`;
+  err.hidden = false;
+});
+
+// ユーザーが視点を動かしたら、視点ボタンの選択を外す
+viewer.addEventListener("camera-change", (e) => {
+  if (e.detail.source === "user-interaction") {
+    for (const b of document.querySelectorAll("#views .chip")) b.setAttribute("aria-pressed", "false");
+  }
+});
+
+// ---- 表示の設定 ----
+
+function setRotate(on) {
+  viewer.autoRotate = on;
+  $("btn-rotate").setAttribute("aria-pressed", String(on));
+}
+
+function setSky(on) {
+  state.sky = on;
+  const env = state.data && state.data.environment;
+  if (on && env) viewer.setAttribute("skybox-image", env);
+  else viewer.removeAttribute("skybox-image");
+  $("btn-sky").setAttribute("aria-pressed", String(on));
+}
+
+$("btn-rotate").addEventListener("click", () => setRotate(!viewer.autoRotate));
+$("btn-sky").addEventListener("click", () => setSky(!state.sky));
+$("btn-fullscreen").addEventListener("click", () => {
+  const stage = document.querySelector(".stage");
+  if (document.fullscreenElement) document.exitFullscreen();
+  else if (stage.requestFullscreen) stage.requestFullscreen();
+});
+if (!document.fullscreenEnabled) $("btn-fullscreen").hidden = true;
+
+$("q-full").addEventListener("click", () => setLite(false));
+$("q-lite").addEventListener("click", () => setLite(true));
+$("exposure").addEventListener("input", (e) => (viewer.exposure = Number(e.target.value)));
+
+window.addEventListener("hashchange", () => {
+  const h = readHash();
+  if (!state.model || h.m !== state.model.id || (h.v && h.v !== state.variant.key) || h.lite !== state.lite) {
+    if (state.model && h.m === state.model.id) rememberCamera();
+    state.lite = h.lite;
+    selectModel(h.m, h.v);
+  }
+});
+
+// ---- 起動 ----
+
+async function main() {
+  try {
+    const res = await fetch("models.json", { cache: "no-cache" });
+    if (!res.ok) throw new Error(res.status);
+    state.data = await res.json();
+  } catch (e) {
+    $("stage-title").textContent = "モデル一覧を読み込めませんでした";
+    return;
+  }
+  const data = state.data;
+  if (!data.models.length) {
+    $("stage-title").textContent = "モデルがありません";
+    return;
+  }
+  if (data.title) {
+    $("site-title").textContent = data.title;
+  }
+  if (data.repository) {
+    $("repo-link").href = data.repository;
+    $("repo-link").hidden = false;
+  }
+  if (data.environment) viewer.environmentImage = data.environment;
+  else $("btn-sky").hidden = true;
+  if (data.generated) {
+    $("generated").textContent = `更新: ${new Date(data.generated).toLocaleString("ja-JP")}`;
+  }
+
+  renderModelList();
+  const h = readHash();
+  state.lite = h.lite;
+  selectModel(h.m, h.v);
+}
+
+main();
