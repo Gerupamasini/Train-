@@ -299,9 +299,11 @@ def side_openings(coll, mats, depth_win=0.05, depth_slot=0.03, game=True):
     return cutters, glass
 
 
-# bomb-aimer's window on the raked chin: one wide window (~0.75 m) split by a
-# mullion on the keel line (Kanoya head-on photo); (s, |y|) corners per pane
-CHIN_WINDOWS = [((0.27, 0.035), (0.55, 0.035), (0.55, 0.38), (0.27, 0.34))]
+# bomb-aimer's window on the raked chin: one wide window (~0.8 m) split by a
+# mullion on the keel line, a little narrower at the bottom; it ends just
+# above the forefoot (Kanoya head-on photo, frame corners back-projected onto
+# the chin face); (s, |y|) corners per pane
+CHIN_WINDOWS = [((0.40, 0.035), (0.67, 0.035), (0.67, 0.37), (0.40, 0.41))]
 
 
 def chin_windows(coll, mats, depth=0.04, game=True):
