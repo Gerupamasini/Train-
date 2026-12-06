@@ -416,21 +416,16 @@ def _cap_geom():
     return sr, zb, zf, zt, d0, db
 
 
+def _spow(x, e):
+    return math.copysign(abs(x) ** e, x)
+
+
 def cap_point(phi, psi, off=0.0, back=0.0):
     """Bow cap surface. phi in [-pi/2, pi/2]: side-profile angle (bottom ->
     front -> top); psi in [0, pi]: plan angle (port ring -> nose -> starboard
     ring). back: shift of the ring plane (s) for the solid's rear face."""
-    sr, zb, zf, zt, d0, db = _cap_geom()
-    if phi >= 0:
-        z = zf + (zt - zf) * math.sin(phi)
-        d = d0 * math.cos(phi)
-    else:
-        z = zf + (zf - zb) * math.sin(phi)
-        d = db + (d0 - db) * math.cos(phi)
-    w = H.ring_halfwidth(min(z, zt - 1e-4))
-    s = sr - back - d * math.sin(psi)
-    y = w * math.cos(psi)
-    p = Vector((s, y, z))
+    s, y, z = _cap_raw(phi, psi)
+    p = Vector((s - back, y, z))
     if off:
         e = 1e-3
         a = Vector(_cap_raw(phi + e, psi)) - Vector(_cap_raw(phi - e, psi))
@@ -445,16 +440,24 @@ def cap_point(phi, psi, off=0.0, back=0.0):
 
 
 def _cap_raw(phi, psi):
+    """Side profile: a quarter superellipse (exponent prof_n) from the front
+    (z_front) up to the ring top and a rounded corner (exponent prof_n_low)
+    down to the flat bottom; plan sections: superellipses (exponent plan_n)
+    through the ring at that height (2 = ellipse, larger = squarer)."""
     sr, zb, zf, zt, d0, db = _cap_geom()
+    B = S.BOW_TURRET
+    eu = 2.0 / B.get("prof_n", 2.0)
+    el = 2.0 / B.get("prof_n_low", 2.0)
+    ep = 2.0 / B.get("plan_n", 2.0)
     phi = max(-math.pi / 2, min(math.pi / 2, phi))
     if phi >= 0:
-        z = zf + (zt - zf) * math.sin(phi)
-        d = d0 * math.cos(phi)
+        z = zf + (zt - zf) * _spow(math.sin(phi), eu)
+        d = d0 * _spow(math.cos(phi), eu)
     else:
-        z = zf + (zf - zb) * math.sin(phi)
-        d = db + (d0 - db) * math.cos(phi)
+        z = zf + (zf - zb) * _spow(math.sin(phi), el)
+        d = db + (d0 - db) * _spow(math.cos(phi), el)
     w = H.ring_halfwidth(min(z, zt - 1e-4))
-    return (sr - d * math.sin(psi), w * math.cos(psi), z)
+    return (sr - d * _spow(math.sin(psi), ep), w * _spow(math.cos(psi), ep), z)
 
 
 def bow_cap_solid(name, coll, mat, mat_back, back=0.004, lift=0.002, n_phi=28, n_psi=36):

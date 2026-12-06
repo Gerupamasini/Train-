@@ -41,10 +41,12 @@ def ring_halfwidth(z):
 
 
 def chin_halfwidth(s):
-    """Plan outline of the shelf under the bow cap (an ellipse quadrant)."""
+    """Plan outline of the shelf under the bow cap: the cap's bottom outline,
+    a superellipse quadrant (exponent plan_n; 2 = ellipse)."""
     B = S.BOW_TURRET
-    t = (S.S_RING - s) / B["depth_bottom"]
-    return ring_halfwidth(B["z_bottom"]) * math.sqrt(max(0.0, 1.0 - t * t))
+    m = B.get("plan_n", 2.0)
+    t = min(1.0, max(0.0, (S.S_RING - s) / B["depth_bottom"]))
+    return ring_halfwidth(B["z_bottom"]) * (1.0 - t ** m) ** (1.0 / m)
 
 
 def cabin_weight(s):
