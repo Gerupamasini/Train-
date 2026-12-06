@@ -18,6 +18,7 @@ def build():
     m["skin"] = bl.principled("H8K_Skin", c("green"), 0.55, 0.15, srgb=True)
     m["wing"] = bl.principled("H8K_Wing", c("green"), 0.55, 0.15, srgb=True)
     m["float"] = bl.principled("H8K_Float", c("green"), 0.55, 0.15, srgb=True)
+    m["bottom"] = bl.principled("H8K_BottomGrey", c("grey_bottom"), 0.62, 0.15, srgb=True)   # spray strakes
     m["cowl"] = bl.principled("H8K_Cowl", c("green"), 0.45, 0.20, srgb=True)
     m["strut"] = bl.principled("H8K_Strut", c("green"), 0.50, 0.15, srgb=True)
     m["wire"] = bl.principled("H8K_Wire", c("black"), 0.40, 0.8, srgb=True)

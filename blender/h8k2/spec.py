@@ -98,14 +98,22 @@ SHOULDER_B = table([
 # roundness of the roof (superellipse exponent: 2 = ellipse, larger = boxier)
 ROOF_N = table([(0.58, 2.15), (2.0, 2.3), (3.9, 2.5), (6.7, 2.5), (8.5, 2.4),
                 (12.0, 2.3), (20.0, 2.2), (27.63, 2.1)])
-# bottom concavity (1 = straight V, >1 = hollow); side flare exponent above the chine
-BOTTOM_P = table([(0.15, 1.0), (0.58, 1.25), (1.0, 1.55), (3.0, 1.45), (7.0, 1.30), (11.26, 1.22),
-                  (17.02, 1.15), (27.63, 1.05)])
+# bottom section exponent: z = zk + (zc - zk) (y/bc)^p.  1 = straight V,
+# < 1 = hollow V (sharp keel ridge, the bottom flattening out towards a
+# down-turned chine), > 1 = rounded.  The forebody is a hollow V that eases
+# to a straight V at the steps (Kanoya bow photos: crisp keel ridge from the
+# forefoot back; H8K front views)
+BOTTOM_P = table([(0.15, 1.0), (0.58, 0.95), (1.0, 0.82), (3.0, 0.80), (7.0, 0.85), (11.26, 0.92),
+                  (17.02, 1.0), (27.63, 1.0)])
 SIDE_Q = table([(0.15, 1.2), (0.58, 1.5), (1.0, 1.9), (2.5, 1.9), (5.0, 1.7), (8.0, 1.45), (11.26, 1.35),
                 (17.02, 1.2), (27.63, 1.1)])
 
-# spray-suppression strakes (かつおぶし) on the forebody bottom
-STRAKE = dict(s0=1.35, s1=7.45, t=0.62, width=0.22, height=0.075)
+# spray-suppression strakes (かつおぶし, separate parts, strake.py): spindle
+# ridges on the forebody bottom from the forefoot (s0, near the keel) aft and
+# outboard (crest at t0..t1 of the chine half-beam); fattest at fat_at of the
+# length (H8K front views: lens-shaped from y ~0.5 high on the forefoot to
+# y ~1.1 near the chine; Kanoya bow photos)
+STRAKE = dict(s0=1.40, s1=7.45, t0=0.57, t1=0.72, width=0.24, height=0.10, fat_at=0.40)
 
 # skeg / heel behind the rear step
 SKEG = dict(s0=17.02, s1=18.85, z_bottom=0.54, half_width=0.10)

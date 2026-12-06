@@ -25,6 +25,7 @@ import glazing as G         # noqa: E402
 import materials as M       # noqa: E402
 import interior as I        # noqa: E402
 import canopy as C          # noqa: E402
+import strake as K          # noqa: E402
 import mk                   # noqa: E402
 
 
@@ -39,7 +40,7 @@ def build(variant="game"):
     mats = M.build()
     root = bl.collection("H8K2")
     cols = {k: bl.collection(f"H8K2_{k}", root) for k in
-            ("Hull", "Canopy", "Glazing", "Wing", "Engines", "Tail", "Floats", "Turrets", "Interior", "Details")}
+            ("Hull", "Canopy", "Katsuobushi", "Glazing", "Wing", "Engines", "Tail", "Floats", "Turrets", "Interior", "Details")}
     parts = {}
 
     hull = H.build(cols["Hull"], mats["skin"])
@@ -49,6 +50,10 @@ def build(variant="game"):
 
     # --- cockpit canopy (separate part on the flight deck) ----------------------
     for o in C.build(cols["Canopy"], mats, hull, game):
+        parts[o.name] = o
+
+    # --- spray strakes (かつおぶし): separate parts on the forebody bottom ---------
+    for o in K.build(cols["Katsuobushi"], mats["bottom"], game):
         parts[o.name] = o
 
     # --- openings -----------------------------------------------------------

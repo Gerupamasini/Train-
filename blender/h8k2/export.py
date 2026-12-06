@@ -139,6 +139,8 @@ PRINT_GROUPS = {
                  "Mast_", "TailLight_", "Baffle_"),
     # cockpit canopy: separate part glued onto the flight deck (with the astrodome on its roof)
     "canopy": ("Canopy", "Astrodome"),
+    # spray strakes (かつおぶし): a pair glued onto the forebody bottom
+    "katsuobushi": ("Katsuobushi_",),
     "floats": ("Float_", "FloatStrut_"),
     "props": ("Blade_",),
 }

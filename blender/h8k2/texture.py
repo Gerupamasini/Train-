@@ -324,6 +324,9 @@ def paint_hull(p):
     zc = np.where(s <= S.S_STEP1, S.CHINE_FWD(np.clip(s, 0.12, S.S_STEP1)),
                   np.where(s <= S.S_STEP2, S.CHINE_AFT(np.clip(s, S.S_STEP1, S.S_STEP2)),
                            S.CHINE_TAIL(np.clip(s, S.S_STEP2, S.S_HULL_END))))
+    # the raked chin under the bow cap is green: the grey bottom ends at the
+    # forefoot lip (chine height at the bow ring), Kanoya head-on photos
+    zc = np.where(s < S.S_RING, np.minimum(zc, S.CHINE_FWD(S.S_RING)), zc)
     bottom = (z < zc + 0.03).astype(np.float32)
     p.fill(GREY_B, bottom)
     p.rough = np.where(bottom > 0.5, 0.62, p.rough)
