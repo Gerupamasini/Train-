@@ -366,7 +366,8 @@ def paint_hull(p):
         zz = float(np.where(sk <= S.S_STEP1, S.CHINE_FWD(sk), np.where(sk <= S.S_STEP2, S.CHINE_AFT(sk), S.CHINE_TAIL(sk)))) + 0.06
         tick = sel & (np.abs(s - sk) < 0.012) & (z > zz) & (z < zz + 0.17)
         marks = np.maximum(marks, tick.astype(np.float32))
-        txt = text_stamp(str(k), 120)
+        lab = D.get("labels", ())
+        txt = text_stamp(lab[k - 1] if k <= len(lab) else str(k - len(lab)), 120)
         hh = 0.09
         ww = hh * txt.shape[1] / txt.shape[0]
         a_ = np.where(y > 0, s, 2 * sk - s)

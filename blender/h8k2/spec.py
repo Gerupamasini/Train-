@@ -70,9 +70,11 @@ BEAM_TAIL = table([(17.02, 1.10), (18.33, 1.04), (19.54, 0.965), (20.76, 0.90), 
 
 # top centre line: nose deck, then the canopy roof and the fuselage behind it
 # (the canopy roof follows it from s ~4.4 aft; ahead of that the raked, rounded
-#  windscreen of canopy.py meets the deck at s ~4.25)
+#  windscreen of canopy.py meets the deck at s ~4.25).  The deck dips towards
+#  the bow ring (3.88 m at s = 0.58): Kanoya01 side view, the nose close-up and
+#  the high Kanoya Air Base 01 view all put the cap top ~0.15 m below a level deck.
 TOP = table([
-    (0.58, 4.03), (0.95, 4.05), (1.35, 4.08), (1.76, 4.12), (2.16, 4.16), (2.57, 4.21),
+    (0.58, 3.88), (0.95, 3.97), (1.35, 4.05), (1.76, 4.11), (2.16, 4.16), (2.57, 4.21),
     (2.97, 4.26), (3.38, 4.31), (3.78, 4.36), (3.97, 4.40),
     (4.40, 4.79), (4.89, 4.85), (5.6, 4.95), (6.47, 5.05), (7.4, 5.09), (9.0, 5.10),
     (12.0, 5.06), (15.5, 4.97), (17.5, 4.89), (19.54, 4.84), (21.56, 4.77), (23.18, 4.72),
@@ -200,10 +202,13 @@ FLOAT = dict(b=12.45, s_nose=8.55, length=4.70, beam=0.95, depth=0.86, z_bottom=
 # ---------------------------------------------------------------------------
 # glazed bow cap (Kanoya No.426): sits on the bulkhead ring at S_RING and on a
 # flat shelf (top of the chin) at z_bottom; front-most at z_front, s_front.
-# Side profile: elliptic above z_front, rounded corner below (depth_bottom =
-# length of the flat bottom). Plan sections are ellipses through the ring.
-BOW_TURRET = dict(s_front=-0.04, z_bottom=2.97, z_front=3.42, depth_bottom=0.43,
-                  gun_z=3.40)
+# Side profile: a quarter superellipse above z_front (prof_n < 2: the top
+# falls away faster than an ellipse, as on the Kanoya01 side view), a rounded
+# corner below (prof_n_low; depth_bottom = length of the flat bottom).  Plan
+# sections are superellipses through the ring (plan_n = 3: fuller corners than
+# an ellipse, as on the 45-degree nose close-up).
+BOW_TURRET = dict(s_front=-0.04, z_bottom=2.86, z_front=3.22, depth_bottom=0.43,
+                  gun_z=3.18, plan_n=3.0, prof_n=1.6)
 DORSAL_TURRET = dict(s=17.66, r=0.62, ring_h=0.10)
 TAIL_TURRET = dict(s0=27.63, s1=28.09, z0=3.33, z1=4.95, half=0.55,
                    glass_z0=3.80, glass_zm=4.15, corner_y=0.26)
@@ -220,18 +225,19 @@ ASTRODOME = dict(s=6.16, r=0.33)
 # starboard side from the Kanoya photos (nose detail, Kanoya01 side view).
 # ---------------------------------------------------------------------------
 WINDOWS = [
-    # nose – small windows behind the bow cap ring, just under the deck edge
-    dict(side="B", s0=0.68, s1=0.87, z0=3.70, z1=3.84, shape="rrect", r=0.03, kind="window"),
-    dict(side="B", s0=0.98, s1=1.22, z0=3.74, z1=3.86, shape="rrect", r=0.03, kind="window"),
+    # nose – one small window each side just behind the bow cap ring, under the
+    # deck edge (nose close-up: only one, close behind the ring)
+    dict(side="B", s0=0.62, s1=0.78, z0=3.56, z1=3.70, shape="rrect", r=0.03, kind="window"),
     # bombardier / navigator windows: two stacked in a framed panel, one lower
     # and further aft (heights measured against the deck and the chine on the
     # Kanoya01 side view and the nose close-up)
     dict(side="B", s0=0.84, s1=1.14, z0=2.98, z1=3.25, shape="rrect", r=0.035, kind="window"),
     dict(side="B", s0=0.86, s1=1.14, z0=2.60, z1=2.80, shape="rrect", r=0.03, kind="window"),
-    dict(side="B", s0=1.33, s1=1.68, z0=2.22, z1=2.44, shape="rrect", r=0.035, kind="window"),
-    # radio operator's windows, starboard pair
-    dict(side="S", s0=2.36, s1=2.83, z0=2.50, z1=2.74, shape="rrect", r=0.04, kind="window"),
-    dict(side="S", s0=2.94, s1=3.30, z0=2.50, z1=2.74, shape="rrect", r=0.04, kind="window"),
+    dict(side="B", s0=1.35, s1=1.71, z0=2.28, z1=2.50, shape="rrect", r=0.035, kind="window"),
+    # radio operator's windows, starboard pair (Kanoya01 side view: sills ~8 cm
+    # higher than first drawn)
+    dict(side="S", s0=2.36, s1=2.83, z0=2.58, z1=2.80, shape="rrect", r=0.04, kind="window"),
+    dict(side="S", s0=2.94, s1=3.30, z0=2.58, z1=2.80, shape="rrect", r=0.04, kind="window"),
     # forward entry door with porthole (port)
     dict(side="P", s0=3.44, s1=3.98, z0=2.24, z1=3.40, shape="oval", kind="door",
          port=dict(s=3.73, z=3.19, r=0.13)),
@@ -315,7 +321,9 @@ IFF_SPAN = (1.45, 8.6)
 FIN_CODE = dict(text="T-31", s=25.05, z=7.10, height=0.85)
 FIN_BANDS_Z = (6.31, 7.90)
 RED_DOT_STBD = dict(s=8.00, z=3.20, r=0.06)
-DRAFT_MARKS = dict(first=0.45, pitch=0.535, n=51)
+# frame-station ticks along the chine; the first ones read 0, ½, 1, 2, ...
+# (nose close-up), the first tick just aft of the bow ring
+DRAFT_MARKS = dict(first=0.66, pitch=0.535, n=51, labels=("0", "½"))
 
 
 # radio masts (name, s, height, aft lean, hook: >0 forward hook, <0 aft arm) and
