@@ -25,6 +25,7 @@ WING_AREA = 160.0
 # ---------------------------------------------------------------------------
 S_NOSE = 0.15            # front of the chin (under the bow glazing)
 S_RING = 0.58            # bow bulkhead ring: the glazed bow cap sits in front of it
+S_FOREFOOT = 0.76        # forefoot: the chin face ends, the V bottom begins
 S_STEP1 = 11.26          # main step (forebody keel ends)
 S_STEP2 = 17.02          # rear step
 S_HULL_END = 27.63       # front frame of the tail turret
@@ -43,10 +44,15 @@ KEEL_AFT = table([(11.26, 0.13), (12.27, 0.25), (13.48, 0.35), (14.69, 0.42), (1
                   (16.71, 0.47), (17.02, 0.475)])
 KEEL_TAIL = table([(17.02, 0.665), (19.54, 1.28), (23.59, 2.27), (27.22, 3.16), (27.63, 3.27)])
 
-# chine (outer bottom edge) height
+# chine (outer bottom edge) height.  Ahead of the forefoot (S_FOREFOOT) the
+# "bottom" is the raked chin face under the bow cap and the chine is its edge,
+# a little above the keel; the V bottom starts at the forefoot, where chine and
+# keel meet (head-on and nose close-up photos triangulated: the forefoot
+# corners at s 0.76, |y| 0.30, z 2.08)
 CHINE_FWD = table([
-    (0.15, 2.955), (0.25, 2.85), (0.35, 2.73), (0.45, 2.60), (0.58, 2.44), (0.80, 2.19),
-    (1.05, 2.04), (1.35, 1.95), (1.76, 1.83), (2.16, 1.74),
+    (0.15, 2.955), (0.25, 2.85), (0.35, 2.73), (0.45, 2.60), (0.58, 2.41), (0.70, 2.22),
+    (0.76, 2.14), (0.85, 2.13), (0.95, 2.10), (1.05, 2.04), (1.25, 1.97), (1.50, 1.90),
+    (1.76, 1.83), (2.16, 1.74),
     (2.57, 1.63), (2.97, 1.53), (3.38, 1.42), (4.18, 1.24), (4.99, 1.08), (5.80, 0.95),
     (6.61, 0.84), (7.42, 0.76), (8.23, 0.70), (9.03, 0.64), (9.84, 0.59), (10.65, 0.54),
     (11.26, 0.51)])
@@ -55,11 +61,16 @@ CHINE_AFT = table([(11.26, 0.64), (12.27, 0.74), (13.48, 0.84), (14.69, 0.91), (
 CHINE_TAIL = table([(17.02, 1.10), (19.54, 1.64), (21.56, 2.07), (23.59, 2.50), (25.61, 2.93),
                     (27.22, 3.27), (27.63, 3.33)])
 
-# chine half-beam (plan view outline)
+# chine half-beam (plan view outline).  The bow is a ship's prow, not a box:
+# the chin face (bomb-aimer's window) is narrower than the bow cap and
+# narrows further to the forefoot, where the bottom starts only ~0.6 m wide;
+# the chines then spread aft (draft-mark ends triangulated from the head-on
+# and nose close-up photos: |y| 0.30 / 0.67 / 0.88 at s 0.76 / 1.25 / 1.78,
+# ~1.05 at s 2.3).  Up to s ~2.1 the hull side flares out above the chine.
 BEAM_FWD = table([
-    (0.15, 0.03), (0.20, 0.30), (0.25, 0.40), (0.35, 0.52), (0.45, 0.58), (0.58, 0.61),
-    (0.80, 0.70), (0.95, 0.77), (1.25, 0.87), (1.56, 0.95),
-    (1.86, 1.01), (2.16, 1.07), (2.47, 1.125), (2.77, 1.175), (3.07, 1.22), (3.38, 1.275),
+    (0.15, 0.40), (0.25, 0.45), (0.45, 0.47), (0.58, 0.47), (0.64, 0.45), (0.70, 0.40),
+    (0.76, 0.31), (0.85, 0.38), (0.95, 0.46), (1.05, 0.54), (1.25, 0.675), (1.50, 0.79),
+    (1.77, 0.885), (2.00, 0.96), (2.30, 1.06), (2.60, 1.14), (2.77, 1.175), (3.07, 1.22), (3.38, 1.275),
     (3.68, 1.315), (3.98, 1.345), (4.28, 1.38), (4.59, 1.405), (4.89, 1.44), (5.19, 1.465),
     (5.50, 1.485), (6.10, 1.505), (6.71, 1.525), (8.8, 1.525), (10.5, 1.52), (11.26, 1.515)])
 BEAM_AFT = table([(11.26, 1.47), (12.3, 1.42), (13.5, 1.34), (14.5, 1.25), (15.5, 1.16),
@@ -108,15 +119,20 @@ ROOF_N = table([(0.58, 2.15), (2.0, 2.3), (3.9, 2.5), (6.7, 2.5), (8.5, 2.4),
 # forefoot back; H8K front views)
 BOTTOM_P = table([(0.15, 1.0), (0.58, 0.95), (1.0, 0.82), (3.0, 0.80), (7.0, 0.85), (11.26, 0.92),
                   (17.02, 1.0), (27.63, 1.0)])
-SIDE_Q = table([(0.15, 1.2), (0.58, 1.5), (1.0, 1.9), (2.5, 1.9), (5.0, 1.7), (8.0, 1.45), (11.26, 1.35),
+# (side exponent q: at the forefoot the flared side rounds out quickly above
+#  the narrow chine, so the bow side does not pinch in where the chin face
+#  narrows to the forefoot)
+SIDE_Q = table([(0.15, 1.2), (0.58, 2.0), (0.68, 3.4), (0.80, 3.4), (1.0, 2.3), (1.3, 1.9), (2.5, 1.9),
+                (5.0, 1.7), (8.0, 1.45), (11.26, 1.35),
                 (17.02, 1.2), (27.63, 1.1)])
 
 # spray-suppression strakes (かつおぶし, separate parts, strake.py): spindle
-# ridges on the forebody bottom from the forefoot (s0, near the keel) aft and
-# outboard (crest at t0..t1 of the chine half-beam); fattest at fat_at of the
-# length (H8K front views: lens-shaped from y ~0.5 high on the forefoot to
-# y ~1.1 near the chine; Kanoya bow photos)
-STRAKE = dict(s0=1.40, s1=7.45, t0=0.57, t1=0.72, width=0.24, height=0.10, fat_at=0.40)
+# ridges on the forebody bottom from just behind the forefoot (s0) aft
+# (crest at t0..t1 of the chine half-beam); fattest at fat_at of the length
+# (Kanoya head-on photo, crest traced onto the bottom: s 1.2 / 2.1 / 3.4 /
+# 5.5 at |y| 0.46 / 0.65 / 0.79 / 0.88, nearly parallel to the keel while
+# the chines spread)
+STRAKE = dict(s0=1.20, s1=7.45, t0=0.70, t1=0.60, width=0.24, height=0.10, fat_at=0.40)
 
 # skeg / heel behind the rear step
 SKEG = dict(s0=17.02, s1=18.85, z_bottom=0.54, half_width=0.10)
@@ -322,8 +338,9 @@ FIN_CODE = dict(text="T-31", s=25.05, z=7.10, height=0.85)
 FIN_BANDS_Z = (6.31, 7.90)
 RED_DOT_STBD = dict(s=8.00, z=3.20, r=0.06)
 # frame-station ticks along the chine; the first ones read 0, ½, 1, 2, ...
-# (nose close-up), the first tick just aft of the bow ring
-DRAFT_MARKS = dict(first=0.66, pitch=0.535, n=51, labels=("0", "½"))
+# (nose close-up), the first tick at the forefoot (triangulated from the
+# head-on and nose close-up photos: ticks at s 0.76, 1.25, 1.78)
+DRAFT_MARKS = dict(first=0.75, pitch=0.535, n=51, labels=("0", "½"))
 
 
 # radio masts (name, s, height, aft lean, hook: >0 forward hook, <0 aft arm) and

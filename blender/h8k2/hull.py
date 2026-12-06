@@ -7,7 +7,11 @@ Cross-section (half, y >= 0), from the keel round to the top centre line:
 
 Forward of the bow bulkhead ring (s < S_RING) the hull is only the raked chin
 under the glazed bow cap: its top is the flat shelf the cap stands on, whose
-plan outline is the cap's bottom outline (chin_halfwidth).
+plan outline is the cap's bottom outline (chin_halfwidth).  The chin face (the
+section's "bottom") is narrower than the shelf and narrows on to the
+forefoot (S_FOREFOOT); its sides flare out up to the shelf.  Behind the
+forefoot the chines spread aft and, up to s ~2.6, the side flares out above
+the chine (bs > bc) like a ship's prow.
 
 Flight deck (S_DECK0 <= s < CANOPY s_rear): the roof is the low, rounded
 deck the separate canopy (canopy.py) stands on.  Behind the canopy the roof is
@@ -27,6 +31,7 @@ from geom import P, loft
 NB, NS, NT = 18, 26, 22        # points per half-section segment (loft)
 CK = S.CANOPY
 S_DECK0 = 3.78                 # nose deck -> flight deck (DECK_TOP meets TOP here)
+S_FLARE = 2.6                  # ahead of this the side may flare out above the chine
 
 
 _ring_w = {}
@@ -72,6 +77,7 @@ def params(s, region=None, cabin=False):
         zc = min(zc, zb - 0.02)
         zk = min(zk, zc - 0.002)
         bs = max(chin_halfwidth(s), 0.004)
+        bc = min(bc, bs - 0.004)
         return dict(zk=zk, zc=zc, bc=max(bc, 0.004), zs=zb - 0.012, bs=bs, zt=zb, n=5.0,
                     p=S.BOTTOM_P(s), q=S.SIDE_Q(s), region="chin")
     if region == "fwd":
@@ -81,7 +87,10 @@ def params(s, region=None, cabin=False):
     else:
         zk, zc, bc = S.KEEL_TAIL(s), S.CHINE_TAIL(s), S.BEAM_TAIL(s)
     zt = S.TOP(s)
-    bs = min(S.SHOULDER_B(s), bc - 0.005)
+    if region == "fwd" and s < S_FLARE:
+        bs = S.SHOULDER_B(s)                   # flared bow: wider than the chine
+    else:
+        bs = min(S.SHOULDER_B(s), bc - 0.005)
     pr = dict(zk=zk, zc=zc, bc=bc, bs=bs, zt=zt, n=S.ROOF_N(s),
               p=S.BOTTOM_P(s), q=S.SIDE_Q(s), region=region)
     if region == "fwd" and s >= S_DECK0:
