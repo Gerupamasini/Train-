@@ -145,7 +145,7 @@ PRINT_GROUPS = {
     # file suffix: name prefixes (hull parts without their P_/S_ prefix)
     "airframe": ("Hull", "Wing_", "Nacelle_", "JetPipe_", "Spinner_", "Fin_", "Rudder_", "Tailplane",
                  "TailFairing", "TailTurret", "DorsalTurret_", "Blister_", "Mast_", "TailLight_",
-                 "NoseCap", "NoseGun_"),
+                 "NoseCap", "NoseGun_", "SprayLip_"),
     # cockpit canopies: separate parts glued onto the flight decks
     "canopy": ("Canopy", "Astrodome"),
     # spray strakes (かつおぶし): a pair under each forebody

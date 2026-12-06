@@ -37,6 +37,7 @@ import mk                   # noqa: E402
 import fspec as F           # noqa: E402
 import turboprop as TP      # noqa: E402
 import tailgroup as TG      # noqa: E402
+import spraylip as SL       # noqa: E402
 
 ROOT_NAME = "Fuji"
 
@@ -67,6 +68,8 @@ def hull_group(coll, mats, game):
     tur_cut += c
     tur_objs += g
     tur_objs += TG.nose(coll, mats, game)
+    for o in SL.build(coll, mats["skin"]):
+        parts[o.name] = o
     for c in win_cut + tur_cut:
         if c.data.materials and c.data.materials[0] is None:
             c.data.materials[0] = mats["skin"]
@@ -104,15 +107,74 @@ def place_hulls(base, cols):
     return out
 
 
+_ORIG = {}
+
+
+def widen_hull():
+    """Fat hulls: scale the H8K2 chine half-beam and shoulder half-width
+    tables (fspec.HULL_WIDEN: more towards the blunt bow, less towards the
+    tail), lower the shoulder and round the roof (fspec.HULL_ROUND).  Every
+    part that follows the hull surface (windows, bow cap, strakes, turrets,
+    cabin, spray lips) is built from these tables."""
+    W = F.HULL_WIDEN
+
+    def ease(a, b, s):
+        t = min(1.0, max(0.0, (s - a) / (b - a)))
+        return t * t * (3.0 - 2.0 * t)
+
+    def aft(k, k_tail):
+        return lambda s: k + (k_tail - k) * ease(W["tail_s0"], S.S_HULL_END, s)
+
+    def factor(k, k_bow, k_tail):
+        return lambda s: aft(k, k_tail)(s) + (k_bow - k) * (1.0 - ease(S.S_RING, W["bow_s"], s))
+
+    for name, k in (("BEAM_FWD", factor(W["chine"], W["bow_chine"], W["tail_chine"])),
+                    ("BEAM_AFT", aft(W["chine"], W["tail_chine"])),
+                    ("BEAM_TAIL", aft(W["chine"], W["tail_chine"]))):
+        f = _ORIG.setdefault(name, getattr(S, name))
+        setattr(S, name, (lambda f, k: (lambda s: k(s) * f(s)))(f, k))
+    fs = _ORIG.setdefault("SHOULDER_B", S.SHOULDER_B)
+    s0, s1, b0 = S.S_RING, W["bow_s"], W["ring_b"]
+    b1 = W["shoulder"] * fs(s1)
+
+    k_sh = aft(W["shoulder"], W["tail_shoulder"])
+
+    def shoulder_b(s):
+        if s >= s1:
+            return k_sh(s) * fs(s)
+        t = max(0.0, (s - s0) / (s1 - s0))
+        return b0 + (b1 - b0) * t * t * (3.0 - 2.0 * t)
+    S.SHOULDER_B = shoulder_b
+    R = F.HULL_ROUND
+    f = _ORIG.setdefault("SHOULDER_Z", S.SHOULDER_Z)
+    S.SHOULDER_Z = lambda s: f(s) - R["shoulder_drop"]
+    g = _ORIG.setdefault("ROOF_N", S.ROOF_N)
+    S.ROOF_N = lambda s: min(g(s), R["roof_n"])
+    H._ring_w.clear()
+
+
 def round_nose():
     """Cover: a rounded nose instead of the deep, square-cornered glazed cap
     of the H8K2 -> elliptic plan sections and a fuller side profile for the
-    (skinned) cap and the chin shelf under it."""
+    (skinned) cap and the chin shelf under it; the nose deck leaves the cap
+    ring level (fspec.NOSE_DECK_BLEND)."""
     S.BOW_TURRET.update(F.NOSE_CAP)
+    f = _ORIG.setdefault("TOP", S.TOP)
+    a, b = S.S_RING, F.NOSE_DECK_BLEND
+    za, zb, h = f(a), f(b), b - a
+    mb = (f(b + 0.01) - f(b - 0.01)) / 0.02 * h
+
+    def top(s):
+        if s <= a or s >= b:
+            return f(s)
+        t = (s - a) / h            # cubic Hermite: level at the ring, H8K2 slope at b
+        return za * (2 * t ** 3 - 3 * t ** 2 + 1) + zb * (3 * t ** 2 - 2 * t ** 3) + mb * (t ** 3 - t ** 2)
+    S.TOP = top
 
 
 def build(variant="game"):
     game = variant == "game"
+    widen_hull()
     round_nose()
     bl.reset_scene()
     mats = M.build()

@@ -12,7 +12,7 @@ functions of that position.
   tail           : fin + rudder (the starboard ones share the port mesh),
                    tailplane + elevator
   misc           : turboprop nacelles, fin-root fairing, tail turret,
-                   dorsal turret ring
+                   dorsal turret ring, spray lips
 
 The cover is a line drawing without colours: the scheme is the H8K2 one
 (濃緑色 upper surfaces, 明灰白色 under surfaces, light grey hull bottoms,
@@ -77,7 +77,7 @@ def _pack(ob, rect):
     uvl.data.foreach_set("uv", a.ravel())
 
 
-MISC_PREFIX = ("Nacelle_", "TailFairing_P", "P_TailTurret", "P_DorsalTurret_Ring")
+MISC_PREFIX = ("Nacelle_", "TailFairing_P", "P_TailTurret", "P_DorsalTurret_Ring", "P_SprayLip")
 
 
 def prepare(parts):
@@ -256,6 +256,10 @@ def paint_misc(p, oid, names):
 
     def sel(*prefixes):
         return np.isin(oid, [i for i, nm in enumerate(names) if nm.startswith(prefixes)])
+    # spray lips: upper surface in the side colour, the underside (wetted,
+    # like the hull bottom) light grey
+    lip = sel("P_SprayLip")
+    p.fill(GREY_B, lip & (n[..., 2] < -0.25))
     nac = sel("Nacelle_")
     for e in F.ENGINES:
         st = TP.stations(e)

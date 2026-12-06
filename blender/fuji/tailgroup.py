@@ -129,7 +129,15 @@ def nose(coll, mats, game=True):
                                    mats["frame"], seg=40, closed=True, smooth=60.0))
     objs.append(G.dome("NoseGun_Glass" if game else "NoseGun_Ball", coll, c, r,
                        mats["glass"] if game else mats["frame"], axis="Y"))
-    objs.append(G.gun("NoseGun_Gun", coll, c + Vector((0, -0.05, 0)), Vector((0, -1, -0.03)), 1.05, mats))
+    # frame of the ball: great circles through its front pole (vertical and
+    # horizontal bars on the cover)
+    tube = [(0.022 * math.cos(a), r + 0.012 + 0.022 * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 9)[:-1]]
+    for k in range(Ng.get("ribs", 0)):
+        a = math.pi * k / Ng["ribs"]
+        ax = Vector((math.cos(a), 0.0, math.sin(a)))
+        objs.append(mk.revolve_profile(f"NoseGun_Rib{k}", coll, tube, c, ax, mats["frame"], seg=48,
+                                       closed=True, smooth=60.0))
+    objs.append(G.gun("NoseGun_Gun", coll, c + Vector((0, -0.05, 0)), Vector((0, -1, -0.03)), r + 0.85, mats))
     return objs
 
 
