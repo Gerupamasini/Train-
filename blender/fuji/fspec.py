@@ -33,7 +33,6 @@ import spec as S              # H8K2 dimensions (blender/h8k2/spec.py)
 HULL_Y = 4.1                                  # hull centre lines at y = +-HULL_Y
 HULLS = (("P", +1), ("S", -1))                # port hull (+y), starboard hull (-y)
 SPAN = 2 * (HULL_Y + S.WING_TIP_B)            # 46.20 m
-LENGTH = S.TAIL_TURRET["s1"] - S.BOW_TURRET["s_front"]   # 28.13 m (H8K2 hull)
 
 # ---------------------------------------------------------------------------
 # fat hulls.  The H8K2 hull lines (blender/h8k2/spec.py) widened: the chine
@@ -132,51 +131,100 @@ def fin_te(z):
 TAILPLANE = dict(z=4.84, s_le=24.45, s_te=27.35, hinge=26.38, tc=0.10,
                  elev_y=HULL_Y - 0.62)        # elevator between the fin-root fairings
 
-# aerial from the aft dorsal mast to the fin leading edge (see airframe.masts)
+# aerial from the aft dorsal mast to the fin leading edge (see airframe.masts);
+# the main mast stands on the cockpit house roof (shorter than the H8K2's)
+MAST_MAIN_H = 0.90
 AERIAL_FIN_Z = 8.20
 
 # ---------------------------------------------------------------------------
-# nose: the H8K2 bow cap skinned over (opaque), with a small glazed gun
-# position at the front (cover: a ring with a barrel at the tip of each nose)
+# bow (bow.py): Hughes H-4 Hercules motif instead of the H8K2's chin and
+# glazed bow cap.  The H-4 (Evergreen museum photos, 1947 photos on the
+# water): a blunt, round bullet nose with its tip about half way up the hull;
+# a long dome over the top, a little fuller than an ellipse towards the tip
+# (side view: 41 / 63 / 77 % of the rise at 20 / 37 / 53 % of its length),
+# reaching the deck height ~1.7 times its rise behind the tip; a round spoon
+# underneath, the planing bottom sweeping up to the tip; the chine (a crisp
+# knuckle on the H-4) rising from the step all the way to the tip; round in
+# plan, the full beam ~1.4 beams behind the tip.
+# The lines run from a small front face at the tip (tip: s, z; the face is
+# the size of the gun ball set into it, so each line starts at the tip
+# height / zero width plus its own 'at_tip' offset) as sheared superellipse
+# quadrants of exponent m (2 = ellipse; vertical tangent at the face) and
+# join at s1: the widened H8K2 line, with its value and slope, or the design
+# value / slope (x1, d1) and from there a Hermite on to the H8K2 line at s2.
+# The bow bottom is a convex spoon V (bottom exponent p_tip at the face,
+# easing into the H8K2 hollow V by p_s1).
 # ---------------------------------------------------------------------------
-# framed glazed ball (bunko cover: ~1.1 m across with its rim), set back from
-# the cap front; frames: upright great circles at +-meridians deg either side
-# of the barrel and a ring at lat deg (below the centre)
-NOSE_GUN = dict(r=0.48, ds=0.16, meridians=(-24.0, 24.0), lat=-38.0)
-# rounder than the H8K2 glazed cap (plan_n 3.0, prof_n 1.6): elliptic plan
-# sections and a fuller side profile, for the cap and the chin shelf under it
-NOSE_CAP = dict(plan_n=2.0, prof_n=2.4)
+BOW = dict(
+    tip=(0.0, 2.78),
+    top=dict(at_tip=0.40, s1=4.2, x1=4.88, d1=0.05, s2=7.4, m=2.0),
+    keel_fwd=dict(at_tip=-0.40, s1=2.6, m=2.0),
+    chine_fwd=dict(at_tip=-0.10, s1=3.4, m=2.0),
+    shoulder_z=dict(at_tip=0.05, s1=3.0, m=2.0),
+    beam_fwd=dict(at_tip=0.40, s1=2.8, x1=1.78, d1=0.03, s2=3.6, m=2.0),     # chine half-beam
+    shoulder_b=dict(at_tip=0.42, s1=2.4, x1=1.82, d1=0.04, s2=4.0, m=2.0),   # widest (plan outline)
+    p_tip=1.5, p_s1=3.0,
+    # topsides flaring over the chine ahead of flare[0], capped smoothly at
+    # the chine beam behind flare[1]; bow sections up to s_end
+    flare=(1.8, 2.6), s_end=4.2,
+    n_tip=26, dense_to=1.4,                 # loft stations clustered at the tip
+)
+# framed glazed ball (bunko cover: ~1.1 m across with its rim) set into the
+# face at the nose tip, its centre ds behind the face; frames: upright great
+# circles at +-meridians deg either side of the barrel and a ring at lat deg
+# (below the centre)
+NOSE_GUN = dict(r=0.48, ds=0.10, meridians=(-24.0, 24.0), lat=-38.0)
 
 # ---------------------------------------------------------------------------
-# cockpit (cockpit.py): no H8K2 canopy on a flight deck; the nose top runs in
-# one smooth line from the bow cap to the cabin roof and the windscreen is a
-# band of flush panes wrapped round it (bunko vol. 3 cover: six panes, centre
-# post, angled outer panes, thin roof band above, dark anti-glare panel
-# narrowing forward below, astrodome with an upward gun behind).
+# cockpit (cockpit.py): the flight-deck house of the H-4 as a separate part on
+# the hull top.  H-4 (Evergreen museum photos): a long, low house, its flat
+# sides set in from the hull sides (about 0.4 of the hull beam), the roof
+# flat across and rounded at the edges, parallel to the hull top line and
+# about an eighth of the hull depth above it, running back to the wing; at
+# its front a cab with a raked windscreen, V-shaped in plan (centre post, a
+# front and a corner pane each side, the corner panes swept back to the
+# walls), a short cowl below sloping down into the bow dome, a side pane on
+# each wall behind; groups of windows along the house sides wrapping over
+# the roof edge; a loop-aerial plate on the cab roof.
+#   w, y1        half-width of the house, of the front panes (corner panes
+#                from y1 to w)
+#   sweep        aft offset of the cab front per unit half-width, front /
+#                corner panes (V plan)
+#   knuckle      (s, z) of the windscreen base on the centre line; cowl and
+#                windscreen angles (deg from horizontal)
+#   roof         roof height above the hull top line; edge: height of the
+#                rounded roof edge; pq: superellipse exponents of the roof
+#                section (flat across, rounding into the wall)
+#   rear         rear fairing (s0, s1): the roof sinks to `sink` below the
+#                hull top line and the house narrows by rear_w before the
+#                wing leading edge
+#   depth        house box bottom below the hull top line (inside the hull)
 # ---------------------------------------------------------------------------
 COCKPIT = dict(
-    # nose top line: (s, z, dz/ds) knots of a cubic Hermite: level off the
-    # bow cap ring (the cap's top ends level there: no crease round it), a
-    # low anti-glare deck, a concave turn into the straight windscreen
-    # (~27 deg, 1 m long), a rounded brow into the roof; it joins the H8K2
-    # top line at the last knot
-    top=((0.58, 3.88, 0.0), (2.60, 4.122, 0.18), (3.30, 4.332, 0.50), (4.15, 4.757, 0.50),
-         (4.90, 4.977, 0.12), (7.40, None, None)),
-    # windscreen band on the roof, in (s, t): t = arc length over the roof from
-    # the top centre line.  sill / head on the centre line, swept back at the
-    # sides by sweep * t^2
-    sill=(3.34, 0.45), head=(4.22, 0.50),
-    # pane divisions (t of the frame centre lines, port half; mirrored), the
-    # last one is the end of the band; frame widths; pillar lean (dt/ds)
-    posts=(0.0, 0.62, 1.12, 1.56), post_w=(0.075, 0.06, 0.06, 0.0), lean=(0.0, -0.16, -0.24, -0.28),
-    corner_r=0.035,
-    # anti-glare panel (paint): from s0 to the sill, half-width (t) at s0 and
-    # at the sill
-    glare=dict(s0=0.95, w0=0.52, w1=1.16),
+    w=0.92, y1=0.42, sweep=(0.34, 1.25),
+    knuckle=(3.02, 4.84), cowl_angle=32.0, ws_angle=40.0,
+    roof=0.50, edge=0.20, pq=(4.0, 2.0),
+    rear=(7.95, 9.00), sink=0.12, rear_w=0.30, depth=0.70,
+    # windscreen frames: posts (centre, corner, wall end), sill, head; the
+    # corner panes split by a post in the middle
+    ws_frames=((0.06, 0.04, 0.05), 0.04, 0.04), corner_split=True, corner_r=0.035,
+    # cab side panes on the walls (two, behind the corner panes)
+    side_pane=dict(below_edge=0.015, frame=0.06, length=0.62, gap=0.07, length2=0.40),
+    # house windows in (s, t): t relative to the top of the wall (- over the
+    # roof edge, + down the wall); groups (s0, s1, panes); eyebrow windows on
+    # the roof edge over the cab side panes
+    windows=dict(t=(-0.13, 0.19), r=0.035, frame=0.065,
+                 groups=((5.22, 5.80, 2), (6.05, 7.00, 3), (7.22, 7.78, 2)),
+                 eyebrow=((4.36, 4.62), (4.70, 4.98)), eyebrow_t=(-0.31, -0.21)),
+    loop=dict(behind=0.40, length=0.45, height=0.16, lean=12.0),
+    # anti-glare panel (paint): over the bow dome from s0 and the cowl up to
+    # the windscreen, half-width w0 at s0, w1 at the knuckle
+    glare=dict(s0=1.15, w0=0.26, w1=0.80),
     # flight deck (game): cavity from s0 to s1 above the floor, skin thickness
-    cavity=(2.95, 7.30), floor=3.30, skin=0.035,
-    # crew stations (s): pilots' seats, instrument panel, engineer / navigator
-    seat=4.78, panel=4.06, engineer=5.95,
+    cavity=(2.80, 7.80), floor=3.90, skin=0.035,
+    # crew stations (s): pilots' seats, instrument panel (its centre panel_z
+    # above the floor), engineer / navigator, radio
+    seat=4.30, panel=3.70, panel_z=0.88, engineer=5.55, radio=6.75,
     # astrodome gun (cover: a barrel standing straight up out of the dome)
     dome_gun=dict(length=0.78, base=-0.06),
 )

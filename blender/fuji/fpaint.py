@@ -8,11 +8,13 @@ functions of that position.
   hull_p, hull_s : the two hull skins (each its own mesh and atlas, painted
                    in hull-local coordinates; the hinomaru goes on the
                    outboard side only)
+  cockpit        : the flight-deck house (one mesh for both hulls, painted
+                   in hull-local coordinates; smart-projected UVs)
   wing           : outer wings (H8K2 halves), centre wing, ailerons, flaps
   tail           : fin + rudder (the starboard ones share the port mesh),
                    tailplane + elevator
   misc           : turboprop nacelles, fin-root fairing, tail turret,
-                   dorsal turret ring, spray lips
+                   dorsal turret ring, spray lips, cockpit loop aerial
 
 The cover is a line drawing without colours: the scheme is the H8K2 one
 (濃緑色 upper surfaces, 明灰白色 under surfaces, light grey hull bottoms,
@@ -37,6 +39,7 @@ ATLASES = {
     "wing": (8192, 2048),
     "tail": (4096, 2048),
     "misc": (4096, 4096),
+    "cockpit": (2048, 2048),
 }
 SKIN_MATS = ("H8K_Skin", "H8K_Wing", "H8K_Cowl", "H8K_Strut")
 SOOT = np.array([0.04, 0.035, 0.03], np.float32)
@@ -79,13 +82,31 @@ def _pack(ob, rect):
     uvl.data.foreach_set("uv", a.ravel())
 
 
-MISC_PREFIX = ("Nacelle_", "TailFairing_P", "P_TailTurret", "P_DorsalTurret_Ring", "P_SprayLip")
+MISC_PREFIX = ("Nacelle_", "TailFairing_P", "P_TailTurret", "P_DorsalTurret_Ring", "P_SprayLip", "P_CockpitLoop")
+
+
+def smart_uv(ob, margin=0.004):
+    """Fresh non-overlapping UVs (smart project) for a boolean-built part."""
+    import math
+    if bpy.context.object is not None and bpy.context.object.mode != "OBJECT":
+        bpy.ops.object.mode_set(mode="OBJECT")
+    bpy.ops.object.select_all(action="DESELECT")
+    ob.select_set(True)
+    bpy.context.view_layer.objects.active = ob
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.smart_project(angle_limit=math.radians(55), island_margin=margin, area_weight=0.0,
+                             correct_aspect=True, scale_to_bounds=False)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    ob.select_set(False)
 
 
 def prepare(parts):
     """Group the textured objects per atlas and pack their UVs (once)."""
     P = parts
-    g = {"hull_p": [P["P_Hull"]], "hull_s": [P["S_Hull"]], "wing": [], "tail": [], "misc": []}
+    g = {"hull_p": [P["P_Hull"]], "hull_s": [P["S_Hull"]], "wing": [], "tail": [], "misc": [],
+         "cockpit": [P["P_Cockpit"]]}
+    smart_uv(P["P_Cockpit"])          # the starboard house shares the mesh
     for k in ("Wing_L", "Aileron_L", "Flap_L"):
         if k in P:
             _remap_u(P[k], (0.0, 0.5), U_L)
@@ -121,7 +142,7 @@ def chine_z(s):
     zc = np.where(s <= S.S_STEP1, S.CHINE_FWD(np.clip(s, 0.12, S.S_STEP1)),
                   np.where(s <= S.S_STEP2, S.CHINE_AFT(np.clip(s, S.S_STEP1, S.S_STEP2)),
                            S.CHINE_TAIL(np.clip(s, S.S_STEP2, S.S_HULL_END))))
-    return np.where(s < S.S_FOREFOOT, np.minimum(zc, S.CHINE_FWD(S.S_FOREFOOT)), zc)
+    return zc
 
 
 def paint_hull(p, sign):
@@ -181,6 +202,27 @@ def paint_hull(p, sign):
     stain = np.clip(1 - np.abs(y * sign + 0.7) / 0.6, 0, 1) * np.clip((s - 14.5) / 1.5, 0, 1) * \
         np.clip((19.0 - s) / 3.0, 0, 1) * (z > 4.3) * p.n2
     p.base *= (1 - 0.18 * p.weather * stain)[..., None]
+
+
+def paint_cockpit(p):
+    """The flight-deck house in hull-local coordinates: the upper-surface
+    green, the anti-glare cowl, frame joints across the roof and walls, a
+    joint along the top of the wall and roof stringers, rivets on the frames."""
+    s, y, z, n = p.s, p.y, p.z, p.nrm
+    CK = F.COCKPIT
+    glare = CP.glare_mask(s, y, z) & (n[..., 2] > 0.2)
+    p.fill(ANTI_GLARE, glare)
+    p.rough = np.where(glare, 0.60, p.rough)
+    p.glare = glare
+    ss = np.linspace(0.0, CK["rear"][1] + 0.5, 1201)
+    zw = np.interp(s, ss, [CP.roof_z(float(x)) - CK["edge"] for x in ss])
+    wall = np.abs(n[..., 1]) > 0.7
+    roof = n[..., 2] > 0.7
+    trans = line_mask(s, S.FRAME_PITCH, 0.004, offset=0.33) * (s > CK["knuckle"][0] + 0.9)
+    longi = np.maximum(line_at(z - zw, [0.012], 0.004) * wall, line_at(np.abs(y), [0.42], 0.004) * roof)
+    p.seam(np.maximum(trans, longi) * (~glare))
+    rv = dots(s, z, S.FRAME_PITCH, 0.045, 0.0035, off_a=0.33 + 0.018) * wall * (s > CK["knuckle"][0] + 0.9)
+    p.rivets(rv)
 
 
 # ---------------------------------------------------------------------------
@@ -303,8 +345,8 @@ def paint(groups, texdir, weather=0.6, only=None, log=print):
         pos, nrm, mask, oid = T.rasterize(objs, W, H)
         log(f"  {atlas}: rasterised {len(objs)} objects in {time.time() - t:.1f}s, coverage {mask.mean():.2f}")
         T.dilate([pos, nrm], mask, 6)
-        if atlas.startswith("hull_"):
-            sign = 1 if atlas == "hull_p" else -1
+        if atlas.startswith("hull_") or atlas == "cockpit":
+            sign = -1 if atlas == "hull_s" else 1
             pos[..., 1] -= sign * F.HULL_Y        # hull-local coordinates
         p = T.Painter(pos, nrm, mask, seed=sum(map(ord, atlas)) % 1000, weather=weather)
         names = [o.name for o in objs]
@@ -314,6 +356,8 @@ def paint(groups, texdir, weather=0.6, only=None, log=print):
             paint_wing(p)
         elif atlas == "tail":
             paint_tail(p, oid, names)
+        elif atlas == "cockpit":
+            paint_cockpit(p)
         else:
             paint_misc(p, oid, names)
         p.finish()

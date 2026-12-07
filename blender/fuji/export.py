@@ -144,8 +144,11 @@ def decimate_copy(ob, ratio, coll):
 PRINT_GROUPS = {
     # file suffix: name prefixes (hull parts without their P_/S_ prefix)
     "airframe": ("Hull", "Wing_", "Nacelle_", "JetPipe_", "Spinner_", "Fin_", "Rudder_", "Tailplane",
-                 "TailFairing", "TailTurret", "DorsalTurret_", "Blister_", "Mast_", "TailLight_",
-                 "NoseCap", "NoseGun_", "SprayLip_"),
+                 "TailFairing", "TailTurret", "DorsalTurret_", "Blister_", "Mast_Dorsal", "TailLight_",
+                 "NoseGun_", "SprayLip_"),
+    # flight-deck houses (H-4 style), glued onto the hull tops, with their
+    # loop aerial and main mast
+    "cockpit": ("Cockpit", "Mast_Main"),
     # astrodomes with their guns: separate clear parts glued onto the roofs
     "astrodome": ("Astrodome",),
     # spray strakes (かつおぶし): a pair under each forebody

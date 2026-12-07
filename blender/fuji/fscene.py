@@ -22,8 +22,8 @@ VIEWS = {
     # nose up in the frame: a slight forward tilt fixes the camera roll
     "top": ((0.0, 5.2, 80.0), (0.0, 3.9, 0.0), 45),
     "noses": ((9.0, -22.0, 5.5), (2.0, -9.0, 3.6), 40),
-    # port hull's cockpit: flush windscreen, anti-glare panel, astrodome
-    "cockpit": ((10.5, -16.5, 7.4), (4.1, -6.4, 4.45), 58),
+    # port hull's cockpit: H-4 style flight-deck house, bow dome, anti-glare panel
+    "cockpit": ((10.5, -16.5, 7.4), (4.1, -5.6, 4.85), 52),
     "engines": ((19.0, -17.0, 7.5), (10.0, -3.0, 4.8), 40),
     "tails": ((15.0, 27.0, 11.5), (1.5, 15.5, 6.0), 40),
     "underside": ((14.0, -24.0, -10.0), (2.0, 2.0, 3.5), 35),

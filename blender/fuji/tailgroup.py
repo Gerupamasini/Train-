@@ -1,4 +1,4 @@
-"""Centre wing, tail surfaces and the opaque nose of the Fuji.
+"""Centre wing and tail surfaces of the Fuji.
 
   centre wing : the H8K2 wing root section (wing.section(0)) carried straight
                 across between the hull centre lines (no dihedral), so it
@@ -8,19 +8,14 @@
                 vertical rudder hinge
   tailplane   : one surface bridging the two fins over the hull tops, with a
                 single elevator between the fin-root fairings
-  nose        : the H8K2 bow cap shape skinned over, with a small glazed gun
-                position at its front
 """
 import math
 
 import numpy as np
-from mathutils import Vector
 
 import fspec as F
-import spec as S
 import wing as W
 import airframe as A
-import glazing as G
 from geom import P, symmetric_airfoil
 import mk
 
@@ -104,46 +99,6 @@ def tailplane(coll, mat, game=True):
     elev = A.split_surface(tp, coll, epoly(-g), epoly(+g), "Elevator",
                            lambda n, cc, p: A.plan_prism(n, cc, p, 1, T["z"] - 0.8, T["z"] + 0.8))
     return {"Tailplane": tp, "Elevator": elev}
-
-
-# ---------------------------------------------------------------------------
-# nose
-# ---------------------------------------------------------------------------
-
-def nose(coll, mats, game=True):
-    """The bow cap of the H8K2, skinned over, and a ball gun mount at its
-    front (cover: a ring with a barrel at the tip of each nose)."""
-    B = S.BOW_TURRET
-    sr, zb, zf, zt, d0, db = G._cap_geom()
-    objs = []
-    if game:
-        objs.append(G.bow_cap_solid("NoseCap", coll, mats["skin"], mats["skin"]))
-    else:
-        objs.append(G.bow_cap_solid("NoseCap", coll, mats["skin"], mats["skin"], back=-0.03, lift=-0.03))
-    Ng = F.NOSE_GUN
-    c = P(sr - d0 + Ng["ds"], 0.0, zf)
-    r = Ng["r"]
-    # mounting ring flush with the cap, glazed ball, barrel
-    ring = [(0.03 * math.cos(a), r + 0.025 + 0.03 * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 11)[:-1]]
-    objs.append(mk.revolve_profile("NoseGun_Ring", coll, ring, c + Vector((0, 0.02, 0)), Vector((0, -1, 0)),
-                                   mats["frame"], seg=40, closed=True, smooth=60.0))
-    objs.append(G.dome("NoseGun_Glass" if game else "NoseGun_Ball", coll, c, r,
-                       mats["glass"] if game else mats["frame"], axis="Y"))
-    # frame of the ball (cover): two upright great circles either side of
-    # the barrel, meeting at the top and bottom, and a ring low across it
-    tube = [(0.022 * math.cos(a), r + 0.012 + 0.022 * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 9)[:-1]]
-    for k, a in enumerate(math.radians(d) for d in Ng.get("meridians", ())):
-        ax = Vector((math.cos(a), math.sin(a), 0.0))
-        objs.append(mk.revolve_profile(f"NoseGun_Rib{k}", coll, tube, c, ax, mats["frame"], seg=48,
-                                       closed=True, smooth=60.0))
-    if "lat" in Ng:
-        la = math.radians(Ng["lat"])
-        rr = (r + 0.012) * math.cos(la)
-        ring = [(0.022 * math.cos(a), rr + 0.022 * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 9)[:-1]]
-        objs.append(mk.revolve_profile("NoseGun_RibLow", coll, ring, c + Vector((0, 0, (r + 0.012) * math.sin(la))),
-                                       Vector((0, 0, 1)), mats["frame"], seg=48, closed=True, smooth=60.0))
-    objs.append(G.gun("NoseGun_Gun", coll, c + Vector((0, -0.05, 0)), Vector((0, -1, -0.03)), r + 0.85, mats))
-    return objs
 
 
 # ---------------------------------------------------------------------------
