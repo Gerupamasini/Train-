@@ -139,14 +139,47 @@ AERIAL_FIN_Z = 8.20
 # nose: the H8K2 bow cap skinned over (opaque), with a small glazed gun
 # position at the front (cover: a ring with a barrel at the tip of each nose)
 # ---------------------------------------------------------------------------
-NOSE_GUN = dict(r=0.42, ds=0.16, ribs=2)     # framed glazed ball (bunko cover: ~1 m across), set back from the cap front
+# framed glazed ball (bunko cover: ~1.1 m across with its rim), set back from
+# the cap front; frames: upright great circles at +-meridians deg either side
+# of the barrel and a ring at lat deg (below the centre)
+NOSE_GUN = dict(r=0.48, ds=0.16, meridians=(-24.0, 24.0), lat=-38.0)
 # rounder than the H8K2 glazed cap (plan_n 3.0, prof_n 1.6): elliptic plan
 # sections and a fuller side profile, for the cap and the chin shelf under it
 NOSE_CAP = dict(plan_n=2.0, prof_n=2.4)
-# the cap's top ends level at the ring while the H8K2 nose deck climbs aft at
-# ~14 deg: the deck leaves the ring level and rejoins the H8K2 top line here
-# (no crease round the cap)
-NOSE_DECK_BLEND = 2.4
+
+# ---------------------------------------------------------------------------
+# cockpit (cockpit.py): no H8K2 canopy on a flight deck; the nose top runs in
+# one smooth line from the bow cap to the cabin roof and the windscreen is a
+# band of flush panes wrapped round it (bunko vol. 3 cover: six panes, centre
+# post, angled outer panes, thin roof band above, dark anti-glare panel
+# narrowing forward below, astrodome with an upward gun behind).
+# ---------------------------------------------------------------------------
+COCKPIT = dict(
+    # nose top line: (s, z, dz/ds) knots of a cubic Hermite: level off the
+    # bow cap ring (the cap's top ends level there: no crease round it), a
+    # low anti-glare deck, a concave turn into the straight windscreen
+    # (~27 deg, 1 m long), a rounded brow into the roof; it joins the H8K2
+    # top line at the last knot
+    top=((0.58, 3.88, 0.0), (2.60, 4.122, 0.18), (3.30, 4.332, 0.50), (4.15, 4.757, 0.50),
+         (4.90, 4.977, 0.12), (7.40, None, None)),
+    # windscreen band on the roof, in (s, t): t = arc length over the roof from
+    # the top centre line.  sill / head on the centre line, swept back at the
+    # sides by sweep * t^2
+    sill=(3.34, 0.45), head=(4.22, 0.50),
+    # pane divisions (t of the frame centre lines, port half; mirrored), the
+    # last one is the end of the band; frame widths; pillar lean (dt/ds)
+    posts=(0.0, 0.62, 1.12, 1.56), post_w=(0.075, 0.06, 0.06, 0.0), lean=(0.0, -0.16, -0.24, -0.28),
+    corner_r=0.035,
+    # anti-glare panel (paint): from s0 to the sill, half-width (t) at s0 and
+    # at the sill
+    glare=dict(s0=0.95, w0=0.52, w1=1.16),
+    # flight deck (game): cavity from s0 to s1 above the floor, skin thickness
+    cavity=(2.95, 7.30), floor=3.30, skin=0.035,
+    # crew stations (s): pilots' seats, instrument panel, engineer / navigator
+    seat=4.78, panel=4.06, engineer=5.95,
+    # astrodome gun (cover: a barrel standing straight up out of the dome)
+    dome_gun=dict(length=0.78, base=-0.06),
+)
 
 # ---------------------------------------------------------------------------
 # markings: same colours as the H8K2 (濃緑色 / 明灰白色).  Hinomaru on the

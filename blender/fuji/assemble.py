@@ -3,9 +3,10 @@
 variant 'game' : separate parts, glazing, cockpit interiors, control surfaces
 variant 'print': watertight parts for the print unions, shallow window recesses
 
-The hull group (hull, cockpit canopy, windows, turrets, spray strakes,
-cockpit interior, masts) is the H8K2 of blender/h8k2, built once at y = 0
-and placed twice: port hull "P_*" at y = +HULL_Y and starboard hull "S_*" at
+The hull group (hull, windows, turrets, spray strakes, masts) is the H8K2 of
+blender/h8k2 with the Fuji's own cockpit (cockpit.py: smooth nose top line,
+flush wraparound windscreen, flight deck), built once at y = 0 and placed
+twice: port hull "P_*" at y = +HULL_Y and starboard hull "S_*" at
 y = -HULL_Y (the starboard copies share their meshes with the port ones,
 except the hull skin, which gets its own paint atlas).
 """
@@ -30,14 +31,13 @@ import wing as W            # noqa: E402
 import airframe as A        # noqa: E402
 import glazing as G         # noqa: E402
 import materials as M       # noqa: E402
-import interior as I        # noqa: E402
-import canopy as C          # noqa: E402
 import strake as K          # noqa: E402
 import mk                   # noqa: E402
 import fspec as F           # noqa: E402
 import turboprop as TP      # noqa: E402
 import tailgroup as TG      # noqa: E402
 import spraylip as SL       # noqa: E402
+import cockpit as CP        # noqa: E402
 
 ROOT_NAME = "Fuji"
 
@@ -47,47 +47,50 @@ def cut(target, cutters, op="DIFFERENCE"):
 
 
 def hull_group(coll, mats, game):
-    """One H8K2 hull with everything that belongs to it, at y = 0."""
+    """One H8K2 hull with everything that belongs to it, at y = 0 (the
+    cockpit is the Fuji's own: cockpit.py)."""
     parts = {}
     hull = H.build(coll, mats["skin"])
     hull.name = "Hull"
     mk.shade(hull, 32)
     parts["Hull"] = hull
-    for o in C.build(coll, mats, hull, game):
-        parts[o.name] = o
     for o in K.build(coll, mats["bottom"], game):
         parts[o.name] = o
     win_cut, win_glass = G.side_openings(coll, mats, depth_win=0.05 if game else 0.025, game=game)
+    ws_cut, ws_glass = CP.windscreen(coll, mats, game)
     tur_objs, tur_cut = [], []
     for f in (G.dorsal_turret, G.tail_turret, G.blisters):
         o, c = f(coll, mats)
         tur_objs += o
         tur_cut += c
     tur_objs += G.astrodome(coll, mats)
+    tur_objs.append(CP.dome_gun(coll, mats))
     c, g = G.chin_windows(coll, mats, game=game)
     tur_cut += c
     tur_objs += g
     tur_objs += TG.nose(coll, mats, game)
     for o in SL.build(coll, mats["skin"]):
         parts[o.name] = o
-    for c in win_cut + tur_cut:
+    for c in win_cut + ws_cut + tur_cut:
         if c.data.materials and c.data.materials[0] is None:
             c.data.materials[0] = mats["skin"]
     if game:
-        cut(hull, C.cavity_cutter(coll, I.CAV_S0, I.CAV_S1, I.FLOOR_Z, I.SKIN))
-    cut(hull, win_cut + tur_cut)
-    parts.update({o.name: o for o in win_glass + tur_objs})
-    # radio masts; the aerial runs from the aft dorsal mast to the fin
-    keep = S.AERIALS
+        cut(hull, [CP.cavity(coll)])
+    cut(hull, win_cut + ws_cut + tur_cut)
+    parts.update({o.name: o for o in win_glass + ws_glass + tur_objs})
+    # radio masts (no forward mast: the cover's nose deck is clean); the
+    # aerial runs from the aft dorsal mast to the fin
+    keep = S.AERIALS, S.MASTS
     S.AERIALS = (("Mast_Main", "Mast_DorsalFwd"),
                  ("Mast_DorsalAft", (F.fin_le(F.AERIAL_FIN_Z) + 0.06, 0.0, F.AERIAL_FIN_Z)))
+    S.MASTS = tuple(m for m in S.MASTS if m[0] != "Mast_Fwd")
     try:
         for o in A.masts(coll, mats["strut"], S.TOP):
             parts[o.name] = o
     finally:
-        S.AERIALS = keep
+        S.AERIALS, S.MASTS = keep
     if game:
-        for o in I.build(coll, mats):
+        for o in CP.interior(coll, mats):
             parts[o.name] = o
     return parts
 
@@ -139,11 +142,25 @@ def widen_hull():
 
     k_sh = aft(W["shoulder"], W["tail_shoulder"])
 
-    def shoulder_b(s):
+    def shoulder_raw(s):
         if s >= s1:
             return k_sh(s) * fs(s)
         t = max(0.0, (s - s0) / (s1 - s0))
         return b0 + (b1 - b0) * t * t * (3.0 - 2.0 * t)
+
+    def beam(s):
+        return S.BEAM_FWD(s) if s <= S.S_STEP1 else (S.BEAM_AFT(s) if s <= S.S_STEP2 else S.BEAM_TAIL(s))
+
+    def shoulder_b(s):
+        # behind the bow flare the hull caps the shoulder at the chine beam;
+        # a smooth minimum on the forebody, or the side below the cockpit
+        # shows a crease where they cross
+        b = shoulder_raw(s)
+        if s < H.S_FLARE or s > S.S_STEP1:
+            return b
+        c, k = beam(s) - 0.006, 0.03
+        h = min(1.0, max(0.0, 0.5 + 0.5 * (c - b) / k))
+        return c + (b - c) * h - k * h * (1.0 - h)
     S.SHOULDER_B = shoulder_b
     R = F.HULL_ROUND
     f = _ORIG.setdefault("SHOULDER_Z", S.SHOULDER_Z)
@@ -156,26 +173,15 @@ def widen_hull():
 def round_nose():
     """Cover: a rounded nose instead of the deep, square-cornered glazed cap
     of the H8K2 -> elliptic plan sections and a fuller side profile for the
-    (skinned) cap and the chin shelf under it; the nose deck leaves the cap
-    ring level (fspec.NOSE_DECK_BLEND)."""
+    (skinned) cap and the chin shelf under it (its top line: cockpit.install)."""
     S.BOW_TURRET.update(F.NOSE_CAP)
-    f = _ORIG.setdefault("TOP", S.TOP)
-    a, b = S.S_RING, F.NOSE_DECK_BLEND
-    za, zb, h = f(a), f(b), b - a
-    mb = (f(b + 0.01) - f(b - 0.01)) / 0.02 * h
-
-    def top(s):
-        if s <= a or s >= b:
-            return f(s)
-        t = (s - a) / h            # cubic Hermite: level at the ring, H8K2 slope at b
-        return za * (2 * t ** 3 - 3 * t ** 2 + 1) + zb * (3 * t ** 2 - 2 * t ** 3) + mb * (t ** 3 - t ** 2)
-    S.TOP = top
 
 
 def build(variant="game"):
     game = variant == "game"
     widen_hull()
     round_nose()
+    CP.install()
     bl.reset_scene()
     mats = M.build()
     root = bl.collection(ROOT_NAME)

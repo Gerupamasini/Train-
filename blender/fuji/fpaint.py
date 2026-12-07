@@ -25,6 +25,7 @@ import bpy
 import numpy as np
 
 import fspec as F
+import cockpit as CP
 import spec as S
 import texture as T
 import finish as FN
@@ -39,6 +40,7 @@ ATLASES = {
 }
 SKIN_MATS = ("H8K_Skin", "H8K_Wing", "H8K_Cowl", "H8K_Strut")
 SOOT = np.array([0.04, 0.035, 0.03], np.float32)
+ANTI_GLARE = np.array([0.013, 0.014, 0.013], np.float32)
 
 # wing atlas: port outer wing | centre wing | starboard outer wing along u,
 # widths in proportion to their span
@@ -130,6 +132,10 @@ def paint_hull(p, sign):
     bottom = (z < zc + 0.03).astype(np.float32)
     p.fill(GREY_B, bottom)
     p.rough = np.where(bottom > 0.5, 0.62, p.rough)
+    # anti-glare panel ahead of the windscreen (cover: dark, narrowing forward)
+    glare = CP.glare_mask(s, y, z) & (n[..., 2] > 0.2)
+    p.fill(ANTI_GLARE, glare)
+    p.rough = np.where(glare, 0.85, p.rough)
     side = np.abs(n[..., 1]) > 0.55
     trans = line_mask(s, S.FRAME_PITCH, 0.004, offset=0.33)
     trans_minor = line_mask(s, S.FRAME_PITCH, 0.003, offset=0.33 + S.FRAME_PITCH / 2) * 0.6

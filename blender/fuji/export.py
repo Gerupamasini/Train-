@@ -146,8 +146,8 @@ PRINT_GROUPS = {
     "airframe": ("Hull", "Wing_", "Nacelle_", "JetPipe_", "Spinner_", "Fin_", "Rudder_", "Tailplane",
                  "TailFairing", "TailTurret", "DorsalTurret_", "Blister_", "Mast_", "TailLight_",
                  "NoseCap", "NoseGun_", "SprayLip_"),
-    # cockpit canopies: separate parts glued onto the flight decks
-    "canopy": ("Canopy", "Astrodome"),
+    # astrodomes with their guns: separate clear parts glued onto the roofs
+    "astrodome": ("Astrodome",),
     # spray strakes (かつおぶし): a pair under each forebody
     "katsuobushi": ("Katsuobushi_",),
     "props": ("Blade_",),
