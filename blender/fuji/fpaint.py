@@ -135,7 +135,8 @@ def paint_hull(p, sign):
     # anti-glare panel ahead of the windscreen (cover: dark, narrowing forward)
     glare = CP.glare_mask(s, y, z) & (n[..., 2] > 0.2)
     p.fill(ANTI_GLARE, glare)
-    p.rough = np.where(glare, 0.85, p.rough)
+    p.rough = np.where(glare, 0.60, p.rough)
+    p.glare = glare               # darkened again after the sun fade (paint())
     side = np.abs(n[..., 1]) > 0.55
     trans = line_mask(s, S.FRAME_PITCH, 0.004, offset=0.33)
     trans_minor = line_mask(s, S.FRAME_PITCH, 0.003, offset=0.33 + S.FRAME_PITCH / 2) * 0.6
@@ -316,6 +317,9 @@ def paint(groups, texdir, weather=0.6, only=None, log=print):
         else:
             paint_misc(p, oid, names)
         p.finish()
+        if getattr(p, "glare", None) is not None:
+            # the chalky sun fade of finish() would turn the black panel grey
+            p.base[p.glare] *= 0.4
         normal = T.height_to_normal(p.h, pos, mask, 1.0)
         T.dilate([p.base, p.rough, p.metal, p.ao, normal], mask, 10)
         T.save_set(atlas, texdir, p.base, p.rough, p.metal, p.ao, normal)
