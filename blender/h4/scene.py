@@ -16,7 +16,7 @@ VIEWS = {
     "front34_stbd": ((-78.0, -76.0, 16.0), (-2.0, 1.0, 7.0), 40),
     "side_port": ((118.0, 3.0, 9.5), (0.0, 3.0, 9.5), 50),
     "rear34": ((-72.0, 86.0, 34.0), (0.0, 4.0, 8.0), 40),
-    "top": ((28.0, 18.0, 165.0), (0.0, 4.0, 8.0), 40),
+    "top": ((5.0, 12.0, 190.0), (0.0, 4.0, 8.0), 40),
     "nose_detail": ((-16.0, -46.0, 9.5), (0.0, -24.0, 6.5), 45),
     "flight_deck": ((-0.25, -22.95, 8.45), (0.1, -25.3, 7.95), 16),
     "engines": ((30.0, -46.0, 5.5), (14.0, -14.5, 8.6), 40),
@@ -115,6 +115,17 @@ def setup(with_sea=True):
     cams = {k: camera("Cam_" + k, *v) for k, v in VIEWS.items()}
     bpy.context.scene.camera = cams["front34_port"]
     return cams
+
+
+def place_cameras():
+    """Move the cameras of an opened master file to the current VIEWS."""
+    for k, (loc, tgt, lens) in VIEWS.items():
+        o = bpy.data.objects.get("Cam_" + k)
+        if o is None:
+            o = camera("Cam_" + k, loc, tgt, lens)
+        o.data.lens = lens
+        o.location = loc
+        o.rotation_euler = (Vector(tgt) - Vector(loc)).to_track_quat("-Z", "Y").to_euler()
 
 
 def render_views(outdir, views=None, samples=96, w=1920, h=1080):
