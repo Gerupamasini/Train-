@@ -15,6 +15,7 @@ import os
 import sys
 
 import bpy
+import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BLENDER = os.path.dirname(HERE)
@@ -72,6 +73,13 @@ def hull_group(coll, mats, game):
     tur_objs, tur_cut = [], []
     for f in (G.dorsal_turret, G.tail_turret, G.blisters):
         o, c = f(coll, mats)
+        if f is G.tail_turret:
+            # the tail gun and lights stand at fixed H8K2 heights (glazing.py):
+            # down with the slimmer tail end
+            for ob in o:
+                for pre, z in (("TailTurret_Gun", 4.45), ("TailLight", 3.42)):
+                    if ob.name.startswith(pre):
+                        ob.location.z += aft_z(S.S_HULL_END, z) - z
         tur_objs += o
         tur_cut += c
     with CP.on_roof():
@@ -177,7 +185,97 @@ def widen_hull():
     S.SHOULDER_Z = lambda s: f(s) - R["shoulder_drop"]
     g = _ORIG.setdefault("ROOF_N", S.ROOF_N)
     S.ROOF_N = lambda s: min(g(s), R["roof_n"])
+    slim_afterbody()
     H._ring_w.clear()
+
+
+def _np_ease(a, b, s):
+    t = np.clip((np.asarray(s, float) - a) / (b - a), 0.0, 1.0)
+    return t * t * (3.0 - 2.0 * t)
+
+
+def _scalar(v):
+    return float(v) if np.ndim(v) == 0 else v
+
+
+_AFT = {}
+
+
+def aft_z(s, z):
+    """Height z on the side of the H8K2 afterbody at station s, moved onto the
+    slim boom: the same fraction of the way from the chine up to the top."""
+    if s <= S.S_STEP1:
+        return z
+    O = _ORIG
+    chine = O["CHINE_AFT"] if s <= S.S_STEP2 else O["CHINE_TAIL"]
+    co, to = float(chine(s)), float(O["TOP"](s))
+    cn, tn = co + float(_AFT["keel"](s)), to + float(_AFT["top"](s))
+    return cn + (z - co) * (tn - cn) / (to - co)
+
+
+def aft_scale(s):
+    """Depth of the slim boom over that of the H8K2 afterbody at s."""
+    if s <= S.S_STEP1:
+        return 1.0
+    keel = _ORIG["KEEL_AFT"] if s <= S.S_STEP2 else _ORIG["KEEL_TAIL"]
+    ko, to = float(keel(s)), float(_ORIG["TOP"](s))
+    return (to + float(_AFT["top"](s)) - ko - float(_AFT["keel"](s))) / (to - ko)
+
+
+def slim_afterbody():
+    """Slim tail boom behind the wing (fspec.HULL_AFT, on the lines of
+    widen_hull): top line lowered towards the fins, keel and chines swept up
+    behind the rear step, chine and shoulder half-widths narrowed, shoulder
+    raised for a round boom.  The windows, hatches, blister, hinomaru and
+    tail-turret heights on the afterbody move with it (aft_z)."""
+    import copy
+    A_ = F.HULL_AFT
+    def clamped(pts):              # geom tables extrapolate linearly: hold the end values
+        f, lo, hi = S.table(pts), pts[0][0], pts[-1][0]
+        return lambda s: f(np.clip(s, lo, hi))
+    dt, dk, kb = (clamped(A_[k]) for k in ("top", "keel", "beam"))
+    _AFT.update(top=dt, keel=dk, beam=kb)
+    for k in ("TOP", "KEEL_FWD", "KEEL_AFT", "KEEL_TAIL", "CHINE_AFT", "CHINE_TAIL"):
+        _ORIG.setdefault(k, getattr(S, k))
+    S.TOP = (lambda f: lambda s: _scalar(f(s) + dt(s)))(_ORIG["TOP"])
+    for k in ("KEEL_AFT", "KEEL_TAIL", "CHINE_AFT", "CHINE_TAIL"):
+        setattr(S, k, (lambda f: lambda s: _scalar(f(s) + dk(s)))(_ORIG[k]))
+    # half-widths: the widened lines of widen_hull (set afresh on every call)
+    for k in ("BEAM_AFT", "BEAM_TAIL", "SHOULDER_B"):
+        setattr(S, k, (lambda f: lambda s: _scalar(f(s) * kb(s)))(getattr(S, k)))
+    zs0 = S.SHOULDER_Z
+    r0, r1 = A_["roof_s"]
+
+    def shoulder_z(s):
+        z = zs0(s)
+        zr = S.TOP(s) - A_["roof_k"] * S.SHOULDER_B(s)
+        return _scalar(z + _np_ease(r0, r1, s) * np.maximum(0.0, zr - z))
+    S.SHOULDER_Z = shoulder_z
+
+    # features on the afterbody keep their place between keel and top
+    for k in ("WINDOWS", "BLISTER", "TAIL_TURRET", "HINOMARU_HULL"):
+        _ORIG.setdefault(k, copy.deepcopy(getattr(S, k)))
+    wins = []
+    for w in _ORIG["WINDOWS"]:
+        w = dict(w)
+        sm = 0.5 * (w["s0"] + w["s1"])
+        for k in ("z0", "z1"):
+            w[k] = aft_z(sm, w[k])
+        wins.append(w)
+    S.WINDOWS = type(_ORIG["WINDOWS"])(wins)
+    B = dict(_ORIG["BLISTER"])
+    sm = 0.5 * (B["s0"] + B["s1"])
+    B["z0"], B["z1"] = aft_z(sm, B["z0"]), aft_z(sm, B["z1"])
+    S.BLISTER = B
+    T = dict(_ORIG["TAIL_TURRET"])
+    for k in ("z0", "z1", "glass_z0", "glass_zm"):
+        T[k] = aft_z(S.S_HULL_END, T[k])
+    S.TAIL_TURRET = T
+    Hm = dict(_ORIG["HINOMARU_HULL"])
+    Hm["z"] = aft_z(Hm["s"], Hm["z"])
+    k = aft_scale(Hm["s"])                     # the disc as big for the boom as on the H8K2
+    Hm["r_red"], Hm["r_white"] = k * Hm["r_red"], k * Hm["r_white"]
+    S.HINOMARU_HULL = F.HINOMARU_HULL = Hm
 
 
 def build(variant="game"):

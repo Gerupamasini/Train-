@@ -113,6 +113,7 @@ def build(coll, mats, game=True):
     r0 = split_rudder(f0, coll, "Rudder_P") if game else None
     fair0 = A.tail_fairing(coll, mats["skin"])
     fair0.name = "TailFairing_P"
+    fair0.location.z += F.TAILPLANE["z"] - 4.84     # H8K2 fairing round z 4.80
     sets = {"P": (f0, r0, fair0),
             "S": (bl.duplicate(f0, "Fin_S", coll, linked=True),
                   bl.duplicate(r0, "Rudder_S", coll, linked=True) if r0 is not None else None,

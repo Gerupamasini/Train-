@@ -38,6 +38,7 @@ import fspec as F
 
 BW = F.BOW
 _ORIG = {}
+_MADE = {}                            # the lines install() made (S.* is still ours)
 
 
 def _E(u, m):
@@ -165,7 +166,9 @@ def install():
     """Patch the H8K2 hull tables / sections for the H-4 bow (idempotent;
     after assemble.widen_hull, whose widened lines it joins)."""
     for k in ("KEEL_FWD", "CHINE_FWD", "BEAM_FWD", "SHOULDER_Z", "SHOULDER_B", "TOP", "BOTTOM_P"):
-        _ORIG.setdefault(k, getattr(S, k))
+        cur = getattr(S, k)
+        if _MADE.get(k) is not cur:       # not our own line: a fresh base (assemble.widen_hull)
+            _ORIG[k] = cur
     _ORIG.setdefault("params", H.params)
     _ORIG.setdefault("stations", H.stations)
     zt = BW["tip"][1]
@@ -173,7 +176,8 @@ def install():
                   ("BEAM_FWD", 0.0), ("SHOULDER_B", 0.0)):
         c = BW[k.lower()]
         setattr(S, k, line(_ORIG[k], x0 + c["at_tip"], c))
-    S.BOTTOM_P = bottom_p(_ORIG["BOTTOM_P"])
+        _MADE[k] = getattr(S, k)
+    S.BOTTOM_P = _MADE["BOTTOM_P"] = bottom_p(_ORIG["BOTTOM_P"])
     H.params = params
     H.stations = stations
     H.S_DECK0 = 1e9                   # no H8K2 flight deck: plain roof sections

@@ -58,6 +58,24 @@ HULL_WIDEN = dict(chine=1.40, shoulder=1.62,
 # vertical up to a high shoulder under a flat roof; here the shoulder comes
 # down by shoulder_drop and the roof is near-elliptic (superellipse roof_n)
 HULL_ROUND = dict(shoulder_drop=0.85, roof_n=2.05)
+# slim tail boom (assemble.slim_afterbody).  The novel-cover cutaway (camera
+# fitted on the noses and fin tips) and the vol. 5 cover painting: a deep
+# head, then behind the wing a slim boom ~0.6 of the H8K2 afterbody's depth,
+# its top line falling towards the fins (fin root ~0.5 m lower) and its
+# bottom sweeping up steeply just behind the rear step.  Offsets on the
+# fattened H8K2 lines, (s, value) tables: top and keel/chine heights (m),
+# chine and shoulder half-widths (factor); roof_k: aft of the wing the
+# shoulder rises to at least top - roof_k * half-width (a round boom, not a
+# tall egg).  Windows, hatches, the blister, the hinomaru and the tail turret
+# keep their places between keel and top (aft_z).
+HULL_AFT = dict(top=((14.5, 0.0), (16.0, -0.10), (18.0, -0.34), (20.5, -0.46), (23.5, -0.48),
+                     (25.5, -0.43), (27.63, -0.34), (28.2, -0.34)),
+                keel=((11.26, 0.0), (12.3, 0.05), (13.5, 0.17), (14.7, 0.36), (15.9, 0.58),
+                      (17.02, 0.72), (18.3, 0.85), (19.6, 0.76), (21.6, 0.55), (23.6, 0.36),
+                      (25.6, 0.17), (27.2, 0.03), (27.63, 0.0), (28.2, 0.0)),
+                beam=((11.26, 1.031), (12.0, 1.025), (13.0, 0.965), (14.0, 0.875), (15.0, 0.80), (16.0, 0.75), (18.5, 0.76),
+                      (21.0, 0.80), (24.0, 0.86), (26.0, 0.92), (27.63, 1.0), (28.2, 1.0)),
+                roof_k=1.15, roof_s=(15.5, 19.0))
 
 # spray lip (bunko cover: a down-turned ledge standing out of each side of
 # the forebody, like the spray suppressors of a modern flying boat; head-on
@@ -112,9 +130,11 @@ ENGINES = engines()
 # tail: a fin on each hull (straight swept leading edge, near-vertical
 # trailing edge, square tip with rounded corners), one tailplane between them
 # ---------------------------------------------------------------------------
-FIN = dict(z0=4.55, z_top=8.95,
-           le_root=22.55, le_sweep=0.70,      # ds/dz of the leading edge
-           te_root=27.55, te_sweep=-0.04,
+# (root at z0 inside the lowered boom top, HULL_AFT; the fin above it as
+#  fitted on the cutaway: le 22.55 / te 27.55 at z 4.55)
+FIN = dict(z0=4.10, z_top=8.95,
+           le_root=22.235, le_sweep=0.70,     # ds/dz of the leading edge
+           te_root=27.568, te_sweep=-0.04,
            corner=0.30,                       # radius of the rounded tip corners
            tc_root=0.11, tc_top=0.085,
            hinge=26.32, rudder_z0=5.30)       # vertical rudder hinge
@@ -128,7 +148,7 @@ def fin_te(z):
     return FIN["te_root"] + FIN["te_sweep"] * (z - FIN["z0"])
 
 
-TAILPLANE = dict(z=4.84, s_le=24.45, s_te=27.35, hinge=26.38, tc=0.10,
+TAILPLANE = dict(z=4.45, s_le=24.45, s_te=27.35, hinge=26.38, tc=0.10,
                  elev_y=HULL_Y - 0.62)        # elevator between the fin-root fairings
 
 # aerial from the aft dorsal mast to the fin leading edge (see airframe.masts);
