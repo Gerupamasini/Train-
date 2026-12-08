@@ -275,6 +275,14 @@ def print_parts():
             e = S.ENGINES[0]
             hub = Vector(P(E.stations(e)["prop"], e["b"], e["z"]))
             u.data.transform(Matrix.Rotation(-1.5707963, 4, "X") @ Matrix.Translation(-hub))
+        if g == "floats":
+            # the floats sit 70 m apart on the aircraft: print them side by
+            # side, 2 m apart full size, so that they fit a printer bed
+            vs = u.data.vertices
+            dp = min(v.co.x for v in vs if v.co.x > 0) - 1.0
+            ds = max(v.co.x for v in vs if v.co.x <= 0) + 1.0
+            for v in vs:
+                v.co.x -= dp if v.co.x > 0 else ds
         clean_solid(u)
         log(f"  {g}: {len(objs)} parts, {len(u.data.vertices)} verts, non-manifold edges {nonmanifold(u)}")
         out[g] = u
