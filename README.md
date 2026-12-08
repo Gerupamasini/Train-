@@ -519,7 +519,7 @@ H-4 は輸送用の試作機で、**銃座（武装）はありません**。
 python3 blender/h4/export.py
 ```
 
-STL、テクスチャ、glb、`h4.blend` をすべて作り直します（約 20 分）。
+STL、テクスチャ、glb、`h4.blend` をすべて作り直します（約 10 分）。
 `--print` で STL だけ、`--game` で STL 以外だけを書き出します。
 
 ```bash
