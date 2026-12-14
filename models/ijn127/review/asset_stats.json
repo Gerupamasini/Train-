@@ -1,0 +1,32 @@
+{
+  "ijn127_a": {
+    "bytes": 308416,
+    "mesh_objects": 79,
+    "triangles": 12308
+  },
+  "ijn127_a_lod1": {
+    "bytes": 137928,
+    "mesh_objects": 43,
+    "triangles": 5828
+  },
+  "ijn127_b2": {
+    "bytes": 310152,
+    "mesh_objects": 83,
+    "triangles": 11876
+  },
+  "ijn127_b2_lod1": {
+    "bytes": 155004,
+    "mesh_objects": 48,
+    "triangles": 5800
+  },
+  "ijn127_c": {
+    "bytes": 336700,
+    "mesh_objects": 83,
+    "triangles": 13860
+  },
+  "ijn127_c_lod1": {
+    "bytes": 152132,
+    "mesh_objects": 46,
+    "triangles": 6416
+  }
+}
