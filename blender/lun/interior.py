@@ -13,6 +13,7 @@ from mathutils import Vector
 
 import spec as S
 import hull as H
+import cockpit as C
 from geom import P
 import mk
 
@@ -52,8 +53,16 @@ def yoke(name, coll, mats, s, y):
     return bl.join([col, hub, horn], name)
 
 
-def gauges(name, coll, mats, s, y0, y1, z0, z1, n_y, n_z, r=0.040, tilt=20.0):
-    """Round gauges on the panel face (a slanted plane facing aft)."""
+def on_face(face, z, h=0.0, tilt=20.0):
+    """(s, z) of the point at height z on the slanted panel face (through the
+    point face=(s, z), leaning forward by tilt), moved h out of the face."""
+    t = math.radians(tilt)
+    sf, zf = face
+    return sf - (z - zf) * math.tan(t) + h * math.cos(t), z + h * math.sin(t)
+
+
+def gauges(name, coll, mats, face, y0, y1, z0, z1, n_y, n_z, r=0.040, tilt=20.0):
+    """Round gauges standing on the panel face (a slanted plane facing aft)."""
     from lib import bl
     objs = []
     t = math.radians(tilt)
@@ -61,11 +70,10 @@ def gauges(name, coll, mats, s, y0, y1, z0, z1, n_y, n_z, r=0.040, tilt=20.0):
     for i in range(n_y):
         for j in range(n_z):
             y = y0 + (y1 - y0) * (i + 0.5) / n_y
-            z = z0 + (z1 - z0) * (j + 0.5) / n_z
-            c = P(s - (z - z0) * math.tan(t), y, z)
+            s, z = on_face(face, z0 + (z1 - z0) * (j + 0.5) / n_z, -0.002, tilt)
             objs.append(mk.revolve_profile(f"{name}_{i}_{j}", coll,
                                            [(0.0, 0.0), (0.0, r), (0.012, r), (0.012, r * 0.82), (0.006, 0.0)],
-                                           c, d, mats["gauge"], seg=14, smooth=40.0))
+                                           P(s, y, z), d, mats["gauge"], seg=14, smooth=40.0))
     return bl.join(objs, name)
 
 
@@ -83,15 +91,20 @@ def build(coll, mats):
     shield = bl.box("FD_Panel_g", coll, (2.36, 0.36, 0.06), P(ps - 0.12, 0.0, zf + 0.96), mats["black"], bevel=0.02)
     under = bl.box("FD_Panel_u", coll, (2.10, 0.40, 0.30), P(ps - 0.10, 0.0, zf + 0.15), mats["panel"], bevel=0.02)
     out["FD_Panel"] = bl.join([panel, shield, under], "FD_Panel")
+    # aft face of the slanted panel: a point on it (the gauges, displays and
+    # CRT stand on this face)
+    face = (ps + 0.05 * math.cos(tilt), zf + 0.62 + 0.05 * math.sin(tilt))
     for k, y in enumerate((0.62, -0.62)):
-        out[f"FD_Gauges_{k}"] = gauges(f"FD_Gauges_{k}", coll, mats, ps + 0.07, y - 0.42, y + 0.42, zf + 0.40,
+        out[f"FD_Gauges_{k}"] = gauges(f"FD_Gauges_{k}", coll, mats, face, y - 0.42, y + 0.42, zf + 0.40,
                                        zf + 0.72, 4, 2)
-        out[f"FD_Display_{k}"] = bl.box(f"FD_Display_{k}", coll, (0.22, 0.03, 0.16), P(ps + 0.11, y, zf + 0.84),
+        s, z = on_face(face, zf + 0.84, 0.012)
+        out[f"FD_Display_{k}"] = bl.box(f"FD_Display_{k}", coll, (0.22, 0.03, 0.16), P(s, y, z),
                                         mats["screen"], bevel=0.01, rot=(tilt, 0, 0))
     # the large CRT in the middle of the panel and the gauges below it
-    out["FD_CRT"] = bl.box("FD_CRT", coll, (0.34, 0.06, 0.28), P(ps + 0.10, 0.0, zf + 0.82), mats["screen"],
+    s, z = on_face(face, zf + 0.80, 0.027)
+    out["FD_CRT"] = bl.box("FD_CRT", coll, (0.34, 0.06, 0.26), P(s, 0.0, z), mats["screen"],
                            bevel=0.015, rot=(tilt, 0, 0))
-    out["FD_Gauges_C"] = gauges("FD_Gauges_C", coll, mats, ps + 0.07, -0.30, 0.30, zf + 0.36, zf + 0.62, 4, 2)
+    out["FD_Gauges_C"] = gauges("FD_Gauges_C", coll, mats, face, -0.30, 0.30, zf + 0.36, zf + 0.62, 4, 2)
     # centre pedestal with the eight throttles
     ped = bl.box("FD_Pedestal_b", coll, (0.44, 1.30, 0.55), P(6.55, 0.0, zf + 0.27), mats["panel"], bevel=0.03)
     objs = [ped]
@@ -117,6 +130,17 @@ def build(coll, mats):
     eng_panel = bl.box("FD_Eng_p", coll, (0.10, 1.60, 0.90), P(8.75, -1.15, zf + 0.75), mats["panel"], bevel=0.02)
     eng_desk = bl.box("FD_Eng_d", coll, (0.45, 1.50, 0.05), P(8.75, -0.92, zf + 0.72), mats["panel"], bevel=0.01)
     out["FD_EngineerStation"] = bl.join([eng_panel, eng_desk], "FD_EngineerStation")
+    # engine gauges on the engineer's panel (inboard face at y = -1.10)
+    eg = []
+    for i in range(6):
+        for j in range(3):
+            s = 8.15 + 1.20 * (i + 0.5) / 6
+            z = zf + 0.82 + 0.30 * (j + 0.5) / 3
+            eg.append(mk.revolve_profile(f"FD_eg_{i}_{j}", coll,
+                                         [(0.0, 0.0), (0.0, 0.034), (0.012, 0.034), (0.012, 0.028), (0.006, 0.0)],
+                                         P(s, -1.098, z), Vector((1.0, 0.0, 0.0)), mats["gauge"], seg=14,
+                                         smooth=40.0))
+    out["FD_EngineerGauges"] = bl.join(eg, "FD_EngineerGauges")
     out["FD_EngineerSeat"] = seat("FD_EngineerSeat", coll, mats, 8.75, -0.45, face=-1.0)
     # equipment racks on the port wall
     out["FD_Rack"] = bl.box("FD_Rack", coll, (0.45, 1.40, 0.95), P(8.85, 0.98, zf + 0.48), mats["metal_dark"],
@@ -125,5 +149,9 @@ def build(coll, mats):
     bh = bl.box("FD_Bulkhead_w", coll, (2.9, 0.06, 1.65), P(FD["s1"] - 0.30, 0.0, zf + 0.82), mats["panel"])
     door = bl.box("FD_Bulkhead_d", coll, (0.62, 0.04, 1.45), P(FD["s1"] - 0.34, 0.0, zf + 0.74), mats["metal_dark"],
                   bevel=0.02)
-    out["FD_Bulkhead"] = bl.join([bh, door], "FD_Bulkhead")
+    bhd = bl.join([bh, door], "FD_Bulkhead")
+    # trim it to the inside of the roof (a flat plate would poke through the
+    # curved top beside the roof hatch)
+    mk.boolean(bhd, [C.cavity_cutter(coll, mats["panel"], t=0.10)], op="INTERSECT")
+    out["FD_Bulkhead"] = bhd
     return out

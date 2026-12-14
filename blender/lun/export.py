@@ -23,6 +23,7 @@ for p in (HERE, os.path.dirname(HERE)):
 from lib import bl          # noqa: E402
 import build as B           # noqa: E402
 import finish as F          # noqa: E402
+import glbtex               # noqa: E402
 import spec as S            # noqa: E402
 import mk                   # noqa: E402
 from geom import P, S0      # noqa: E402
@@ -341,8 +342,15 @@ def main(do_game=True, do_print=True):
                 root = rig(parts)
             os.makedirs(os.path.join(OUT, "game"), exist_ok=True)
             objs = [root] + list(root.children_recursive)
-            export_glb(os.path.join(OUT, "game", f"{stem}.glb"), objs)
-            export_lod1(objs[1:], os.path.join(OUT, "game", f"{stem}_lod1.glb"))
+            for path, lod1 in ((os.path.join(OUT, "game", f"{stem}.glb"), False),
+                               (os.path.join(OUT, "game", f"{stem}_lod1.glb"), True)):
+                if lod1:
+                    export_lod1(objs[1:], path)
+                else:
+                    export_glb(path, objs)
+                # base colour as JPEG, half-size images in LOD1
+                glbtex.compact(path, 0.5 if lod1 else 1.0)
+                log("  compacted", os.path.basename(path), f"{os.path.getsize(path) / 1e6:.1f} MB")
         # the master file keeps the default finish
         F.apply_materials(parts, os.path.join(TEX, FINISHES[0][0]), FINISHES[0][0])
         import scene

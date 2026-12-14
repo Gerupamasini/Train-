@@ -33,7 +33,7 @@ Blender のスクリプトで組み立てる乗り物の 3D モデルです。
   - まだマージしていないブランチのモデルには「未マージ」と表示します。
   - ブランチを既定ブランチにマージすると、以後は既定ブランチの版を使います。
 - 表示名・塗装名・説明・視点は `site/catalog.json` で決めます。カタログにないモデルも、ファイル名をそのまま名前にして表示します。
-  - 視点の `orbit` は model-viewer の `camera-orbit`（方位角・仰角・距離）、`target` は注視点です。`interior: true` の視点は詳細版でだけ使えます。
+  - 視点の `orbit` は model-viewer の `camera-orbit`（方位角・仰角・距離）、`target` は注視点、`fov` は視野角です。`interior: true` の視点は詳細版でだけ使えます。
   - `"hidden": true` にすると、そのモデルを表示しません。
 
 ### 手元で確認する
@@ -570,7 +570,7 @@ python3 blender/h4/render.py
 | `textures/derbent/`、`textures/kaspiysk/` | 塗装アトラス 4 枚ずつ（艇体 8192×4096、主翼 8192×4096、尾翼 4096²、エンジン・発射筒・銃座・端板ほか 8192×4096）。それぞれ `_basecolor`（sRGB）、`_orm.jpg`（R = AO、G = ラフネス、B = メタリック）、`_normal`（OpenGL / glTF 形式） |
 | `game/lun.glb` | ゲーム・Web 用 LOD0（デルベントの 2026 年の再塗装）。操縦室と内装、銃座 2 か所、発射筒 6 本、エンジン 8 基（ファン 33 枚・案内羽根・スピナー）、動翼の分割、回転軸つき |
 | `game/lun_kaspiysk.glb` | 同じ形で、カスピースク〜デルベントの浜にあった頃（2010 年代〜2024 年）の色あせて塗装のはがれた状態 |
-| `game/lun_lod1.glb`、`game/lun_kaspiysk_lod1.glb` | 操縦室の内装・ファン・案内羽根・手すりなどを除いて間引いた軽量版 |
+| `game/lun_lod1.glb`、`game/lun_kaspiysk_lod1.glb` | 操縦室の内装・ファン・案内羽根・手すりなどを除いて間引き、テクスチャを半分の解像度にした軽量版 |
 | `print/lun_1-144_*.stl` / `lun_1-200_*.stl` | 3D プリント用（mm 単位、閉じた立体）。`hull`（艇体・スプレーリップ・前部銃座の台座・尾部の銃手席と銃座）、`cockpit`（操縦室。艇体とは別部品）、`gun_fwd`（前部の銃手席・銃架・機関砲）、`tail`（垂直尾翼・水平尾翼・ポッド）、`wing_L` / `wing_R`（主翼と端板フロート）、`engines_L` / `engines_R`（エンジンブロックの左右 4 基ずつ）、`launchers`（発射筒 6 本） |
 | `renders/` | プレビュー画像 |
 | `REFERENCES.md` | 資料一覧、図面と写真の照合結果 |
@@ -611,7 +611,7 @@ python3 blender/h4/render.py
 python3 blender/lun/export.py
 ```
 
-STL、テクスチャ（2 種類）、glb、`lun.blend` をすべて作り直します（約 30 分）。
+STL、テクスチャ（2 種類）、glb、`lun.blend` をすべて作り直します（約 45 分）。
 `--print` で STL だけ、`--game` で STL 以外だけを書き出します。
 
 ```bash
@@ -628,7 +628,7 @@ python3 blender/lun/render.py
 - `wing.py`、`engine.py`、`launcher.py`、`turret.py`、`tail.py`: 主翼と端板、エンジン、発射筒、銃座、尾翼とポッド
 - `glazing.py`: 舷窓・扉・点検口、`details.py`: アンテナ枠・手すりなど、`interior.py`: 操縦室の内装
 - `texture.py`、`finish.py`: 塗装アトラスの生成、UV の配置、PBR マテリアル
-- `build.py`: 組み立て、`export.py`: 書き出し、`scene.py` / `render.py`: 表示とレンダー
+- `build.py`: 組み立て、`export.py`: 書き出し、`glbtex.py`: glb の中のテクスチャを軽くする（ベースカラーを JPEG に、軽量版は半分の解像度に）、`scene.py` / `render.py`: 表示とレンダー
 
 ### 3D プリントについて
 

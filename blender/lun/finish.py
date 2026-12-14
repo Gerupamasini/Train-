@@ -332,6 +332,20 @@ def repaint(parts, texdir, scheme, log=print):
         del pos, nrm, p, normal
 
 
+def tint_plain(scheme="derbent"):
+    """Small painted parts without an atlas (window frames, porthole rims,
+    launcher bands, the tail shelf, spinners) take the finish's base colour."""
+    base = T.SCHEMES[scheme]["base"]
+    col = T.lin_c(base)
+    for name in SKIN_NAMES + ("Lun_Spinner",):
+        m = bpy.data.materials.get(name)
+        if m is None or not m.use_nodes:
+            continue
+        b = m.node_tree.nodes.get("Principled BSDF")
+        if b is not None:
+            b.inputs["Base Color"].default_value = (*(float(v) for v in col[:3]), 1.0)
+
+
 def apply_materials(parts, texdir, scheme="derbent"):
     for atlas, objs in membership(parts).items():
         m = pbr_material(f"Lun_{atlas.capitalize()}_PBR_{scheme}", texdir, atlas)
@@ -342,3 +356,4 @@ def apply_materials(parts, texdir, scheme="derbent"):
             for i, mm in enumerate(mats):
                 if mm is None or mm.name.split(".")[0] in SKIN_NAMES or mm.name.startswith("Lun_") and "_PBR_" in mm.name:
                     mats[i] = m
+    tint_plain(scheme)

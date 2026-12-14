@@ -203,6 +203,8 @@ function applyView(i) {
   state.view = i;
   viewer.cameraOrbit = v.orbit || "auto auto auto";
   viewer.cameraTarget = v.target || "auto auto auto";
+  // model-viewer caps the field of view at about 30deg unless the maximum is raised too
+  viewer.maxFieldOfView = v.fov || "auto";
   viewer.fieldOfView = v.fov || "auto";
   for (const b of document.querySelectorAll("#views .chip")) {
     b.setAttribute("aria-pressed", String(Number(b.dataset.view) === i));

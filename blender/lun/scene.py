@@ -19,7 +19,7 @@ VIEWS = {
     "top": ((0.0, 0.0, 195.0), (0.0, 0.5, 8.0), 40),
     "front": ((0.0, -120.0, 8.0), (0.0, 0.0, 8.0), 50),
     "nose_detail": ((-15.0, -54.0, 9.5), (0.0, -30.5, 6.6), 45),
-    "flight_deck": ((-0.15, -28.0, 7.05), (0.25, -31.2, 6.75), 16),
+    "flight_deck": ((0.0, -28.6, 7.05), (0.0, -31.4, 6.62), 15),
     "engines": ((26.0, -52.0, 9.5), (5.0, -25.5, 6.3), 40),
     "launchers": ((30.0, -6.0, 21.0), (0.0, -5.0, 9.0), 35),
     "fwd_gun": ((11.0, -29.0, 11.5), (0.0, -20.6, 9.0), 50),
@@ -121,13 +121,33 @@ def setup(with_sea=True):
     setup_render()
     if with_sea:
         sea()
+    cabin_light()
     cams = {k: camera("Cam_" + k, *v) for k, v in VIEWS.items()}
     bpy.context.scene.camera = cams["front34_port"]
     return cams
 
 
+def cabin_light():
+    """Soft ceiling light in the flight deck (the cabin is dark otherwise)."""
+    if bpy.data.objects.get("CabinLight") is not None:
+        return
+    li = bpy.data.lights.new("CabinLight", "AREA")
+    li.shape = "RECTANGLE"
+    li.size, li.size_y = 1.6, 0.5
+    li.energy = 45.0
+    li.color = (1.0, 0.93, 0.82)
+    o = bpy.data.objects.new("CabinLight", li)
+    c = bpy.data.collections.get("Display")
+    if c is None:
+        c = bpy.data.collections.new("Display")
+        bpy.context.scene.collection.children.link(c)
+    c.objects.link(o)
+    o.location = (0.0, 7.0 - 36.0, 7.22)     # s 7.0, just under the ceiling
+
+
 def place_cameras():
     """Move the cameras of an opened master file to the current VIEWS."""
+    cabin_light()
     for k, (loc, tgt, lens) in VIEWS.items():
         o = bpy.data.objects.get("Cam_" + k)
         if o is None:
