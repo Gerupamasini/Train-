@@ -93,6 +93,25 @@
         { "name": "真上", "orbit": "180deg 3deg auto" },
         { "name": "操縦室", "orbit": "180deg 78deg 1.45m", "target": "0m 8.1m 24.3m", "fov": "75deg", "interior": true }
       ]
+    },
+    {
+      "id": "lun",
+      "name": "ルン級エクラノプラン（プロジェクト 903）",
+      "subtitle": "MD-160・デルベント「パトリオット公園」の展示機",
+      "kind": "エクラノプラン",
+      "description": "対艦ミサイルを積んだ巨大な地面効果翼機。全幅 44.00 m・全長 73.80 m・全高 19.20 m（実機諸元）。三面図と写真を突き合わせ、窓の位置まで再現しました。操縦室・前部と尾部の銃座（連装 23 mm 機関砲）・ミサイル発射筒 6 本・エンジン 8 基・フラップと動翼は別部品で、操縦室の内装やエンジンのファンまで作っています。",
+      "variants": [
+        { "key": "default", "name": "デルベントの展示機（2026 年の再塗装）", "note": "実機・現行" },
+        { "key": "kaspiysk", "name": "色あせた状態（2010 年代〜2024 年）", "note": "実機・過去" }
+      ],
+      "views": [
+        { "name": "斜め前", "orbit": "35deg 70deg auto" },
+        { "name": "正面", "orbit": "0deg 85deg auto" },
+        { "name": "側面", "orbit": "90deg 88deg auto" },
+        { "name": "斜め後", "orbit": "145deg 65deg auto" },
+        { "name": "真上", "orbit": "180deg 3deg auto" },
+        { "name": "操縦室", "orbit": "180deg 82deg 1.3m", "target": "0m 6.85m 30m", "fov": "75deg", "interior": true }
+      ]
     }
   ]
 }
