@@ -7,8 +7,9 @@ Run:  python3 blender/oto127/render.py [--blend models/oto127/oto127.blend]
 
 Opens the master file written by export.py (display set: deck, HDRI, sun and
 the cameras of scene.VIEWS), sets the barrel elevation and renders the views
-into models/oto127/renders/.  The standard set: front, both sides, rear, top
-and bottom (orthographic) and two three-quarter views.
+into models/oto127/renders/.  The standard set: front, both sides, rear and top
+(orthographic), two three-quarter views and two close-ups (slot, door).
+No bottom view: the mount sits on the deck and nothing below it is modelled.
 """
 import argparse
 import math
