@@ -1,39 +1,28 @@
-"""Build static, editable exterior display meshes; no interior or working parts."""
-import os,sys
-HERE=os.path.dirname(os.path.abspath(__file__))
-for p in (HERE,os.path.dirname(HERE)):
-    if p not in sys.path: sys.path.insert(0,p)
+"""Build rev 2 independently: layered rounded skin, front cheeks and weather covers."""
+import sys
+from pathlib import Path
+HERE=Path(__file__).resolve().parent
+sys.path[:0]=[str(HERE),str(HERE.parent)]
 import bpy
 from lib import bl
-from spec import load_forms, GRAY, DARK, CANVAS
+from spec import V,GRAY,TRIM,DARK,CANVAS,BASE
 import housing,details
 
-def build(key="a",lite=False,form=None,detail=True):
+def build(key='a',lite=False,stage=3):
+    v=V[key]
     sc=bl.reset_scene()
-    form=form or load_forms()[key]
-    root=bl.collection("IJN127_"+key.upper())
-    cols={k:bl.collection(f"COL_{k}",root) for k in ["Housing","Base","DisplayTubes","Face","Sides","Roof"]}
-    m={
-        "paint":bl.principled("NavalGrey",GRAY,rough=.62,metal=.12,srgb=True),
-        "trim":bl.principled("GreyFrames",(89,96,99),rough=.6,metal=.16,srgb=True),
-        "dark":bl.principled("DarkRelief",DARK,rough=.78,srgb=True),
-        "glass":bl.principled("SightDark",(35,42,46),rough=.35,metal=.05,srgb=True),
-        "canvas":bl.principled("CanvasShroud",CANVAS,rough=.92,srgb=True),
-        "canvas_dark":bl.principled("CanvasSeams",(109,109,101),rough=.92,srgb=True),
-        "base":bl.principled("DeckRing",(82,91,94),rough=.75,metal=.12,srgb=True),
-    }
-    shell=housing.shell("Gunhouse_Exterior",cols["Housing"],form,m["paint"],steps=5 if lite else 9)
-    housing.plinth(key,cols["Base"],form,m["base"],lite)
-    if detail:
-        details.fake_barrel(cols["DisplayTubes"],key,form,m,lite)
-        details.face_details(cols["Face"],key,form,m,lite)
-        details.side_details(cols["Sides"],key,form,m,lite)
-        details.roof_details(cols["Roof"],key,form,m,lite)
-    # Static visual asset: origin deck center; deliberately no working mechanism.
-    root["historical_variant"]=key
-    root["scale_note"]="Nominal viewer proportions, not measured dimensions."
-    root["asset_scope"]="Solid cosmetic exterior display model."
+    root=bl.collection('IJN127_V2_'+key.upper())
+    cs={n:bl.collection(n,root) for n in ('Exterior shell','Solid visual projections','Surface detail','Roof and rear')}
+    m={n:bl.principled(n,x,rough=r,metal=t,srgb=True) for n,x,r,t in [
+        ('paint',GRAY,.68,.10),('trim',TRIM,.67,.14),('dark',DARK,.87,0),
+        ('canvas',CANVAS,.95,0),('base',BASE,.76,.09)]}
+    shell=housing.shell(key,cs['Exterior shell'],v,m,lite,stage)
+    details.cosmetic_tubes(cs['Solid visual projections'],key,v,m,lite,stage)
+    if stage>=1:
+        details.cover_features(cs['Surface detail'],key,v,m,lite,stage)
+    if stage>=2:
+        details.roof_and_rear(cs['Roof and rear'],key,v,m,lite,stage)
+    root['scope']='Solid static non-functional visual model; no working parts.'
+    root['basis']='New exterior mesh reconstructed from artwork and model photos; approximate scale.'
     return sc,root,shell
-
-if __name__=="__main__":
-    build()
+if __name__=='__main__': build()

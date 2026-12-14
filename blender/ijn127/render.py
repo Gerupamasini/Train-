@@ -5,7 +5,7 @@ HERE=Path(__file__).resolve().parent
 sys.path[:0]=[str(HERE),str(HERE.parent)]
 import bpy
 from mathutils import Vector
-from spec import CAMERA, Form, load_forms
+from spec import CAMERA, V
 from build import build
 
 OUT=HERE.parents[1]/"models"/"ijn127"/"review"
@@ -36,24 +36,20 @@ def render(sc,direction,look,filename,scale=8.8,size=620):
     bpy.data.objects.remove(cam,do_unlink=True)
 
 VIEWS=[
-    ("drawing",CAMERA,(1.45,0,.9),9.4),
-    ("side",(0,1,.08),(1.6,0,.9),9.6),
-    ("front",(1,0,.12),(.8,0,.9),5.3),
-    ("rear",(-1,1,.65),(1.45,0,.9),9.4),
-    ("top",(0,.01,1),(1.6,0,.8),9.6)
+    ("drawing",CAMERA,(1.5,0,1.10),8.85),
+    ("side",(0,1,0),(1.5,0,1.12),9.3),
+    ("front",(1,0,.03),(.8,0,1.15),4.95),
+    ("rear",(-1,1,.52),(1.1,0,1.0),9.0),
+    ("top",(0,.001,1),(1.5,0,1.0),9.3),
+    ("high",(1.1,1.45,.9),(1.5,0,1.0),9.3),
 ]
-
 def main():
     OUT.mkdir(parents=True,exist_ok=True)
-    # Output final in five views. Iteration shell views are stored in scratch folder
-    # during checking, and collated in the review contact sheet.
-    fit=json.loads((HERE/"fit.json").read_text())
-    for key,history in fit["history"].items():
-        for step in history:
-            f=Form(**step["params"])
-            sc,root,shell=build(key,form=f,detail=False)
-            render(sc,CAMERA,(0,0,f.base+f.height*.5),OUT/f"{key}_stage{step['stage']}.png",scale=6.25,size=360)
+    for key in V:
+        for stage in range(4):
+            sc,root,shell=build(key,stage=stage)
+            render(sc,CAMERA,(1.5,0,1.1),OUT/f"{key}_stage{stage}.png",scale=8.85,size=470)
         sc,root,shell=build(key)
         for name,direction,look,scale in VIEWS:
-            render(sc,direction,look,OUT/f"{key}_{name}.png",scale=scale,size=620)
+            render(sc,direction,look,OUT/f"{key}_{name}.png",scale=scale,size=660)
 if __name__=="__main__":main()

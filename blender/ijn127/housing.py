@@ -1,25 +1,45 @@
-"""Exterior fairing and solid display plinth, independently editable."""
-import bpy,bmesh
+"""Closed cosmetic shell using distinct multi-section contours."""
+import bpy, bmesh, math
 from lib import bl
-from spec import rings
+from spec import outline, interpolate
 
-def shell(name, coll, form, mat, steps=8):
-    rr=rings(form,steps)
-    bm=bmesh.new()
-    v=[[bm.verts.new(p) for p in row] for row in rr]
-    n=len(v[0])
-    bm.faces.new(v[0][::-1]); bm.faces.new(v[-1])
-    for j in range(len(v)-1):
+def loft(name,coll,rings,mat,smooth=48):
+    n=len(rings[0]); verts=sum(rings,[])
+    faces=[tuple(reversed(range(n)))]
+    for j in range(len(rings)-1):
         for i in range(n):
-            k=(i+1)%n
-            bm.faces.new([v[j][i],v[j][k],v[j+1][k],v[j+1][i]])
-    bmesh.ops.recalc_face_normals(bm,faces=bm.faces)
-    # Curved corners are faceted by sufficiently fine stations; flat roof retained.
-    return bl.from_bm(name,bm,coll,mat,32)
+            k=(i+1)%n; faces.append((j*n+i,j*n+k,(j+1)*n+k,(j+1)*n+i))
+    faces.append(tuple(range((len(rings)-1)*n,len(rings)*n)))
+    me=bpy.data.meshes.new(name); me.from_pydata(verts,[],faces); me.update()
+    ob=bpy.data.objects.new(name,me);coll.objects.link(ob);me.materials.append(mat)
+    bl.shade(ob,smooth)
+    return ob
 
-def plinth(key,coll,f,m,lite=False):
-    # Exterior visual outline only, no bearing or mounting geometry.
-    if key=="a":
-        r=f.length*.53
-        return bl.cyl("DisplayTurntable",coll,r,f.base*.72,(.06,0,f.base*.36),seg=40 if lite else 64,mat=m,bevel=.02)
-    return bl.cyl("DisplayFoot",coll,f.width*.48,f.base*.84,(-.15,0,f.base*.42),seg=32 if lite else 48,mat=m,bevel=.015)
+def shell(key,coll,v,m,lite=False,stage=3):
+    n=5 if lite else 14
+    lo=v.lower
+    up=v.upper
+    if stage==0:
+        # initial control geometry, deliberately more box-like
+        lo=tuple((z,r,f,w,rf*.52,rr*.7) for z,r,f,w,rf,rr in lo)
+    if stage<=1 and key!='a':
+        up=tuple((z,r,f+.22,w+.13,rf,rr) for z,r,f,w,rf,rr in up)
+    lower=loft('Lower rounded exterior skirt',coll,[outline(r,n) for r in lo],m['paint'])
+    upper=loft('Separate raked upper exterior shield',coll,[outline(r,n) for r in up],m['paint'])
+    if key=='a':
+        bl.cyl('Thin deck rim - decorative',coll,v.ring,.07,(0,0,.055),seg=40 if lite else 80,mat=m['base'])
+        bl.cyl('Low circular skirt',coll,1.58,.17,(0,0,.14),seg=40 if lite else 80,mat=m['base'])
+    else:
+        for z,r,h in [( .10,v.ring,.17),(.22,v.ring*.99,.12),(.30,v.ring*.96,.10)]:
+            bl.cyl('Visible plinth band',coll,r,h,(0,0,z),seg=36 if lite else 72,mat=m['base'],bevel=.025)
+    return lower
+
+def contour_strip(name,coll,rows,z,offset,height,m,lite=False):
+    row=interpolate(rows,z); _,r,f,w,rf,rr=row
+    n=5 if lite else 12
+    inner=(z-height/2,r+.012,f-.012,w-.012,rf,rr)
+    outer=(z-height/2,r-offset,f+offset,w+offset,rf+offset,rr+offset)
+    outertop=(z+height/2,*outer[1:])
+    innertop=(z+height/2,*inner[1:])
+    # contour strip is an exterior relief ring; solid narrow local band.
+    return loft(name,coll,[outline(inner,n),outline(outer,n),outline(outertop,n),outline(innertop,n)],m,50)

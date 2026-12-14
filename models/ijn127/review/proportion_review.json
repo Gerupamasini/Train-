@@ -1,0 +1,18 @@
+{
+  "a": {
+    "model_visual_height_to_length": 0.481,
+    "package_art_height_to_length_approx": 0.506,
+    "absolute_ratio_gap": 0.025,
+    "precision": "illustrative manual estimate; source resolution low"
+  },
+  "b2": {
+    "model_visual_height_to_length": 0.459,
+    "precision": "no independent side illustration with unambiguous B2 identification"
+  },
+  "c": {
+    "model_visual_height_to_length": 0.43,
+    "package_art_height_to_length_approx": 0.43,
+    "absolute_ratio_gap": 0.001,
+    "precision": "illustrative manual estimate; source resolution low"
+  }
+}
