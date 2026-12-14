@@ -1,0 +1,96 @@
+{
+ "sf026_side": {
+  "camera": {
+   "azimuth": -86.0,
+   "elevation": 7.8,
+   "roll_deg": -2.52,
+   "px_per_m": 152.15
+  },
+  "rms_m": 0.292,
+  "points_m": {
+   "muzzle": [
+    0.326,
+    "anchor"
+   ],
+   "door": [
+    0.216,
+    "anchor"
+   ],
+   "eye_fwd": [
+    0.052,
+    "anchor"
+   ],
+   "eye_aft": [
+    0.2,
+    "anchor"
+   ],
+   "front_low": [
+    0.431,
+    "anchor"
+   ],
+   "rear_top": [
+    0.36,
+    "anchor"
+   ],
+   "bustle_corner": [
+    0.218,
+    "check"
+   ],
+   "seam_rear": [
+    0.313,
+    "check"
+   ],
+   "step_top": [
+    0.299,
+    "check"
+   ]
+  }
+ },
+ "sf002_side": {
+  "camera": {
+   "azimuth": 78.0,
+   "elevation": 6.3,
+   "roll_deg": -0.07,
+   "px_per_m": 78.76
+  },
+  "rms_m": 0.321,
+  "points_m": {
+   "muzzle": [
+    0.316,
+    "anchor"
+   ],
+   "door": [
+    0.144,
+    "anchor"
+   ],
+   "eye_fwd": [
+    0.156,
+    "anchor"
+   ],
+   "eye_aft": [
+    0.238,
+    "anchor"
+   ],
+   "front_low": [
+    0.367,
+    "anchor"
+   ],
+   "rear_top": [
+    0.531,
+    "anchor"
+   ],
+   "bustle_corner": [
+    0.577,
+    "check"
+   ],
+   "seam_rear": [
+    0.504,
+    "check"
+   ],
+   "step_top": [
+    0.263,
+    "check"
+   ]
+  }
+ }
+}

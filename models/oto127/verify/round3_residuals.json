@@ -1,0 +1,175 @@
+{
+ "sf003_side": {
+  "camera": {
+   "type": "perspective",
+   "azimuth": -94.34,
+   "elevation": 3.33,
+   "roll_deg": -1.63,
+   "position_m": [
+    -0.51,
+    -15.62,
+    2.68
+   ],
+   "distance_m": 14.6,
+   "focal_px": 1474.1,
+   "focal_35mm": 44.2
+  },
+  "rms_m": 0.166,
+  "points_m": {
+   "muzzle": [
+    0.073,
+    "anchor"
+   ],
+   "brake_start": [
+    0.134,
+    "anchor"
+   ],
+   "door": [
+    0.005,
+    "anchor"
+   ],
+   "eye_fwd": [
+    0.098,
+    "anchor"
+   ],
+   "eye_aft": [
+    0.066,
+    "anchor"
+   ],
+   "step_top": [
+    0.149,
+    "anchor"
+   ],
+   "pt:-2.5,1.0,4.18": [
+    0.287,
+    "anchor"
+   ],
+   "pt:-3.8,-1.2,2.2": [
+    0.223,
+    "anchor"
+   ],
+   "pt:2.2,-0.3,0.9": [
+    0.237,
+    "anchor"
+   ],
+   "seam_rear": [
+    0.008,
+    "check"
+   ]
+  }
+ },
+ "sf026_side": {
+  "camera": {
+   "type": "perspective",
+   "azimuth": -89.3,
+   "elevation": 10.0,
+   "roll_deg": 3.82,
+   "position_m": [
+    1.41,
+    -40.61,
+    8.49
+   ],
+   "distance_m": 40.0,
+   "focal_px": 6117.0,
+   "focal_35mm": 130.8
+  },
+  "rms_m": 0.078,
+  "points_m": {
+   "muzzle": [
+    0.057,
+    "anchor"
+   ],
+   "door": [
+    0.062,
+    "anchor"
+   ],
+   "eye_fwd": [
+    0.06,
+    "anchor"
+   ],
+   "eye_aft": [
+    0.029,
+    "anchor"
+   ],
+   "front_low": [
+    0.14,
+    "anchor"
+   ],
+   "rear_top": [
+    0.206,
+    "check"
+   ],
+   "bustle_corner": [
+    0.021,
+    "check"
+   ],
+   "seam_rear": [
+    0.173,
+    "check"
+   ],
+   "step_top": [
+    0.074,
+    "anchor"
+   ],
+   "vent": [
+    0.105,
+    "check"
+   ]
+  }
+ },
+ "sf002_side": {
+  "camera": {
+   "type": "perspective",
+   "azimuth": 61.09,
+   "elevation": 1.18,
+   "roll_deg": -2.38,
+   "position_m": [
+    33.95,
+    61.67,
+    3.92
+   ],
+   "distance_m": 69.6,
+   "focal_px": 5632.3,
+   "focal_35mm": 169.0
+  },
+  "rms_m": 0.027,
+  "points_m": {
+   "muzzle": [
+    0.008,
+    "anchor"
+   ],
+   "door": [
+    0.033,
+    "anchor"
+   ],
+   "eye_fwd": [
+    0.036,
+    "anchor"
+   ],
+   "eye_aft": [
+    0.018,
+    "anchor"
+   ],
+   "front_low": [
+    0.381,
+    "check"
+   ],
+   "rear_top": [
+    0.072,
+    "check"
+   ],
+   "bustle_corner": [
+    0.108,
+    "check"
+   ],
+   "seam_rear": [
+    0.147,
+    "check"
+   ],
+   "step_top": [
+    0.177,
+    "check"
+   ]
+  }
+ }
+}

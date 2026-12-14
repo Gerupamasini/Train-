@@ -1,0 +1,43 @@
+{
+ "note": "Picked image points (pixels of the original files) of features with a known model position (compare.py FEATURES). 'check' points are not used for the camera fit. The images are not in the repository; see ../REFERENCES.md for the sources.",
+ "refs": [
+  {"name": "sf003_side", "file": "sf_003.jpg", "side": "stbd", "az": -94, "el": 0, "az_rng": 8, "el_rng": 5, "cam_z": [0.3, 0.3], "dist": [30, 15], "roll": [0, 0.5], "elev": -4.5,
+   "points": [
+    ["muzzle", [1088, 419]],
+    ["brake_start", [1032, 419]],
+    ["door", [509, 398]],
+    ["eye_fwd", [501, 298]],
+    ["eye_aft", [421, 297]],
+    ["step_top", [514, 467]],
+    ["pt:-2.5,1.0,4.18", [318, 150]],
+    ["pt:-3.8,-1.2,2.2", [147, 380]],
+    ["pt:2.2,-0.3,0.9", [765, 500]],
+    ["seam_rear", [150, 302], "check"]
+   ]},
+  {"name": "sf026_side", "file": "sf_026.jpg", "side": "stbd", "az": -90, "el": 17, "az_rng": 10, "el_rng": 7, "dist": [30, 20], "roll": [0, 1], "fix_angles": true, "elev": 2.0,
+   "points": [
+    ["muzzle", [1597, 322]],
+    ["door", [647, 540]],
+    ["eye_fwd", [623, 389]],
+    ["eye_aft", [513, 393]],
+    ["front_low", [1048, 657]],
+    ["rear_top", [123, 330], "check"],
+    ["bustle_corner", [125, 590], "check"],
+    ["seam_rear", [123, 397], "check"],
+    ["step_top", [653, 640]],
+    ["vent", [500, 132], "check"]
+   ]},
+  {"name": "sf002_side", "file": "sf_002.jpg", "side": "port", "az": 90, "el": 5, "az_rng": 10, "el_rng": 8, "dist": [60, 30], "roll": [0, 2], "elev": 15,
+   "points": [
+    ["muzzle", [168, 193]],
+    ["door", [703, 387]],
+    ["eye_fwd", [700, 312]],
+    ["eye_aft", [750, 312]],
+    ["front_low", [453, 490], "check"],
+    ["rear_top", [897, 287], "check"],
+    ["bustle_corner", [895, 411], "check"],
+    ["seam_rear", [897, 315], "check"],
+    ["step_top", [710, 457], "check"]
+   ]}
+ ]
+}

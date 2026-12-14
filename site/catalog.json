@@ -112,6 +112,24 @@
         { "name": "真上", "orbit": "180deg 3deg auto" },
         { "name": "操縦室", "orbit": "180deg 82deg 1.3m", "target": "0m 6.85m 30m", "fov": "75deg", "interior": true }
       ]
+    },
+    {
+      "id": "oto127",
+      "name": "54 口径 127 mm 単装速射砲",
+      "subtitle": "OTO Melara 127/54 Compact・海上自衛隊 こんごう型・たかなみ型の主砲",
+      "kind": "艦砲",
+      "description": "甲板上の高さ 4.195 m・旋回半径 3.9 m・砲身 54 口径（6.86 m）の公式諸元と、メーカーの寸法図・写真から形を起こしました。防盾は測った輪郭から作った一つながりの曲面で、写真と同じ視点・レンズでの重ね合わせを 3 回くり返して直しています。基部・旋回部・砲身は別部品で、砲身は砲耳軸まわりに俯仰できます。",
+      "variants": [
+        { "key": "jmsdf", "name": "海上自衛隊", "note": "実物・現行" }
+      ],
+      "views": [
+        { "name": "斜め前", "orbit": "35deg 72deg auto" },
+        { "name": "正面", "orbit": "0deg 86deg auto" },
+        { "name": "側面", "orbit": "90deg 88deg auto" },
+        { "name": "斜め後", "orbit": "145deg 68deg auto" },
+        { "name": "真上", "orbit": "180deg 3deg auto" },
+        { "name": "スリット", "orbit": "20deg 62deg 11m", "target": "0m 3m 0.8m" }
+      ]
     }
   ]
 }

@@ -322,7 +322,10 @@ def apply_modifiers(ob):
     return ob
 
 
-def boolean(target, cutters, op="DIFFERENCE", solver="MANIFOLD", keep=False):
+def boolean(target, cutters, op="DIFFERENCE", solver="MANIFOLD", keep=False, transfer_materials=False):
+    """Boolean with a collection of cutters.  transfer_materials: faces made
+    from a cutter keep the cutter's material (it is added to the target's
+    material slots), e.g. dark walls of a cut-out."""
     if not cutters:
         return target
     tmpc = bpy.data.collections.new("_bool_tmp")
@@ -336,6 +339,8 @@ def boolean(target, cutters, op="DIFFERENCE", solver="MANIFOLD", keep=False):
     m.solver = solver
     m.operand_type = "COLLECTION"
     m.collection = tmpc
+    if transfer_materials:
+        m.material_mode = "TRANSFER"
     if solver == "EXACT":
         m.use_self = True
         m.use_hole_tolerant = True
