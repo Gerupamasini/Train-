@@ -1,86 +1,61 @@
-"""Visual proportions of three historical *exterior display* assets.
-
-The sketches are perspective illustrations, not dimensioned engineering drawings.
-The model is a solid cosmetic shell (no working parts); units are nominal viewer
-units, not measured physical dimensions. Reference points are manually traced
-from the displayed Ishibashi illustrations; no source image is redistributed.
-+X front, +Y near side in the illustration, +Z up.
+"""Rev 2: independent exterior visual reconstruction from model photographs.
+Coordinates are nominal artistic units, not measured engineering dimensions.
++X forward, +Z up. Ring definitions describe external skin only.
 """
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 import math
-
 @dataclass(frozen=True)
-class Form:
-    length: float
-    width: float
-    height: float
-    rake: float
-    corner: float
-    rear_corner: float
+class Variant:
+    name: str
+    # each row: z, rear x, front x, half width, front corner, rear corner
+    lower: tuple
+    upper: tuple
+    ring: float
+    top: float
+    tube_z: float
     spacing: float
-    projection: float
-    base: float
 
-# Rough starting proportions prior to matching silhouettes.
-INITIAL = {
-    "a": Form(4.3, 3.8, 2.30, .70, .35, .48, .88, 3.65, .18),
-    "b2": Form(4.8, 3.9, 2.35, 1.05, .45, .60, 1.18, 3.60, .15),
-    "c": Form(4.8, 3.9, 2.12, 1.15, .49, .65, 1.18, 3.70, .15),
+V = {
+ 'a': Variant('A型', (
+    (.18,-2.03,2.16,1.72,.70,.33),(.24,-2.07,2.20,1.77,.72,.34),
+    (.70,-2.08,2.09,1.75,.68,.34),(1.31,-2.07,1.95,1.71,.62,.34),
+    (1.39,-2.05,1.94,1.70,.62,.34)),
+    ((1.32,-2.05,1.94,1.70,.62,.34),(1.70,-2.03,1.78,1.69,.58,.34),
+     (2.11,-1.94,1.51,1.57,.44,.33),(2.24,-1.84,1.32,1.43,.28,.27)),
+     2.0,2.24,1.78,.76),
+ 'b2': Variant('B型改二',(
+    (.32,-2.13,2.15,1.83,.90,.60),(.39,-2.17,2.21,1.87,.93,.63),
+    (.81,-2.17,2.14,1.87,.92,.63),(1.33,-2.14,1.99,1.84,.86,.61),
+    (1.71,-2.10,1.89,1.79,.81,.58)),
+    ((1.36,-2.10,1.27,1.58,.48,.52),(1.74,-2.09,1.24,1.59,.46,.52),
+     (2.28,-2.00,.91,1.52,.34,.51),(2.33,-1.90,.78,1.45,.26,.43)),
+     1.67,2.33,1.94,.83),
+ 'c': Variant('C型',(
+    (.32,-2.10,2.19,1.85,.96,.63),(.39,-2.16,2.24,1.88,.98,.66),
+    (.86,-2.16,2.15,1.87,.92,.66),(1.35,-2.12,2.00,1.83,.85,.62),
+    (1.68,-2.07,1.92,1.80,.80,.60)),
+    ((1.35,-2.07,1.34,1.58,.47,.55),(1.69,-2.07,1.24,1.58,.45,.55),
+     (2.16,-2.03,.92,1.55,.31,.51),(2.21,-1.94,.78,1.48,.24,.46)),
+     1.70,2.21,1.91,.85),
 }
-LABELS = {"a": "A型", "b2": "B型改二", "c": "C型"}
-# Points are manual rough traces at native browser screenshot coordinates;
-# only shield, not platform, guns, text, protruding rails. Approximate outer form.
-TRACE = {
-    "a": [(877,203),(968,225),(1035,262),(1068,293),(1071,458),
-          (1030,503),(856,580),(705,642),(642,648),(565,625),(511,568),
-          (495,514),(507,453),(525,398),(542,350),(566,325),(650,282),(801,224)],
-    "b2": [(850,156),(937,174),(1008,217),(1045,264),(1040,417),(999,474),
-           (856,592),(675,673),(593,695),(534,683),(439,625),(343,549),
-           (313,494),(312,447),(350,379),(418,326),(505,253),(660,200),(795,164)],
-    "c": [(840,268),(903,273),(978,308),(1024,352),(1032,390),(1029,548),
-          (994,576),(850,651),(699,713),(638,727),(577,700),(511,643),
-          (438,569),(416,526),(414,472),(433,437),(500,385),(600,336),(681,308)],
-}
-# Viewing direction toward the front+near side; orthographic approximation.
-CAMERA = (1.1, 1.65, 1.18)
-# Neutral historical grey; B&W photos cannot establish exact paint.
-GRAY = (121, 127, 131)
-DARK = (59, 64, 67)
-CANVAS = (125, 125, 116)
+LABELS={k:v.name for k,v in V.items()}
+CAMERA=(1.40,1.45,.27)
+GRAY=(133,136,137); TRIM=(111,115,116); DARK=(38,43,46)
+CANVAS=(198,192,172); BASE=(70,75,78)
 
-def footprint(rear, front, half_width, rf, rr, steps=5):
-    """Rounded footprint; front/rear independent radii, CCW in XY."""
-    rf=min(rf,half_width*.97,(front-rear)*.47)
-    rr=min(rr,half_width*.97,(front-rear)*.47)
-    out=[]
-    for cx,cy,r,start in [
-        (front-rf,half_width-rf,rf,0),
-        (rear+rr,half_width-rr,rr,90),
-        (rear+rr,-half_width+rr,rr,180),
-        (front-rf,-half_width+rf,rf,270),
-    ]:
-        for k in range(steps+1):
-            a=math.radians(start+90*k/steps)
-            out.append((cx+r*math.cos(a),cy+r*math.sin(a)))
-    return out
+def outline(row, n=10):
+    z, rear, front, w, rf, rr = row
+    p=[]
+    for cx,cy,r,a0 in [(front-rf,w-rf,rf,0),(rear+rr,w-rr,rr,90),
+                      (rear+rr,-w+rr,rr,180),(front-rf,-w+rf,rf,270)]:
+        for i in range(n+1):
+            a=math.radians(a0+i*90/n)
+            p.append((cx+r*math.cos(a),cy+r*math.sin(a),z))
+    return p
 
-def rings(form, steps=5):
-    # Bottom lip, vertical side, raked upper face, softly eased roof cap.
-    L,W,H,R=form.length,form.width,form.height,form.rake
-    back=-L/2; front=L/2
-    data=[
-      (form.base,back+.025,front-.02,W/2-.02,form.corner,form.rear_corner),
-      (form.base+.055,back,front,W/2,form.corner,form.rear_corner),
-      (form.base+H*.43,back,front,W/2,form.corner,form.rear_corner),
-      (form.base+H*.82,back+.025,front-R*.68,W/2-.015,form.corner*.86,form.rear_corner),
-      (form.base+H-.045,back+.04,front-R,W/2-.025,form.corner*.83,form.rear_corner),
-      (form.base+H,back+.085,front-R-.035,W/2-.075,form.corner*.78,form.rear_corner*.97)]
-    return [[(x,y,z) for x,y in footprint(x0,x1,w,rf,rr,steps)] for z,x0,x1,w,rf,rr in data]
-
-def load_forms():
-    import json
-    from pathlib import Path
-    p=Path(__file__).with_name("fit.json")
-    if not p.exists():
-        return INITIAL
-    return {k:Form(**v) for k,v in json.loads(p.read_text())["final"].items()}
+def interpolate(rows,z):
+    for a,b in zip(rows,rows[1:]):
+        if a[0]<=z<=b[0]:
+            t=(z-a[0])/(b[0]-a[0])
+            return tuple(x*(1-t)+y*t for x,y in zip(a,b))
+    return rows[0] if z<rows[0][0] else rows[-1]

@@ -1,69 +1,33 @@
-# 三年式 12.7cm 連装砲 — A型 / B型改二 / C型
+# 三年式12.7cm連装砲 — 外観模型 v2（全形状の再制作）
 
-旧日本海軍駆逐艦の外観を比較するための、静的・非機能の3D資料模型。
-Blender Pythonによる再現性のある手続き制作。外観の同定を優先し、内部や動作機構は作らない。
-実測模型・構造設計用のデータではなく、寸法はビューア用の推定比率である。
+A型・B型改二・C型。前回のモデルは形状不一致の指摘を受け、メッシュを流用せず、新しい多断面外装形状をPythonで組み立てた。
+艦船展示・ゲーム用の静的外観模型であり、内部機構、実測寸法、動作、製造用仕様は含まない。
 
-## 成果物
+- 編集: `ijn127_a.blend` / `ijn127_b2.blend` / `ijn127_c.blend`
+- GLB: `game/` 内の各型式詳細版と `_lod1` 軽量版
+- 生成スクリプト: [blender/ijn127](../../blender/ijn127)
+- [6方向レビュー](review/multiview.jpg)
+- [4段階の比較画像](review/iteration_renders.jpg)
+- [粗い外観比の評価](review/proportion_review.json)
+- [史料・未確定事項](REFERENCES.md)
+- [GLB検証](review/validation.json)
 
-| 形式 | 編集用 | 詳細GLB | 軽量GLB |
-|---|---|---|---|
-| A型 | [BLEND](ijn127_a.blend) | [GLB](game/ijn127_a.glb) | [LOD1](game/ijn127_a_lod1.glb) |
-| B型改二 | [BLEND](ijn127_b2.blend) | [GLB](game/ijn127_b2.glb) | [LOD1](game/ijn127_b2_lod1.glb) |
-| C型 | [BLEND](ijn127_c.blend) | [GLB](game/ijn127_c.glb) | [LOD1](game/ijn127_c_lod1.glb) |
-
-[多視点レンダー](review/multiview.jpg) · [3回の輪郭検証](review/silhouette_review.jpg) ·
-[反復ごとのBlenderレンダー](review/iteration_renders.jpg) · [出力検証](review/validation.json) ·
-[資料台帳・未解決点](REFERENCES.md)
-
-![5方向のモデル比較](review/multiview.jpg)
-
-## 制作工程と検証
-
-同一の斜め上視点に近い正投影を用い、石橋孝氏の外観図の砲室外周を手作業でトレース。
-写真・外観図の特徴を照合した上で、外装シェルの輪郭投影を3段階で調整した。
-
-1. Pass 0: 初期の箱形シェル。
-2. Pass 1: 幅、高さの比率を調整。
-3. Pass 2: 前面の傾き、前後の丸みを調整。
-4. Pass 3: 幅、高さ、前面傾き、後端丸みを微調整。
-5. 最後に各形式固有の窓、補強枠、照準器の外装、通風筒、手すりを追加。仕上げレンダーを再確認してB型改二の照準器の位置と比較カメラを修正。
-
-| 形式 | Pass 0 | Pass 1 | Pass 2 | Pass 3 |
-|---|---:|---:|---:|---:|
-| A型 | 78.9% | 87.1% | 87.9% | 89.8% |
-| B型改二 | 79.5% | 88.0% | 89.7% | 91.7% |
-| C型 | 84.9% | 90.9% | 92.5% | 93.2% |
-
-IoU = 交差領域 / 和集合。砲身・台座・小物を除く主砲室の外形のみ。
-原図にスケールがないため、投影の幅で正規化し中心を位置合わせしている。
-手動トレース、凸包近似、正投影近似の誤差を含む。**実物寸法に対する精度や写真による実測誤差ではない。**
-外観図を学習・検証の両方に使用しているため独立検証でもない。写真比較は形態確認のみ。
-
-![投影輪郭の反復確認](review/silhouette_review.jpg)
+## 作り直しの要点
+- A型: 丸みを帯びた裾と傾斜した前面、屋根を横切る太い補強部、側面の補強帯。
+- B型改二: 丸い前方肩部と二段外装、前中央の枠状レリーフ、突出した上部の角形外装・手摺。
+- C型: B型改二と共通する段差配置を別断面で作成し、屋根を低くして丸窓と丸みのある上部外装を区別。
+- 各型: 白っぽい防水布の立体形状、外観上の輪郭、側部曲線に沿う補強帯。砲身外観の端面は不透明な固体表現。
 
 ## 再生成
-
-リポジトリルートから。既存の `blender/lib/bl.py` を再利用する。
+リポジトリルールの `python3 blender/ijn127/export.py` 形式（bpy環境が必要）。
+今回のホストでは bpy 5.x が利用できず Blender 4.3.2 の内蔵Pythonで実行した。
 
 ```sh
-python3 blender/ijn127/fit.py
-python3 blender/ijn127/export.py
-python3 blender/ijn127/render.py
+blender -b --python blender/ijn127/export.py
+blender -b --python blender/ijn127/render.py
 python3 blender/ijn127/review.py
-python3 blender/ijn127/verify.py
+blender -b --python blender/ijn127/verify.py
 python3 tools/build_site.py --out _site
 ```
 
-実制作環境はBlender 4.3.2の組み込みbpy（独立bpy Pythonモジュールは未導入）で検証。
-その場合は export/render/verify を `blender -b --python blender/ijn127/export.py` 等で実行。
-fit/review は NumPy・SciPy・Pillow を利用する。元のルールで指定されている5.x/Python 3.13環境での実行確認は未実施。
-
-## QA
-
-- 6 GLBのヘッダー・バッファ・索引数確認、Blenderで再インポート成功。
-- 3 BLENDの再オープン成功。
-- 各3形式、詳細版・軽量版のモデルビューワ用カタログおよびサイトのビルドを確認。
-- 既存アセットを含まない最小限のローカル検証環境でサイトの生成マニフェストとGLB配信パスを検証。公開ページはワークフローの反映後に確認する。
-- 画像は出典画像の再掲載ではなく、独自のモデルレンダー／手動の輪郭トレース比較を掲載。
-
+模型作例と歴史写真の照合による外観近似であり、正確な三面図や測量から製作したものではない。

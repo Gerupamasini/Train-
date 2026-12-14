@@ -12,6 +12,7 @@ from spec import CAMERA
 OUT=HERE.parents[1]/"models"/"ijn127"
 
 def export():
+    bpy.context.preferences.filepaths.save_version=0
     report={}
     (OUT/"game").mkdir(parents=True,exist_ok=True)
     for key in ("a","b2","c"):
@@ -28,7 +29,7 @@ def export():
                 o.data.calc_loop_triangles(); counts+=len(o.data.loop_triangles)
             report[name]={"bytes":file.stat().st_size,"mesh_objects":len(objects),"triangles":counts}
             if not lite:
-                setup_render(sc,CAMERA,(1.45,0,.9),9.4)
+                setup_render(sc,CAMERA,(1.5,0,1.1),8.85)
                 bpy.ops.wm.save_as_mainfile(filepath=str(OUT/(name+".blend")),compress=True)
     (OUT/"review"/"asset_stats.json").write_text(json.dumps(report,indent=2)+"\n")
 if __name__=="__main__":export()
