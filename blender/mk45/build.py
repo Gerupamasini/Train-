@@ -52,7 +52,7 @@ def reparent(ob, parent):
 
 
 def build(variant="mod4", reset=True):
-    mod, _, _, with_tampion = S.VARIANTS[variant]
+    mod, with_tampion = S.VARIANTS[variant]["mod"], S.VARIANTS[variant]["tampion"]
     if reset:
         bl.reset_scene()
     mats = M.build(variant)
@@ -72,7 +72,7 @@ def build(variant="mod4", reset=True):
             bl.link(o, cols["Fittings"])
     parts.update(sh)
     parts.update(base.build(cols["Base"], cols["Base"], mats["base"], B))
-    gp = gun.build(cols["Gun"], mats, mod, with_tampion)
+    gp = gun.build(cols["Gun"], mats, mod, with_tampion, tmp)
     parts.update(gp)
 
     for o in parts.values():

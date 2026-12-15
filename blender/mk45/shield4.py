@@ -61,9 +61,11 @@ def shell_geometry():
             F("b_fside" + s, "f_mid" + s, "s_front" + s),                                     # front chamfer, upper
             F("t_slot" + s, "t_front" + s, "f_slot" + s, "p_back" + s),                       # port wall
         ]
-    slot = S.M4_SLOT_HALF * S.MM
-    port = [i for i, f in enumerate(faces)
-            if i in (5, 6) or all(abs(abs(verts[k].y) - slot) < 1e-6 for k in f)]
+    # the port floor and the back of the port are dark (J1: floor #333337,
+    # a grating over the opening into the gunhouse); the port walls are
+    # painted like the outside (J1: lit wall #A2A2AC, as bright as the
+    # front upper face)
+    port = [5, 6]
     return verts, faces, port
 
 

@@ -11,7 +11,7 @@
 3. Bounding dimensions of the model next to the stated dimensions.
 
 The reference images are not in the repository (copyright, see
-models/mk45/reference/README.md); the overlays are written to <out dir>.
+models/mk45/REFERENCES.md); the overlays are written to <out dir>.
 """
 import json
 import math
@@ -64,7 +64,10 @@ def ref_points(variant):
         front = [(1550.0, 445.0, "bottom"), (970.0, 3070.0, "side top"), (580.0, S.M4["height"], "roof edge"),
                  (0.0, S.M4["height"], "roof")]
         return {"side": side, "plan": plan, "front": front}
-    side = [(x, z, "rear") for x, z in S.M2_REAR[1:-1]] + [(x, z, "front") for x, z in S.M2_FRONT[2:-1]]
+    # front-edge points within the boot band (Z 2159 +-230) are left out: the
+    # side silhouette there is the boot, not the shield
+    side = [(x, z, "rear") for x, z in S.M2_REAR[1:-1]] + [(x, z, "front") for x, z in S.M2_FRONT[2:-1]
+                                                          if abs(z - S.ELEV_Z) > 230.0]
     side += [(-1000.0, S.M2["height"], "roof top (3161.44)"), (S.M2["muzzle"], S.ELEV_Z, "muzzle")]
     plan = [(-2320.0, 0.0, "rear face"), (-2320.0, 790.0, "rear face end"), (-2241.0, 1014.0, "rear corner"), (-1514.0, 1317.0, ""),
             (-909.0, 1437.0, ""), (-303.0, 1528.0, ""), (303.0, 1546.0, "widest"), (909.0, 1377.0, ""),

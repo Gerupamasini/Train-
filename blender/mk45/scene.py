@@ -17,6 +17,7 @@ VIEWS = {
     "side_stbd": ((2.6, -19.0, 2.1), (2.6, 0.0, 1.7), 50, False),
     "rear34": ((-8.6, -7.0, 5.0), (0.6, 0.0, 1.6), 40, False),
     "front": ((18.0, 0.0, 2.2), (0.0, 0.0, 1.7), 60, False),
+    "rear": ((-18.0, 0.0, 2.2), (0.0, 0.0, 1.7), 60, False),
     "top": ((2.6, 0.0, 24.0), (2.6, 0.0, 0.0), 50, False),
     "gunport": ((5.4, -2.6, 3.3), (1.2, 0.0, 2.1), 40, False),
     # orthographic, for the drawing comparison
@@ -50,6 +51,37 @@ def setup_world(strength=1.0, rot_deg=150.0):
     so = bpy.data.objects.new("Sun", sun)
     display().objects.link(so)
     so.rotation_euler = (math.radians(40), 0, math.radians(-55))
+
+
+def setup_overcast(color=(0.80, 0.82, 0.86), strength=1.0, deck_albedo=0.15):
+    """Overcast sky for comparing colours with photos taken under cloud: CIE
+    overcast luminance (zenith three times the horizon), no sun, and a
+    light gray deck for the bounce light."""
+    sc = bpy.context.scene
+    w = bpy.data.worlds.new("Overcast")
+    w.use_nodes = True
+    nt = w.node_tree
+    bg = nt.nodes["Background"]
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+    mr = nt.nodes.new("ShaderNodeMapRange")
+    mr.clamp = True
+    mr.inputs["From Min"].default_value = 0.0
+    mr.inputs["From Max"].default_value = 1.0
+    mr.inputs["To Min"].default_value = strength / 3.0
+    mr.inputs["To Max"].default_value = strength
+    nt.links.new(tc.outputs["Generated"], sep.inputs[0])
+    nt.links.new(sep.outputs["Z"], mr.inputs["Value"])
+    nt.links.new(mr.outputs["Result"], bg.inputs["Strength"])
+    bg.inputs["Color"].default_value = (*color, 1.0)
+    sc.world = w
+    for ob in bpy.data.objects:
+        if ob.type == "LIGHT" and ob.data.type == "SUN":
+            ob.hide_render = True
+    d = bpy.data.objects.get("Deck")
+    if d is not None:
+        b = d.data.materials[0].node_tree.nodes["Principled BSDF"]
+        b.inputs["Base Color"].default_value = (deck_albedo, deck_albedo, deck_albedo * 1.03, 1)
 
 
 def display():

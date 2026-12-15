@@ -31,7 +31,8 @@ for p in (HERE, os.path.dirname(HERE)):
 
 import spec as S  # noqa: E402
 
-LV_TOP, LV_BOT = 1279.0, 548.0
+LV_TOP, LV_BOT = S.M4_LOUVER["z1"], S.M4_LOUVER["z0"]
+LV_Y = S.M4_LOUVER["half"]
 
 
 def m4(name, side):
@@ -58,22 +59,52 @@ MUZZLE4 = (S.M4["muzzle"], 0.0, S.ELEV_Z)
 # photo key: file (in refs dir), variant, [(label, point mm, (u, v) px)]
 PHOTOS = {
     "J1_kumano": {
-        "file": "wm/kumano_rf_01.jpg", "variant": "mod4", "public": False,
+        "file": "wm/kumano_rf_01.jpg", "variant": "mod4", "public": False, "light": "overcast",
         "points": [
             ("roof rear corner R", lambda: m4("t_rear", "R"), (190.0, 89.0)),
             ("side top rear R", lambda: m4("s_rear", "R"), (170.0, 117.5)),
             ("side top front R", lambda: m4("s_front", "R"), (285.0, 135.0)),
-            ("front bottom R", lambda: m4("b_front", "R"), (395.0, 500.5)),
-            ("front bottom L", lambda: m4("b_front", "L"), (512.5, 496.0)),
+            ("front bend R", lambda: m4("f_mid", "R"), (360.0, 390.0)),
+            ("front bend L", lambda: m4("f_mid", "L"), (533.3, 380.0)),
             ("port floor R", lambda: m4("f_slot", "R"), (397.5, 352.5)),
             ("port floor L", lambda: m4("f_slot", "L"), (485.0, 347.5)),
-            ("louver top R", lambda: lv(-410.0, LV_TOP), (392.5, 376.0)),
-            ("louver top L", lambda: lv(410.0, LV_TOP), (501.0, 373.5)),
-            ("louver bottom R", lambda: lv(-410.0, LV_BOT), (401.0, 482.5)),
-            ("louver bottom L", lambda: lv(410.0, LV_BOT), (509.0, 477.5)),
+            ("louver top R", lambda: lv(-LV_Y, LV_TOP), (392.7, 376.7)),
+            ("louver top L", lambda: lv(LV_Y, LV_TOP), (503.3, 376.0)),
+            ("louver bottom R", lambda: lv(-LV_Y, LV_BOT), (400.0, 480.0)),
+            ("louver bottom L", lambda: lv(LV_Y, LV_BOT), (510.0, 479.0)),
             ("door top front R", lambda: m4_door(S.M4_DOOR["x1"], S.M4_DOOR["z1"], "R"), (246.5, 276.5)),
             ("door bottom front R", lambda: m4_door(S.M4_DOOR["x1"], S.M4_DOOR["z0"], "R"), (206.5, 472.5)),
-            ("muzzle", lambda: MUZZLE4, (839.0, 337.0)),
+            ("muzzle", lambda: MUZZLE4, (839.0, 337.0), "gun"),
+        ],
+    },
+    # USN Mod 4 (USS Gridley DDG 101) from the bridge, the mount trained to
+    # starboard, so its starboard side faces the camera; public domain
+    # (seaforces Mk-45-gun-041, US Navy photo)
+    # USN Mod 4 (DDG-101), mount trained to starboard: the visible side is the
+    # mount's starboard side.  Close wide-angle shot.  The fit is NOT
+    # consistent: rms 12-16 px (50-260 mm per point) whatever is tried (free
+    # principal point, radial k1, aspect 0.85-1.15, leaving out any one point,
+    # outline points only).  The same rear and slot points fit J1 within 2-4 px
+    # and the drawing within 25 mm, so this photo is used for qualitative
+    # checks only (door, louver, port and boot positions).
+    "U1_gridley041": {
+        "file": "sf/Mk-45-gun-041.jpg", "variant": "mod4", "public": True, "light": "overcast",
+        "cam0": (3.0, -26.0, 11.0), "target0": (1.0, 0.0, 1.6), "f0": 4500.0, "qualitative": True,
+        "points": [
+            ("roof rear corner R", lambda: m4("t_rear", "R"), (170.0, 307.5)),
+            ("side top rear R", lambda: m4("s_rear", "R"), (225.0, 350.0)),
+            ("rear knuckle R", lambda: m4("k_rear", "R"), (143.0, 460.0)),
+            ("roof slot back R", lambda: m4("t_slot", "R"), (440.7, 312.3)),
+            ("roof slot back L", lambda: m4("t_slot", "L"), (485.0, 291.7)),
+            ("port floor R", lambda: m4("f_slot", "R"), (723.3, 573.3)),
+            ("port floor L", lambda: m4("f_slot", "L"), (763.3, 540.7)),
+            ("louver top R", lambda: lv(-LV_Y, LV_TOP), (731.7, 609.3)),
+            ("louver bottom R", lambda: lv(-LV_Y, LV_BOT), (768.3, 722.7)),
+            ("door top rear R", lambda: m4_door(S.M4_DOOR["x0"], S.M4_DOOR["z1"], "R"), (369.0, 530.5)),
+            ("door top front R", lambda: m4_door(S.M4_DOOR["x1"], S.M4_DOOR["z1"], "R"), (532.0, 532.5)),
+            ("door bottom rear R", lambda: m4_door(S.M4_DOOR["x0"], S.M4_DOOR["z0"], "R"), (365.0, 767.0)),
+            ("door bottom front R", lambda: m4_door(S.M4_DOOR["x1"], S.M4_DOOR["z0"], "R"), (529.0, 769.0)),
+            ("muzzle", lambda: MUZZLE4, (1604.0, 376.0), "gun"),
         ],
     },
 }
@@ -112,24 +143,77 @@ def mat_to_rvec(R):
     return v * th
 
 
-def project(params, P, cx, cy):
+def project(params, P, cx, cy, k1=0.0):
+    """Pinhole projection; k1: radial distortion (r in units of the focal
+    length)."""
     f, rv, C = params[0], params[1:4], params[4:7]
     R = rodrigues(rv)
     Pc = (P - C) @ R.T
     z = -Pc[:, 2]
-    return np.stack([cx + f * Pc[:, 0] / z, cy - f * Pc[:, 1] / z], axis=1), z
+    a, b = Pc[:, 0] / z, Pc[:, 1] / z
+    if k1:
+        d = 1.0 + k1 * (a * a + b * b)
+        a, b = a * d, b * d
+    return np.stack([cx + f * a, cy - f * b], axis=1), z
 
 
-def fit(P, uv, size, C0, T0, f0):
-    cx, cy = size[0] / 2.0, size[1] / 2.0
-    p = np.concatenate([[f0], mat_to_rvec(look_at(C0, T0)), C0])
+def elevate(P, elev_deg):
+    """Points (metres) on the elevating mass raised by elev_deg about the
+    trunnion axis (Y, at X 0, Z ELEV_Z)."""
+    e = math.radians(elev_deg)
+    zc = S.ELEV_Z / 1000.0
+    Q = np.array(P, float).copy()
+    x, z = Q[:, 0].copy(), Q[:, 2] - zc
+    Q[:, 0] = x * math.cos(e) - z * math.sin(e)
+    Q[:, 2] = zc + x * math.sin(e) + z * math.cos(e)
+    return Q
+
+
+def fit(P, uv, size, C0, T0, f0, gun=None, e0=0.0, free_pp=False, dist=False):
+    """Levenberg-Marquardt fit of the camera (log focal length, rotation
+    vector, position).  With a mask `gun`, those points are on the
+    elevating mass and the barrel elevation (deg) is fitted as well.  With
+    free_pp the principal point is fitted too (for a cropped photo).
+    Returns ({f, rvec, C, elev, cx, cy}, residuals in px)."""
+    gun = np.zeros(len(P), bool) if gun is None else np.asarray(gun, bool)
+    with_e = bool(gun.any())
+    # the focal length is fitted as its logarithm so that it stays positive
+    p = [math.log(f0)] + list(mat_to_rvec(look_at(C0, T0))) + list(C0)
+    i_e = len(p) if with_e else None
+    if with_e:
+        p.append(e0)
+    i_pp = len(p) if free_pp else None
+    if free_pp:
+        p += [0.0, 0.0]                          # offset from the image centre, in units of 100 px
+    i_k = len(p) if dist else None
+    if dist:
+        p.append(0.0)
+    p = np.array(p, float)
     lam = 1e-3
 
+    def unpack(q):
+        d = {"f": math.exp(min(max(q[0], 3.0), 12.0)), "rvec": q[1:4], "C": q[4:7],
+             "elev": q[i_e] if with_e else 0.0, "cx": size[0] / 2.0, "cy": size[1] / 2.0,
+             "k1": q[i_k] if dist else 0.0}
+        if free_pp:
+            d["cx"] += 100.0 * q[i_pp]
+            d["cy"] += 100.0 * q[i_pp + 1]
+        return d
+
     def res(q):
-        return (project(q, P, cx, cy)[0] - uv).ravel()
+        d = unpack(q)
+        Q = P
+        if with_e:
+            Q = P.copy()
+            Q[gun] = elevate(P[gun], d["elev"])
+        uvp, z = project(np.concatenate([[d["f"]], d["rvec"], d["C"]]), Q, d["cx"], d["cy"], d["k1"])
+        r = (uvp - uv).ravel()
+        if (z <= 0).any():                       # behind the camera: reject
+            r = r + 1e6
+        return r
 
     r = res(p)
-    for _ in range(300):
+    for _ in range(400):
         J = np.zeros((len(r), len(p)))
         for j in range(len(p)):
             d = np.zeros(len(p))
@@ -149,17 +233,18 @@ def fit(P, uv, size, C0, T0, f0):
                 break
         if np.linalg.norm(step) < 1e-10 or lam > 1e9:
             break
-    return p, res(p).reshape(-1, 2)
+    return unpack(p), res(p).reshape(-1, 2)
 
 
 # ---------------------------------------------------------------------------
 # model edges seen from the camera (z-buffered)
 # ---------------------------------------------------------------------------
 
-def model_mesh(variant):
+def model_mesh(variant, elev=0.0):
     import bpy
     import build as B
     parts, cols, mats, piv = B.build(variant)
+    B.pose(piv, 0.0, elev)
     dg = bpy.context.evaluated_depsgraph_get()
     V, F, E = [], [], []
     off = 0
@@ -264,23 +349,64 @@ def main(key, refs, outdir, render=False):
     names = [p[0] for p in cfg["points"]]
     P = np.array([p[1]() for p in cfg["points"]], float) / 1000.0
     uv = np.array([p[2] for p in cfg["points"]], float)
+    # points on the elevating mass (muzzle ...) are tagged "gun"; the barrel
+    # elevation is fitted with the camera
+    on_gun = np.array([len(p) > 3 and p[3] == "gun" for p in cfg["points"]])
     C0 = np.array(cfg.get("cam0", (9.0, -7.5, 3.5)))
     T0 = np.array(cfg.get("target0", (1.0, 0.0, 1.8)))
-    params, res = fit(P, uv, size, C0, T0, cfg.get("f0", size[0] * 1.5))
+    free_pp = cfg.get("free_pp", False)
+    dist = cfg.get("distortion", False)
+    cam, res = fit(P, uv, size, C0, T0, cfg.get("f0", size[0] * 1.5), on_gun, free_pp=free_pp, dist=dist)
     rms = float(np.sqrt((res ** 2).sum(axis=1).mean()))
+    if rms > 10.0:
+        # the first guess fell into a wrong minimum: restart from cameras
+        # spread round the mount (azimuth, elevation, distance) and keep the
+        # best
+        best = (rms, cam, res) if math.exp(3.05) < cam["f"] < math.exp(11.95) else (1e9, cam, res)
+        for az in range(0, 360, 30):
+            for el in (5, 20, 35):
+                for rng in (8.0, 15.0, 35.0, 80.0):
+                    a, e = math.radians(az), math.radians(el)
+                    C = T0 + rng * np.array([math.cos(e) * math.cos(a), math.cos(e) * math.sin(a), math.sin(e)])
+                    for f0 in (size[0] * 0.6, size[0] * 1.2, size[0] * 3.0, size[0] * 8.0):
+                        try:
+                            cr, rr = fit(P, uv, size, C, T0, f0, on_gun, free_pp=free_pp, dist=dist)
+                        except (np.linalg.LinAlgError, OverflowError, ValueError):
+                            continue
+                        r = float(np.sqrt((rr ** 2).sum(axis=1).mean()))
+                        # a focal length stuck at the clamp of the log-f
+                        # parameter is not a camera
+                        if not math.exp(3.05) < cr["f"] < math.exp(11.95):
+                            continue
+                        if r < best[0]:
+                            best = (r, cr, rr)
+        rms, cam, res = best
+    elev, cx, cy, k1 = float(cam["elev"]), float(cam["cx"]), float(cam["cy"]), float(cam["k1"])
+    params = np.concatenate([[cam["f"]], cam["rvec"], cam["C"]])
+    if on_gun.any():
+        print(f"[photo] {key}: barrel elevation {elev:.2f} deg (fitted with the camera)")
+        P = P.copy()
+        P[on_gun] = elevate(P[on_gun], elev)
+    if dist:
+        print(f"[photo] {key}: radial distortion k1 = {k1:+.3f}")
+    if free_pp:
+        print(f"[photo] {key}: principal point ({cx:.0f}, {cy:.0f}) px, image centre ({size[0] / 2:.0f}, "
+              f"{size[1] / 2:.0f})")
     f = params[0]
     print(f"[photo] {key}: f = {f:.0f} px, camera at {params[4:7].round(3)}, rms {rms:.2f} px")
+    if cfg.get("qualitative"):
+        print(f"[photo] {key}: qualitative only (the points do not fit one camera; see PHOTOS)")
     # scale: px per mm at the gunhouse (for the residual in mm)
-    _, zc = project(params, P, size[0] / 2, size[1] / 2)
+    _, zc = project(params, P, cx, cy, k1)
     mm_per_px = zc / f * 1000.0
     rows = []
-    for nm, r, s in zip(names, res, mm_per_px):
+    for nm, r, s, g in zip(names, res, mm_per_px, on_gun):
         rows.append({"point": nm, "du": float(r[0]), "dv": float(r[1]), "px": float(np.hypot(*r)),
-                     "mm": float(np.hypot(*r) * s)})
+                     "mm": float(np.hypot(*r) * s), "on_gun": bool(g)})
         print(f"   {nm:24s} {np.hypot(*r):5.1f} px  ~{np.hypot(*r) * s:5.0f} mm")
     # edges over the photo
-    V, F, E, parts = model_mesh(cfg["variant"])
-    Vs, z = project(params, V, size[0] / 2, size[1] / 2)
+    V, F, E, parts = model_mesh(cfg["variant"], elev)
+    Vs, z = project(params, V, cx, cy, k1)
     zb = zbuffer(Vs, z, F, size)
     C = params[4:7]
     sil = silhouette_edges(V, F, C)
@@ -289,17 +415,19 @@ def main(key, refs, outdir, render=False):
     draw_edges(img, Vs, z, zb, E, (0, 90, 255), 1)
     draw_edges(img, Vs, z, zb, sil, (255, 0, 0), 2)
     d = ImageDraw.Draw(img)
-    pr, _ = project(params, P, size[0] / 2, size[1] / 2)
+    pr, _ = project(params, P, cx, cy, k1)
     for (u, v), (pu, pv) in zip(uv, pr):
         d.ellipse((u - 4, v - 4, u + 4, v + 4), outline=(0, 160, 0), width=2)
         d.line((u, v, pu, pv), fill=(0, 160, 0), width=2)
     img.save(os.path.join(outdir, f"{key}_edges.jpg"), quality=92)
     out = {"key": key, "file": cfg["file"], "focal_px": float(f), "camera_m": params[4:7].tolist(),
-           "rvec": params[1:4].tolist(), "rms_px": rms, "points": rows}
+           "rvec": params[1:4].tolist(), "rms_px": rms, "elevation_deg": elev, "principal_point": [cx, cy], "k1": k1,
+           "qualitative": bool(cfg.get("qualitative", False)), "points": rows}
     with open(os.path.join(outdir, f"{key}_fit.json"), "w") as fh:
         json.dump(out, fh, indent=1, ensure_ascii=False)
     if render:
-        render_from(params, size, cfg["variant"], os.path.join(outdir, f"{key}_render.png"))
+        render_from(params, size, cfg["variant"], os.path.join(outdir, f"{key}_render.png"),
+                    light=cfg.get("light", "sun"), pp=(cx, cy))
         r = Image.open(os.path.join(outdir, f"{key}_render.png")).convert("RGB")
         pair = Image.new("RGB", (size[0] * 2, size[1]), "white")
         pair.paste(photo, (0, 0))
@@ -308,12 +436,16 @@ def main(key, refs, outdir, render=False):
     return out
 
 
-def render_from(params, size, variant, path, samples=48):
-    """Cycles render of the model from the fitted camera."""
+def render_from(params, size, variant, path, samples=48, light="sun", pp=None):
+    """Cycles render of the model from the fitted camera, under the sky of
+    the photo ("overcast": CIE overcast sky, no sun)."""
     import bpy
     from mathutils import Matrix, Vector
     import scene
-    scene.setup()
+    if bpy.data.objects.get("Cam_front34_stbd") is None:
+        scene.setup()
+    if light == "overcast":
+        scene.setup_overcast()
     f, rv, C = params[0], params[1:4], params[4:7]
     R = rodrigues(rv)
     cam = bpy.data.objects["Cam_front34_stbd"]
@@ -321,6 +453,11 @@ def render_from(params, size, variant, path, samples=48):
     cam.data.sensor_fit = "HORIZONTAL"
     cam.data.sensor_width = 36.0
     cam.data.lens = f * 36.0 / size[0]
+    # principal point away from the image centre (cropped photo): lens shift,
+    # in units of the larger image side
+    cx, cy = pp if pp is not None else (size[0] / 2, size[1] / 2)
+    cam.data.shift_x = (size[0] / 2 - cx) / max(size)
+    cam.data.shift_y = (cy - size[1] / 2) / max(size)
     m = Matrix([list(R.T[i]) for i in range(3)])
     cam.matrix_world = Matrix.Translation(Vector(C)) @ m.to_4x4()
     sc = bpy.context.scene

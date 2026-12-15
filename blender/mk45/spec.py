@@ -1,7 +1,7 @@
 """Dimensions, outlines, positions and colours of the Mk 45 5-inch gun mount,
 Mod 4 (JMSDF) and Mod 2 (USN Arleigh Burke Flight I/II).
 
-Sources and how each number was read are in models/mk45/reference/README.md
+Sources and how each number was read are in models/mk45/REFERENCES.md
 (D1 = BAE/NavWeaps install drawing of the Mod 4, D2 = the Mod 0-2 drawing,
 J*/USN photos).  Values in the tables are millimetres; mm() converts.
 
@@ -26,7 +26,7 @@ ELEV_RANGE = (-15.0, 65.0)   # degrees
 TRAIN_RANGE = (-170.0, 170.0)
 
 # ---------------------------------------------------------------------------
-# Mod 4 gunhouse (D1 side/plan/front views, 13.9 mm/px; see README 3.4)
+# Mod 4 gunhouse (D1 side/plan/front views, 13.9 mm/px; see REFERENCES.md 3.4)
 # Named vertices of the faceted shield, port half (Y >= 0); mirrored to
 # starboard.  'measured' = read from the drawing, 'derived' = put on a facet
 # plane fixed by measured points.
@@ -65,8 +65,12 @@ M4_SLOT_FLOOR = 1510.0
 M4_SLOT_BACK = -334.0       # back wall of the gun port (plan)
 
 # doors and fittings (side view rectangle, photos J1/J3/J4, seaforces)
-M4_DOOR = {"x0": -589.0, "x1": 418.0, "z0": 605.0, "z1": 2029.0}   # on both side faces (USN); JMSDF starboard confirmed
-M4_LOUVER = {"half": 410.0, "z0": 548.0, "z1": 1279.0}              # front lower face, 2 slots
+# door: x and top from D1; bottom from photos (J1 and seaforces -034 both show
+# ~90-100 mm from the door to the shield bottom, the sketch D1 shows 188 mm)
+M4_DOOR = {"x0": -589.0, "x1": 418.0, "z0": 515.0, "z1": 2029.0}   # on both side faces (USN); JMSDF starboard confirmed
+# louver door: size from photos (J1 and DVIDS 1814239 give 874-955 mm wide
+# against the front face; the sketch D1 draws 820 mm), 2 slots
+M4_LOUVER = {"half": 442.0, "z0": 525.0, "z1": 1310.0}
 
 # training base under the shield (D1 side + front view, photos)
 M4_BASE = {
@@ -79,17 +83,38 @@ M4_BASE = {
 M4_GUN = {
     "length": 7874.0,              # fact (310 in)
     "breech_x": -228.6,            # muzzle 7645.4 - 7874
-    "port_shield": {"x": 300.0, "r_out": 470.0, "r_in": 150.0, "t": 90.0},
+    # gun-port shield (drum about the trunnion axis), J1 with the fitted
+    # camera: the bolted arcs either side fit R 950 (top of arc v 125 px,
+    # R 950 -> 122, R 850 -> 135); the darker middle between them tops out
+    # at v 130-134 (R 860-880) and the fan fitting on the cradle (centre
+    # v 207, top v 185, centred in the front view, asahi) must sit behind
+    # x 650-750, so the middle is recessed: R 850 between bands of R 950.
+    # A dark circular opening round the cradle: lower edge at v 315 ->
+    # r 450 about the bore axis.  (Photo estimates, +-75 mm.)
+    "port_shield": {"R": 950.0, "Rc": 850.0, "band": 60.0, "r_open": 450.0, "x_back": 560.0,
+                    "flange_r": 290.0},
+    # fan-shaped fitting on top of the cradle (J1/J4/asahi): housing with a
+    # rounded top and five ribs on its front face, a lug on top
+    "fitting": {"x0": 620.0, "x1": 760.0, "z": 2500.0, "w": 300.0, "h": 320.0},
     "cradle": {"r": 174.0, "x0": 250.0, "x1": 1704.0},
     "sleeve": {"r": 144.0, "x0": 1704.0, "x1": 2399.0, "collar_r": 158.0, "collar_w": 60.0},
     # outer radius along X (taper), measured +-7 mm
     "tube": [(2399.0, 123.0), (3200.0, 116.0), (5000.0, 101.0), (7580.0, 88.0)],
     "muzzle": {"x0": 7580.0, "r": 92.0},
-    "boot": {"x0": 1500.0, "x1": 2330.0, "r0": 200.0, "r1": 152.0, "folds": 7},   # fabric, J1/J4
+    # fabric boot: ends read from J1 with the fitted camera (rings projected
+    # every 250 mm: starts 1,350-1,500, ends 2,330-2,450); crumpled, not
+    # pleated (J1/J4), so "crumple" is the amplitude of irregular folds (mm)
+    "boot": {"x0": 1400.0, "x1": 2400.0, "r0": 200.0, "r1": 152.0, "crumple": 14.0},
+    # square end plates either side of the cradle front, 4 bolts and a round
+    # boss (J1/J4 starboard, asahi port side).  Position from J1 with the
+    # fitted camera (plate seen at u 391-420, v 246-279 px; the model plate
+    # projects to 392-418, 246.6-277.7); depth along the line of sight is
+    # set by J4, where the plate sits where the boot starts.
+    "end_plate": {"x": 1260.0, "y": 290.0, "w": 220.0, "h": 240.0, "t": 30.0, "boss_r": 50.0},
 }
 
 # ---------------------------------------------------------------------------
-# Mod 2 gunhouse (D2, 18.17 mm/px; README 3.5).  Rounded "helmet": lofted
+# Mod 2 gunhouse (D2, 18.17 mm/px; REFERENCES.md 3.5).  Rounded "helmet": lofted
 # from horizontal sections fitted to the side, front and plan views.
 # ---------------------------------------------------------------------------
 M2 = {
@@ -137,28 +162,40 @@ M2_GUN = {
     "sleeve": {"r": 150.0, "x0": 1300.0, "x1": 1750.0, "collar_r": 160.0, "collar_w": 50.0},
     "tube": [(1750.0, 135.0), (2600.0, 126.0), (4500.0, 110.0), (6570.0, 97.0)],
     "muzzle": {"x0": 6570.0, "r": 100.0},
-    "boot": {"x0": 1000.0, "x1": 1690.0, "r0": 205.0, "r1": 168.0, "folds": 0},    # rubber, smooth
+    "boot": {"x0": 1000.0, "x1": 1690.0, "r0": 205.0, "r1": 168.0, "crumple": 0.0},  # rubber, smooth
 }
 
 # ---------------------------------------------------------------------------
-# colours (sRGB 0-255) and roughness (README 4)
+# colours (sRGB 0-255) and roughness (REFERENCES.md 4)
 # ---------------------------------------------------------------------------
 PAINT = {
     "jmsdf_n5": (121, 121, 121),        # Munsell N5 semi-gloss (MSDF spec)
     "haze_gray": (132, 138, 140),       # FS 26270 haze gray
-    "base_dark": (28, 30, 34),          # training ring / carriage (photos #0F0F13-#1E2227)
-    "slot_dark": (60, 63, 67),          # gun port interior (#3C3F43)
-    "boot_jmsdf": (81, 82, 84),         # fabric boot (#515254)
+    # barrel (JMSDF): J1 under overcast, barrel / side face against the same
+    # ratio in a render from the fitted camera: x1.21 (R, G) in linear light
+    # -> a lighter gray than N5 (photo estimate, +-10 %)
+    "barrel_jmsdf": (132, 132, 132),
+    "slot_dark": (60, 63, 67),          # gun port floor and back (#3C3F43)
+    # fabric boot: J1, same comparison: x1.41 of the first estimate
+    # (104, 101, 96), the hue from boot / barrel ratios R 0.69 G 0.65 B 0.61
+    # -> light warm gray canvas.  (#515254 read before was a fold shadow.)
+    "boot_jmsdf": (123, 119, 113),
     "boot_usn": (24, 24, 26),           # black rubber boot
     "gap": (20, 21, 23),                # door seams, louver slots
     "tampion_face": (22, 34, 70),       # JMSDF tampion: navy face
     "tampion_gold": (196, 160, 70),     # gold emblem / rim
     "bore": (12, 12, 12),
 }
+# The carriage and stand under the gunhouse are painted like the shield: in
+# J1 (overcast) the shadowed skirt is 0.16-0.22 of the side face in linear
+# light; a render with the shield paint gives 0.18-0.20, with near-black
+# 0.03-0.04.  USN -034 (low sun) also shows a gray stand.  (Asahi and J3/J4
+# look darker there; shadow under the overhang, or ships differ.)
 ROUGH = {"paint": 0.45, "base": 0.55, "boot_fabric": 0.9, "boot_rubber": 0.7}
 
 VARIANTS = {
-    # key: (mod, paint, boot, tampion)
-    "mod4": ("mod4", "jmsdf_n5", "boot_jmsdf", True),
-    "mod2": ("mod2", "haze_gray", "boot_usn", False),
+    "mod4": {"mod": "mod4", "paint": "jmsdf_n5", "barrel": "barrel_jmsdf", "base": "jmsdf_n5",
+             "boot": "boot_jmsdf", "tampion": True},
+    "mod2": {"mod": "mod2", "paint": "haze_gray", "barrel": "haze_gray", "base": "haze_gray",
+             "boot": "boot_usn", "tampion": False},
 }

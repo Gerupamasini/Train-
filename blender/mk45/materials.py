@@ -1,6 +1,6 @@
 """Materials of the Mk 45 (glTF-ready principled BSDF, no procedural nodes):
-semi-gloss paint (JMSDF Munsell N5 or USN haze gray), the dark training
-base, the gun-port interior, the boot, seams and the tampion."""
+semi-gloss paint (JMSDF Munsell N5 or USN haze gray), the barrel, the
+painted training base, the gun-port floor, the boot, seams and the tampion."""
 import spec as S
 from lib import bl
 
@@ -10,11 +10,12 @@ def c(name):
 
 
 def build(variant):
-    mod, paint, boot, _ = S.VARIANTS[variant]
+    v = S.VARIANTS[variant]
+    boot = v["boot"]
     m = {}
-    m["paint"] = bl.principled("Mk45_Paint", c(paint), S.ROUGH["paint"], 0.0, srgb=True)
-    m["barrel"] = bl.principled("Mk45_Barrel", c(paint), S.ROUGH["paint"] - 0.05, 0.0, srgb=True)
-    m["base"] = bl.principled("Mk45_Base", c("base_dark"), S.ROUGH["base"], 0.2, srgb=True)
+    m["paint"] = bl.principled("Mk45_Paint", c(v["paint"]), S.ROUGH["paint"], 0.0, srgb=True)
+    m["barrel"] = bl.principled("Mk45_Barrel", c(v["barrel"]), S.ROUGH["paint"] - 0.05, 0.0, srgb=True)
+    m["base"] = bl.principled("Mk45_Base", c(v["base"]), S.ROUGH["base"], 0.0, srgb=True)
     m["slot"] = bl.principled("Mk45_PortInterior", c("slot_dark"), 0.6, 0.0, srgb=True)
     rough = S.ROUGH["boot_fabric"] if boot == "boot_jmsdf" else S.ROUGH["boot_rubber"]
     m["boot"] = bl.principled("Mk45_Boot", c(boot), rough, 0.0, srgb=True)
