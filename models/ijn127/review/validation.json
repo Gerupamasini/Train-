@@ -1,0 +1,53 @@
+{
+  "ijn127_a.glb": {
+    "triangles": 7168,
+    "bytes": 220432,
+    "materials": 5,
+    "nodes": 60,
+    "blender_reimport": "PASS"
+  },
+  "ijn127_a_lod1.glb": {
+    "triangles": 4168,
+    "bytes": 146228,
+    "materials": 5,
+    "nodes": 48,
+    "blender_reimport": "PASS"
+  },
+  "ijn127_b2.glb": {
+    "triangles": 12656,
+    "bytes": 332024,
+    "materials": 5,
+    "nodes": 88,
+    "blender_reimport": "PASS"
+  },
+  "ijn127_b2_lod1.glb": {
+    "triangles": 8840,
+    "bytes": 246568,
+    "materials": 5,
+    "nodes": 76,
+    "blender_reimport": "PASS"
+  },
+  "ijn127_c.glb": {
+    "triangles": 12080,
+    "bytes": 318060,
+    "materials": 5,
+    "nodes": 88,
+    "blender_reimport": "PASS"
+  },
+  "ijn127_c_lod1.glb": {
+    "triangles": 7880,
+    "bytes": 227288,
+    "materials": 5,
+    "nodes": 76,
+    "blender_reimport": "PASS"
+  },
+  "ijn127_a.blend": {
+    "blender_reopen": "PASS"
+  },
+  "ijn127_b2.blend": {
+    "blender_reopen": "PASS"
+  },
+  "ijn127_c.blend": {
+    "blender_reopen": "PASS"
+  }
+}

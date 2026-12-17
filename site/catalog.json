@@ -132,6 +132,52 @@
         { "name": "真上", "orbit": "0deg 3deg auto" },
         { "name": "砲口部", "orbit": "35deg 78deg 8m", "target": "1.3m 2.2m 0m" }
       ]
+    },
+    {
+      "id": "ijn127",
+      "name": "三年式 12.7cm 連装砲",
+      "subtitle": "旧日本海軍駆逐艦・A型 / B型改二 / C型",
+      "kind": "艦船装備（外観模型）",
+      "description": "外観図・実艦写真・模型作例を参照して全形状を再制作した静的外観模型（v2）。A型の曲面裾と横断補強、B型改二の段差外装と角形窓、C型の低い屋根と丸窓を区別。寸法・塗装は外観近似。実測や動作機構は再現していません。",
+      "variants": [
+        {
+          "key": "a",
+          "name": "A型",
+          "note": "吹雪型・外観復元"
+        },
+        {
+          "key": "b2",
+          "name": "B型改二",
+          "note": "初春型・補強後外観図"
+        },
+        {
+          "key": "c",
+          "name": "C型",
+          "note": "陽炎型など・補強後外観図"
+        }
+      ],
+      "views": [
+        {
+          "name": "低い斜め前（模型資料に近い視点）",
+          "orbit": "50deg 80deg auto"
+        },
+        {
+          "name": "側面",
+          "orbit": "0deg 90deg auto"
+        },
+        {
+          "name": "正面",
+          "orbit": "90deg 85deg auto"
+        },
+        {
+          "name": "斜め後",
+          "orbit": "-35deg 65deg auto"
+        },
+        {
+          "name": "上面",
+          "orbit": "90deg 3deg auto"
+        }
+      ]
     }
   ]
 }
