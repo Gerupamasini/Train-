@@ -114,6 +114,26 @@
       ]
     },
     {
+      "id": "mk45",
+      "name": "Mk45 5 インチ砲 Mod 4 / Mod 2",
+      "subtitle": "海上自衛隊の Mod 4（62 口径）と、比べるための米海軍 Mod 2（54 口径）",
+      "kind": "艦載砲",
+      "description": "あたご型・あきづき型・あさひ型・まや型・もがみ型が積む 5 インチ砲。防盾の高さ 3,225.8 mm・幅 3,124.2 mm、旋回軸から砲口まで 7,645 mm（Mod 4）。据付図の三面図に重ねて外形を合わせ（外れは平均 3〜8 mm）、写真から逆算したカメラで扉・ルーバー・砲口部の中・ブーツの位置と色を確かめました。旋回と俯仰は別部品です。海自で Mod 2 を使っている資料は見つからなかったので、Mod 2 は米海軍の砲を手本にしています。",
+      "variants": [
+        { "key": "mod4", "name": "Mod 4（海上自衛隊・N5 灰色・砲口栓つき）", "note": "実物・現行" },
+        { "key": "mod2", "name": "Mod 2（米海軍・ヘイズグレー）", "note": "海自では未採用" }
+      ],
+      "views": [
+        { "name": "斜め前", "orbit": "45deg 75deg auto" },
+        { "name": "正面", "orbit": "90deg 87deg auto" },
+        { "name": "側面", "orbit": "0deg 88deg auto" },
+        { "name": "斜め後", "orbit": "-45deg 68deg auto" },
+        { "name": "背面", "orbit": "-90deg 87deg auto" },
+        { "name": "真上", "orbit": "0deg 3deg auto" },
+        { "name": "砲口部", "orbit": "35deg 78deg 8m", "target": "1.3m 2.2m 0m" }
+      ]
+    },
+    {
       "id": "ijn127",
       "name": "三年式 12.7cm 連装砲",
       "subtitle": "旧日本海軍駆逐艦・A型 / B型改二 / C型",
