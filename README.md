@@ -254,6 +254,7 @@ python3 blender/kiha101/render.py
 | `game/h8k2.glb` | ゲーム・Web 用 LOD0。艇体とは別部品の操縦席キャノピー（なめらかな曲面のガラスと枠）と内装、艇底のかつおぶし（波押さえ）、エンジン（複列 14 気筒）、動翼の分割、プロペラの回転軸つき |
 | `game/h8k2_lod1.glb` | 内装・エンジン内部を除いて間引いた軽量版 |
 | `print/h8k2_1-72_*.stl` / `h8k2_1-144_*.stl` | 3D プリント用（mm 単位、閉じた立体）。`airframe`（艇体・主翼・ナセル・尾翼・銃塔）、`canopy`（操縦席キャノピーとアストロドーム。艇体とは別部品）、`katsuobushi`（艇底の波押さえ 左右 2 本。別部品）、`floats`（翼端フロートと支柱）、`props`（プロペラ 1 基分。4 個プリント） |
+| `sections/h8k2_sections_1-30.dxf` | 胴体断面図（1/30、mm 単位、AutoCAD で編集できる線分）。機首・風防前端・主段の前後・後段の前後・尾部の 7 断面。画層 `HULL`（胴体外形）、`STRAKE`（かつおぶし）、`REF_PARTS`（主翼・風防・尾部の参考線）、`CENTER`、`DATUM`、`TEXT`。`_preview.svg` は確認用の絵 |
 | `renders/` | プレビュー画像 |
 | `REFERENCES.md` | 資料一覧、図面と写真の照合結果 |
 
@@ -335,6 +336,14 @@ python3 blender/h8k2/render.py
 
 `renders/` にプレビュー画像を描きます。
 
+```bash
+python3 blender/h8k2/sections.py
+```
+
+`sections/` に胴体断面図（DXF）を書き出します（`pip install ezdxf` が必要）。
+艇体の外形は `hull.py` の断面式（艇体のロフトの元）から計算し、図の上で曲線とのずれが 0.01 mm 以内の線分にしています。
+`--scale 72` で縮尺を、`--at 2.0,8.5` で断面の位置（`spec.py` の s、m）を変えられます。
+
 主なソース（`blender/h8k2/`）:
 
 - `spec.py`: 寸法、艇体の線図、窓・扉の位置、塗装の位置と色
@@ -347,6 +356,7 @@ python3 blender/h8k2/render.py
 - `interior.py`: 操縦席の内装
 - `texture.py`、`finish.py`: 塗装アトラスの生成、UV の配置、PBR マテリアル
 - `build.py`: 組み立て、`export.py`: 書き出し、`scene.py` / `render.py`: 表示とレンダー
+- `sections.py`: 胴体断面図（DXF）
 
 ### 3D プリントについて
 
