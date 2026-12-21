@@ -1,0 +1,21 @@
+{
+  "file": "models/gondola8/print/gondola8_1-200_onepiece.stl",
+  "scale": "1/200",
+  "nozzle_mm": 0.4,
+  "size_mm": [
+    10.25,
+    9.75,
+    21.25
+  ],
+  "min_z_mm": 0.0,
+  "volume_mm3": 980.9,
+  "triangles": 2550,
+  "non_manifold_edges": 0,
+  "overhang_limit_deg": 45.0,
+  "overhang_area_mm2": 0,
+  "overhang_islands": [],
+  "thin_limit_mm": 0.8,
+  "min_thickness_mm": 0.997,
+  "thin_area_mm2": 0,
+  "thin_islands": []
+}

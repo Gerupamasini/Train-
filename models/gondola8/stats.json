@@ -11,6 +11,12 @@
     "open_edges": 0,
     "bytes": 71952
   },
+  "gondola8_print200": {
+    "objects": 1,
+    "triangles": 2560,
+    "open_edges": 0,
+    "bytes": 73672
+  },
   "gondola8_red": {
     "objects": 21,
     "triangles": 6918,

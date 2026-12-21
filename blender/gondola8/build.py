@@ -3,6 +3,10 @@
   variant 'red' | 'blue' | 'silver'  : body paint
   lite=True                          : the light LOD1 (coarser corners and
                                        tubes, no window recess, no small fittings)
+  printing=True                      : the 1/200 print version (spec.PRINT):
+                                       thick hanger with 45 deg runs, one grip
+                                       block on a wedge, 0.3 mm window recess,
+                                       V-groove door outline, bottom chamfer
 
 Hierarchy (pivots for the game asset):
   Gondola8 (root, origin = haul rope axis at the grip)
@@ -43,20 +47,21 @@ def empty(name, coll, loc, parent=None, size=0.5):
     return e
 
 
-def build(variant="red", lite=False, reset=True):
+def build(variant="red", lite=False, reset=True, printing=False):
     if reset:
         bl.reset_scene()
+    mode = "print" if printing else ("lod1" if lite else "lod0")
     mats = M.build(variant)
     root_c = bl.collection("Gondola8")
     cols = {k: bl.collection(f"Gondola8_{k}", root_c) for k in GROUPS}
 
     swing_parts = {}
-    swing_parts.update(cabin.build(cols["Cabin"], mats, lite))
-    swing_parts.update(hanger.build(cols["Hanger"], mats, lite))
+    swing_parts.update(cabin.build(cols["Cabin"], mats, mode))
+    swing_parts.update(hanger.build(cols["Hanger"], mats, mode))
     down = Matrix.Translation((0.0, 0.0, -S.ROPE_Z))     # cabin frame -> rope frame
     for o in swing_parts.values():
         bl.transform_mesh(o, down)
-    fixed_parts = grip.build(cols["Grip"], mats, lite)
+    fixed_parts = grip.build(cols["Grip"], mats, mode)
 
     root = empty("Gondola8", root_c, (0, 0, 0), size=0.8)
     swing = empty("Swing", root_c, S.SWING_PIVOT, root)
@@ -90,7 +95,7 @@ if __name__ == "__main__":
     import time
     t = time.time()
     v = sys.argv[-1] if sys.argv[-1] in S.VARIANTS else "red"
-    parts, cols, mats, piv = build(v)
+    parts, cols, mats, piv = build(v, printing="--print" in sys.argv)
     print("[gondola8]", v, "built", len(parts), "objects in", round(time.time() - t, 1), "s")
     nt = sum(sum(len(p.vertices) - 2 for p in o.data.polygons) for o in parts.values())
     print("[gondola8] tris", nt)

@@ -1,12 +1,31 @@
 """Detachable grip and carriage on the haul rope (rope frame: rope axis on
 Y = 0, Z = 0): rope piece, jaws round the rope, spring body, carriage with
 two running wheels, friction plate for the station tyres, the swing pivot
-pin and the grip-opening lever with its roller."""
+pin and the grip-opening lever with its roller.
+
+mode 'print': one block for the 1/200 print (spec.GRIP_PRINT): a 1.0 mm
+rope stub as long as the block on a grip head that narrows down to the
+hanger in a wedge, so nothing overhangs."""
 import spec as S
 from lib import bl
 
 
-def build(coll, mats, lite=False):
+def build_print(coll, mats):
+    G = S.GRIP_PRINT
+    L = G["length"]
+    y0, y1 = G["y"]
+    parts = {}
+    parts["HaulRope"] = bl.cyl("HaulRope", coll, G["rope_r"], L, (0, 0, 0), axis="X", seg=24,
+                               mat=mats["rope"])
+    secs = [(z, sx or L, sy or (y1 - y0)) for z, sx, sy in G["sections"]]
+    parts["GripHead"] = bl.rect_loft("GripHead", coll, secs, (0.0, (y0 + y1) / 2), mats["steel"])
+    return parts
+
+
+def build(coll, mats, mode="lod0"):
+    if mode == "print":
+        return build_print(coll, mats)
+    lite = mode == "lod1"
     G = S.GRIP
     seg = 10 if lite else 20
     parts = {}

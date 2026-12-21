@@ -1,8 +1,14 @@
 """Hanger of the gondola: a round tube in the YZ plane (cabin frame) that
 leaves the grip carriage sideways to the door side, drops, and swings back
 under the rope to the roof mount; plus the clevis block that joins it to
-the carriage on the swing pivot."""
+the carriage on the swing pivot.
+
+mode 'print': a 1.2 mm tube (1/200) through spec.HANGER_PRINT corners,
+vertical and 45 deg runs joined by fillets, so it prints without supports;
+it ends inside the grip wedge (no clevis)."""
 import math
+
+from mathutils import Vector
 
 import spec as S
 from lib import bl
@@ -31,9 +37,41 @@ def path(lite=False):
     return [(0.0, y, z) for y, z in pts]
 
 
-def build(coll, mats, lite=False):
-    H = S.HANGER
+def fillet_path(corners, r, n=8):
+    """Polyline through corner points (Y, Z) with each inner corner rounded
+    by a fillet of radius r."""
+    P = [Vector(c) for c in corners]
+    out = [P[0]]
+    for i in range(1, len(P) - 1):
+        d1 = (P[i] - P[i - 1]).normalized()
+        d2 = (P[i + 1] - P[i]).normalized()
+        turn = math.acos(max(-1.0, min(1.0, d1.dot(d2))))
+        if turn < 1e-6:
+            out.append(P[i])
+            continue
+        t = r * math.tan(turn / 2)
+        a = P[i] - d1 * t
+        left = d1.x * d2.y - d1.y * d2.x > 0                 # turning counter-clockwise
+        nrm = Vector((-d1.y, d1.x)) if left else Vector((d1.y, -d1.x))
+        c = a + nrm * r
+        a0 = math.atan2(a.y - c.y, a.x - c.x)
+        sweep = turn if left else -turn
+        for k in range(n + 1):
+            ang = a0 + sweep * k / n
+            out.append(Vector((c.x + r * math.cos(ang), c.y + r * math.sin(ang))))
+    out.append(P[-1])
+    return [(0.0, p.x, p.y) for p in out]
+
+
+def build(coll, mats, mode="lod0"):
     parts = {}
+    if mode == "print":
+        H = S.HANGER_PRINT
+        parts["Hanger"] = bl.curve_mesh("Hanger", coll, fillet_path(H["corners"], H["fillet"]), H["r"],
+                                        mats["steel"], res=16, smooth=50.0, weld=True)
+        return parts
+    lite = mode == "lod1"
+    H = S.HANGER
     parts["Hanger"] = bl.curve_mesh("Hanger", coll, path(lite), H["r"], mats["steel"],
                                     res=8 if lite else 16, smooth=50.0, weld=True)
     px, py, pz = S.SWING_PIVOT

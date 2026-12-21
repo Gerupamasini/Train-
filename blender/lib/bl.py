@@ -115,6 +115,23 @@ def box_minmax(name, coll, mn, mx, mat=None, bevel=0.0, seg=2, smooth=40.0):
     return box(name, coll, s, c, mat, bevel, seg, smooth)
 
 
+def rect_loft(name, coll, sections, center=(0.0, 0.0), mat=None, smooth=0.0):
+    """Closed solid lofted through horizontal rectangles [(z, sx, sy)]
+    (bottom to top), all centred on center (x, y)."""
+    bm = bmesh.new()
+    cx, cy = center
+    loops = [[bm.verts.new((cx + px * sx / 2, cy + py * sy / 2, z))
+              for px, py in ((-1, -1), (1, -1), (1, 1), (-1, 1))] for z, sx, sy in sections]
+    bm.faces.new(list(reversed(loops[0])))
+    bm.faces.new(loops[-1])
+    for b, t in zip(loops[:-1], loops[1:]):
+        for i in range(4):
+            j = (i + 1) % 4
+            bm.faces.new((b[i], b[j], t[j], t[i]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return from_bm(name, bm, coll, mat, smooth)
+
+
 def _axis_matrix(axis):
     if axis == "X":
         return Matrix.Rotation(math.radians(90), 3, "Y")

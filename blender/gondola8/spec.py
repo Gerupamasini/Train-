@@ -152,3 +152,78 @@ VARIANTS = {
     "blue": {"paint": "blue", "metal": 0.0},
     "silver": {"paint": "silver", "metal": 0.6},
 }
+
+# ===========================================================================
+# print version: 1/200, FDM with a 0.4 mm nozzle, printed upright in one
+# piece (cabin bottom on the bed), no supports.
+#
+# At 1/200 the display model is too fine for a 0.4 mm nozzle (hanger 0.55 mm,
+# rope 0.26 mm, door seams 0.06 mm, window recess 0.06 mm), so the print
+# version changes these (sizes in mm on the print; pm() gives metres on the
+# model):
+#   - hanger tube 1.2 mm thick (3 lines), drawn with 45 deg slopes instead of
+#     the horizontal runs, so nothing overhangs more than 45 deg
+#   - grip and carriage as one block on a 45 deg wedge, rope as a 1.0 mm stub
+#     as long as the grip (no cantilever); no wheels, levers or rollers
+#   - windows recessed 0.3 mm with 45 deg walls, all round (no corner pillars)
+#   - door outline as V grooves 0.5 mm wide below the windows and 0.5 mm ribs
+#     between the door glass and the side glass
+#   - a 0.3 mm 45 deg chamfer round the bottom (bed side, against the
+#     elephant's foot) instead of the rounded bumper
+# ===========================================================================
+PRINT = {
+    "scale": 200,
+    "nozzle": 0.4,
+    "rod": 1.2,              # hanger tube diameter
+    "recess": 0.3,           # window recess depth (45 deg walls)
+    "groove_w": 0.5,         # door groove width at the surface
+    "groove_d": 0.2,         # door groove depth (45 deg walls)
+    "chamfer": 0.3,          # bottom chamfer
+    "rope": 1.0,             # rope stub diameter
+    "overhang_deg": 45.0,    # steepest overhang allowed (from vertical)
+}
+
+
+def pm(mm):
+    """Millimetres on the print -> metres on the model."""
+    return mm * PRINT["scale"] / 1000.0
+
+
+def _print_body():
+    c = pm(PRINT["chamfer"])
+    z1, a1, b1, r1 = next(r for r in BODY if r[0] >= 0.15)
+    return [(0.0, a1 - c, b1 - c, r1 - c), (c, a1, b1, r1)] + [r for r in BODY if r[0] >= z1]
+
+
+BODY_PRINT = _print_body()
+Z_PRINT = {"bumper": 0.0, "groove0": pm(PRINT["chamfer"] + 0.7), "belt": Z["belt"], "glass0": Z["glass0"],
+           "glass1": Z["glass1"], "roof": Z["roof"]}
+DOOR_PRINT = {"half": DOOR["half"], "seam": pm(PRINT["groove_w"]), "frame": 0.0, "post": 0.0}
+# corner steps wider than the window recess (no slivers where it is inset)
+CORNER_DEG["print"] = (0.0, 22.5, 45.0, 67.5)
+GLASS_INSET_PRINT = {"thickness": pm(PRINT["recess"]), "depth": -pm(PRINT["recess"])}
+GROOVE_INSET_PRINT = {"thickness": pm(PRINT["groove_d"]), "depth": -pm(PRINT["groove_d"])}
+
+ROOF_PRINT = {
+    "mount": (0.46, 0.30, 0.10),
+    "boss_r": 0.14, "boss_h": 0.10,
+    "drive": (1.10, 0.20, 0.12), "drive_y": -0.74, "drive_z": 2.085,
+}
+
+# hanger: corner points (Y, Z, cabin frame) joined by fillets; every
+# straight run is vertical or at 45 deg
+HANGER_PRINT = {
+    "r": pm(PRINT["rod"]) / 2,
+    "fillet": 0.15,
+    "corners": [(0.0, 2.28), (0.0, 2.50), (-0.45, 2.95), (-0.45, 3.14), (-0.07, 3.52),
+                (-0.07, ROPE_Z - 0.38)],
+}
+
+# grip (rope frame): rope stub on a grip head block that narrows down to
+# the hanger in a wedge (sides 40 deg from vertical); the bottom of the
+# wedge is smaller than the hanger tube, so it has no face looking down
+GRIP_PRINT = {
+    "rope_r": pm(PRINT["rope"]) / 2, "length": 0.60,
+    "y": (-0.24, 0.10),
+    "sections": [(-0.55, 0.16, 0.16), (-0.30, None, None), (0.0, None, None)],   # None = full size
+}
