@@ -1,0 +1,38 @@
+{
+  "gondola8_blue": {
+    "objects": 21,
+    "triangles": 6918,
+    "open_edges": 0,
+    "bytes": 173360
+  },
+  "gondola8_blue_lod1": {
+    "objects": 13,
+    "triangles": 2410,
+    "open_edges": 0,
+    "bytes": 71952
+  },
+  "gondola8_red": {
+    "objects": 21,
+    "triangles": 6918,
+    "open_edges": 0,
+    "bytes": 173360
+  },
+  "gondola8_red_lod1": {
+    "objects": 13,
+    "triangles": 2410,
+    "open_edges": 0,
+    "bytes": 71952
+  },
+  "gondola8_silver": {
+    "objects": 21,
+    "triangles": 6918,
+    "open_edges": 0,
+    "bytes": 173372
+  },
+  "gondola8_silver_lod1": {
+    "objects": 13,
+    "triangles": 2410,
+    "open_edges": 0,
+    "bytes": 71964
+  }
+}

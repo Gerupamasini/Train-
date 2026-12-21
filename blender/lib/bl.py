@@ -223,8 +223,9 @@ def revolve(name, coll, prof, center, axis="Y", seg=48, mat=None, smooth=30.0):
 
 
 def curve_mesh(name, coll, pts, radius, mat=None, res=6, bezier=False, closed=False,
-               smooth=50.0, fill_caps=True):
-    """Tube along a polyline (or smooth bezier through points)."""
+               smooth=50.0, fill_caps=True, weld=False):
+    """Tube along a polyline (or smooth bezier through points).
+    weld=True merges the cap vertices into the tube ends (closed solid)."""
     cu = bpy.data.curves.new(name + "_cu", "CURVE")
     cu.dimensions = "3D"
     cu.bevel_depth = radius
@@ -250,6 +251,13 @@ def curve_mesh(name, coll, pts, radius, mat=None, res=6, bezier=False, closed=Fa
     me.name = name
     bpy.data.objects.remove(tmp)
     bpy.data.curves.remove(cu)
+    if weld:
+        bm = bmesh.new()
+        bm.from_mesh(me)
+        bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-6)
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        bm.to_mesh(me)
+        bm.free()
     ob = bpy.data.objects.new(name, me)
     coll.objects.link(ob)
     if mat is not None:
