@@ -3,9 +3,10 @@
   python3 blender/e4/verify.py
 
 1. 書き出した GLB: 数値の異常、法線の長さ、裏返った面の割合
-2. 寸法: 公表値との差（GLB の頂点から測る）
+2. 寸法: 目標値（公表値。台車中心間と軸距は標準値）との差
 3. 外板: GLB の塗装面が、写真計測で決めた曲面 (hull.py) からどれだけ離れているか
-4. 写真: 曲面・カメラと、写真で読み取った点との差（photo.py）
+4. 室内: 内装と座席が、外板の外や台車の空間へはみ出していないか
+5. 写真: 曲面・カメラと、写真で読み取った点との差（photo.py）
 問題があれば終了コード 1 を返す。
 """
 import json
@@ -102,6 +103,31 @@ def check_skin(g):
     return p99 > 1.5
 
 
+def check_interior(g):
+    """内装と座席の三角形を細かく刻んだ点が、外板の内側で、台車の空間の外にあるか"""
+    h, pts = hull.load(), []
+    prims = {}
+    for name, _mat, P, _N, I in g.prims():
+        prims.setdefault(name, []).append((P, I))
+    w = np.array([(i, j, 12 - i - j) for i in range(13) for j in range(13 - i)]) / 12
+    for n in g.j["nodes"]:
+        if "mesh" in n and n["name"].startswith(("Interior", "Seat")):
+            assert not set(n) & {"rotation", "scale", "matrix"}, n["name"]
+            t = n.get("translation", (0, 0, 0))
+            for P, I in prims[g.j["meshes"][n["mesh"]]["name"]]:
+                P = P + [t[0], -t[2], t[1]]
+                size = np.ptp(P[I], axis=1).max(1)
+                pts += [P, (w @ P[I[size > .15]]).reshape(-1, 3)]
+    p = np.concatenate(pts)
+    d = S.X_TIP - p[:, 0]
+    out = -h.inside(d, p[:, 1], p[:, 2]).min() * 1000
+    well = np.zeros(len(p), bool)
+    for a in (S.ARCH_F, S.ARCH_R):
+        well |= (d > a[0][0]) & (d < a[-1][0]) & (p[:, 2] < 1.14)
+    print(f"  調べた点 {len(p)}  外板の外へ {max(out, 0):.1f} mm  台車の空間の中 {int(well.sum())} 点" + (f"（d {d[well].min():.2f}〜{d[well].max():.2f} m）" if well.any() else ""))
+    return out > 0 or well.any()
+
+
 if __name__ == "__main__":
     fail = 0
     print("GLB")
@@ -115,6 +141,8 @@ if __name__ == "__main__":
     fail += check_size(first)
     print("外板と計測した曲面")
     fail += check_skin(first)
+    print("室内")
+    fail += check_interior(first)
     print("計測した曲面と写真")
     photo.report(np.array(photo.PH["solution"]))
     print("問題なし" if not fail else f"問題 {fail} 件")

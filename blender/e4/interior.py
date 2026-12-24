@@ -20,7 +20,7 @@ X = lambda d: S.X_TIP - d
 WALL, WALL_CAB = .095, .055                     # 外板から内張りまで
 D_CAB, D_CREW, D_STAIR = 7.05, 8.72, 10.15      # 運転室の後ろの壁、乗務員室の後ろの壁、前の出入り台の後ろの壁
 D_SAL = (11.32, 17.82)                          # 客室
-D_REAR = 19.95                                  # 後ろの出入り台の前の壁
+D_REAR = 19.58                                  # 後ろの出入り台の前の壁。台車の空間（19.66 から）より前に置く
 Z_CAB = 1.80
 Z_CEIL_LOW, Z_CEIL_UP, Z_CEIL_ENT = 2.31, 4.34, 3.58
 ROWS_UP = [12.42 + 1.16 * i for i in range(5)]
@@ -52,8 +52,10 @@ def lining(b, soup):
         sh.wall(soup, c, c, -.03 if i < 6 else -.07, -WALL - .002, "reveal")
     scr = b.loops["screen"]
     cut(sh.pt(b.clip(sh.uv(scr))), False)
-    for d in (D_CAB,):
+    for d in (D_CAB, D_STAIR, D_REAR):                                # 床の高さが変わる所
         patch.line(sh.uv(np.array([(d, 0.0), (d, .86)])))
+    for d0, d1 in ((D_CAB, D_STAIR), (D_REAR, S.D_END - .06)):        # 出入り台の床のすぐ下で切る
+        patch.line(sh.uv(sh.side([(d, S.Z_FLOOR_ENT - .085) for d in np.linspace(d0 + .02, d1 - .02, 14)])))
     uv, tri = patch.triangulate()
     c = uv[tri].mean(1)
     keep = np.ones(len(c), bool)

@@ -2,6 +2,8 @@
 
   python3 blender/e4/photo.py            photos.json の解で、写真ごとの誤差を表示する
   python3 blender/e4/photo.py --solve    もう一度解き直して photos.json と shape.json を書き直す（約 10 秒）
+  python3 blender/e4/photo.py --holdout [写真 ...]    一つ抜き検証。写真を 1 枚ずつ外して解き直し、
+                                                      外した写真とのずれと、曲面の動きを表示する（約 1〜2 分）
 
 11 枚の写真で読み取った点と線（photos.json）に合うように、次の未知数を同時に最小二乗で決める。
   - hull.py の曲面の係数
@@ -195,13 +197,13 @@ def residual(x, st, only=None):
             continue
         obs = {a: v for a, v in PH["points"][k].items() if a.split(".")[0] in ix}
         c = cam(x, k)
-        out.append(("pt" + k, (project(c, PH["photos"][k]["size"], np.array([pt(a) for a in obs])) - np.array(list(obs.values()), float)).ravel()))
+        out.append(("pt" + k, (project(c, PH["photos"][k]["size"], np.array([pt(a) for a in obs])) - np.array(list(obs.values()), float)).ravel() * PH["photos"][k].get("points", 1.)))
         out.append(("lens" + k, np.array([c[7] / .06])))
     if only in CAMS:
         return out
     c = cam(x, "S1")
     obs = {a: v for a, v in PH["side_points"].items() if a.split(".")[0] in ix}
-    out.append(("ptS1", ((side_project(c, np.array([pt(a) for a in obs])) - np.array(list(obs.values()), float)) * 2.5).ravel()))
+    out.append(("ptS1", ((side_project(c, np.array([pt(a) for a in obs])) - np.array(list(obs.values()), float)) * 2.5).ravel() * PH["photos"]["S1"].get("points", 1.)))
     # レールと車輪の高さ、横の縮尺（台車中心間 17.5 m = 新幹線の標準値）
     a = side_project(c, np.array([[0, .753, 0], [0, -.753, 0], [5.63, .85, .455]]))[:, 1] - [257.5, 243.9, 241.5]
     out.append(("datum", a * [1.5, .4, .3]))
@@ -324,6 +326,93 @@ def solve(x, pool, it=15, mu=1e-3, tol=2e-3):
     return x
 
 
+# ---- 一つ抜き検証 ----------------------------------------------------------------
+class Serial:
+    """Pool の代わり。写真ごとに 1 プロセスを使うので、その中では並列にしない"""
+    map = staticmethod(lambda f, a: [f(q) for q in a])
+    imap_unordered = staticmethod(map)
+
+
+def skin(h, d, n=48):
+    """断面 d ごとに、中から外へたどって曲面上の点を求める（左半分）"""
+    q = h.params(d)
+    a = np.linspace(-.47, .5, n) * np.pi
+    D, A = [v.ravel() for v in np.meshgrid(d, a, indexing="ij")]
+    zc = np.repeat(q["zw"], n)
+    P = lambda t: np.stack([D, t * np.cos(A), zc + t * np.sin(A)], 1)
+    lo, hi = np.zeros(len(D)), np.full(len(D), 4.)
+    for _ in range(40):
+        m = .5 * (lo + hi)
+        s = F(h, P(m)) > 0
+        lo, hi = np.where(s, m, lo), np.where(s, hi, m)
+    return P(lo)
+
+
+def holdout(k):
+    """写真 k の線と点をすべて外して解き、その曲面のまま k のカメラだけを合わせる。
+    戻り値: 輪郭・帯・継ぎ目のずれ [画素]、倍率、曲面の動き [mm]（先端 8 m の中央値、95 %、最大、先端 2 m の 95 %、最大）"""
+    global CURVES
+    x0, ph, all_curves = np.array(PH["solution"]), PH["photos"][k], CURVES
+    w0 = ph["weight"]
+    ph["weight"], ph["points"] = 0., 0.
+    with open(os.devnull, "w") as null:
+        keep, sys.stdout = sys.stdout, null
+        x = solve(x0, Serial, it=10, tol=1e-3)
+        sys.stdout = keep
+    ph["weight"], ph["points"] = w0, 1.
+    # カメラだけを合わせる。ほかの写真にも写っている点だけを使う
+    CURVES = [c for c in all_curves if c[2] == k]
+    base = lambda a: a.split(".")[0]
+    src = {**PH["points"], "S1": PH["side_points"]}
+    seen = {base(a) for j in src if j != k for a in src[j]}
+    pts = {a: v for a, v in src[k].items() if base(a) in seen}
+    if k == "S1":
+        PH["side_points"] = pts
+    else:
+        PH["points"][k] = pts
+    i0, m = (iL, 7) if k == "S1" else (iC + 8 * CAMS.index(k), 8)
+    hs = [1e-7, 1e-3, 1e-1, 1e-3, 1e-2, 1e-2, 1e-3] if k == "S1" else [1e-4, 1e-5, 1e-5, 1e-5, 1e-3, 1e-3, 1e-3, 1e-3]
+    mine = {n for n, *_ in CURVES} | {"pt" + k, "lens" + k} | ({"datum", "scale"} if k == "S1" else set())
+    vec = lambda y, st: np.concatenate([e for n, e in residual(y, st, k) if n in mine])
+    rob = lambda r: np.sum(8 * (np.sqrt(1 + r * r / 4) - 1))
+    x[i0:i0 + m] = x0[i0:i0 + m]
+    mu, st = 1e-3, march(x)
+    r = vec(x, st)
+    for _ in range(25):
+        J = np.zeros((len(r), m))
+        for j in range(m):
+            y = x.copy()
+            y[i0 + j] += hs[j]
+            J[:, j] = (vec(y, st) - r) / hs[j]
+        w = (1 + r * r / 4) ** -.25
+        A, g = (J * w[:, None]).T @ (J * w[:, None]), (J * w[:, None]).T @ (r * w)
+        for _ in range(8):
+            y = x.copy()
+            y[i0:i0 + m] -= np.linalg.solve(A + mu * np.diag(np.diag(A)), g)
+            sy = march(y)
+            ry = vec(y, sy)
+            if rob(ry) < rob(r):
+                break
+            mu *= 10
+        else:
+            break
+        done = rob(r) - rob(ry) < 1e-4 * rob(r)
+        x, st, r, mu = y, sy, ry, mu * .1
+        if done:
+            break
+    R = dict(residual(x, st, k))
+    rms = lambda ts, f=1.: float(np.sqrt(np.mean(np.concatenate(v) ** 2))) * f / w0 if (v := [R[n] for n, t, *_ in CURVES if t in ts]) else float("nan")
+    c = cam(x, k)
+    ppm = 1 / c[0] if k == "S1" else np.exp(c[0]) / np.linalg.norm(c[4:7] - [-1.5, 0, 1.2])
+    a, b = shape(x0), shape(x)
+    X = skin(a, np.linspace(.1, 8., 80))
+    e = 1e-3
+    G = np.linalg.norm(np.stack([F(b, X + e * v) - F(b, X - e * v) for v in np.eye(3)], -1) / (2 * e), axis=1)
+    move = abs(F(b, X)) / np.maximum(G, .2) * 1000
+    tip = move[X[:, 0] < 2.0]
+    return k, rms("S"), rms(("BU", "BL")), rms("H", 2.), ppm, *np.percentile(move, [50, 95]), float(move.max()), float(np.percentile(tip, 95)), float(tip.max())
+
+
 # ---- 表示と保存 ------------------------------------------------------------------
 def report(x):
     """写真ごとの誤差 [画素] を表示し、輪郭の二乗平均を返す"""
@@ -354,9 +443,16 @@ def write(x):
 
 
 if __name__ == "__main__":
+    os.environ.setdefault("OMP_NUM_THREADS", "1")
     X = np.array(PH["solution"])
+    if "--holdout" in sys.argv:
+        ks = [a for a in sys.argv if a in PH["photos"]] or [*CAMS, "S1"]
+        print("外した写真  輪郭   帯   継ぎ目 [画素]  倍率 [画素/m]  輪郭 [mm]   曲面の動き 先端 8 m [mm] 中央値  95 %   最大 | 先端 2 m 95 %  最大", flush=True)
+        with mp.Pool(min(4, os.cpu_count() or 1), maxtasksperchild=1) as pool:
+            for k, s, b, c, ppm, *mv in pool.imap(holdout, ks, chunksize=1):
+                print(f"  {k:6s}{s:9.2f}{b:7.2f}{c:7.2f}{ppm:14.0f}{1000 * s / ppm:12.1f}" + " " * 24 + "".join(f"{v:8.1f}" for v in mv), flush=True)
+        sys.exit()
     if "--solve" in sys.argv:
-        os.environ.setdefault("OMP_NUM_THREADS", "1")
         with mp.Pool(min(4, os.cpu_count() or 1)) as pool:
             X = solve(X, pool)
         write(X)
