@@ -1,0 +1,117 @@
+"""表示用の場面: 空、太陽、線路、カメラ（Cycles）。"""
+import math
+import os
+
+import bpy
+from mathutils import Vector
+
+import spec as S
+from lib import bl
+
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+HDRI = os.path.join(REPO, "models", "shared", "hdri", "kloofendal_48d_partly_cloudy_puresky_2k.hdr")
+
+# 名前: (カメラの位置, 注視点, 焦点距離 mm)
+VIEWS = {
+    "front34": ((25.0, 8.4, 2.3), (8.2, 0.3, 1.95), 50),
+    "side": ((0.0, 40.0, 2.3), (0.0, 0.0, 2.1), 52),
+    "front": ((44.0, 0.0, 2.6), (0.0, 0.0, 2.2), 130),
+    "rear34": ((-22.0, 8.5, 4.6), (-7.5, 0.0, 2.1), 46),
+    "nose": ((17.6, 5.6, 2.3), (10.4, 0.2, 1.75), 45),
+    "nose_top": ((16.0, 3.8, 6.6), (9.0, 0.0, 2.4), 45),
+    "lamp": ((13.2, 4.6, 2.5), (9.9, 1.0, 2.15), 70),
+    "nose_low": ((16.0, 3.2, 0.9), (11.6, 0.2, 0.75), 50),
+    "roof": ((-20.0, 7.0, 10.0), (-6.5, 0.0, 3.6), 45),
+    "bogie": ((-8.9, 7.0, 0.9), (-8.9, 1.4, 0.75), 45),
+    "doors": ((4.2, 8.2, 2.4), (4.2, 1.5, 2.3), 45),
+    "logo": ((-10.6, 8.2, 2.9), (-10.6, 1.5, 2.8), 45),
+    "saloon": ((-4.75, 0.0, 3.72), (1.6, 0.0, 3.25), 18),
+    "saloon_low": ((-4.75, 0.05, 1.86), (1.6, 0.05, 1.35), 18),
+    "cab": ((6.35, 0.05, 3.12), (8.6, 0.12, 2.42), 18),
+}
+
+
+def display():
+    return bl.collection("Display")
+
+
+def _mat(name, col, rough, metal=0.0):
+    return bl.principled("Scene_" + name, col, rough, metal, srgb=True)
+
+
+def track(x0=-60.0, x1=70.0):
+    """スラブ軌道とレール（表示用。書き出さない）"""
+    c = display()
+    conc, bed, rail = _mat("Slab", (112, 109, 103), 0.9), _mat("Ground", (74, 70, 64), 0.95), _mat("Rail", (120, 92, 72), 0.6, 0.5)
+    head = _mat("RailHead", (190, 190, 188), 0.25, 0.9)
+    ln, xc = x1 - x0, 0.5 * (x0 + x1)
+    o = [bl.box("Ground", c, (400, 400, 0.02), (0, 0, -0.86), bed), bl.box("TrackBed", c, (ln, 3.4, 0.30), (xc, 0, -0.70), conc)]
+    o += [bl.box("Slab", c, (4.93, 2.34, 0.19), (x0 + 2.5 + 5.0 * i, 0, -0.355), conc, 0.01, 1) for i in range(int(ln / 5.0))]
+    for s in (-1, 1):
+        y = s * (S.GAUGE / 2 + 0.0325)
+        half = [(0.0725, -0.174), (0.0725, -0.163), (0.009, -0.145), (0.009, -0.049), (0.0325, -0.036), (0.0325, -0.006), (0.026, 0.0)]
+        o.append(bl.prism("Rail", c, [(y + a, b) for a, b in half] + [(y - a, b) for a, b in half[::-1]], "YZ", x0, x1, rail))
+        o.append(bl.box("RailTop", c, (ln, 0.050, 0.001), (xc, y, 0.0), head))
+        o += [bl.box("Clip", c, (0.16, 0.36, 0.07), (x0 + 0.3 + 0.625 * i, y, -0.215), conc, 0.0) for i in range(int(ln / 0.625))]
+    return bl.join(o, "Track")
+
+
+def world(rot_deg=205.0, strength=1.0):
+    sc = bpy.context.scene
+    w = bpy.data.worlds.new("Sky")
+    w.use_nodes = True
+    nt = w.node_tree
+    bg = nt.nodes["Background"]
+    if os.path.exists(HDRI):
+        env = nt.nodes.new("ShaderNodeTexEnvironment")
+        env.image = bpy.data.images.load(HDRI, check_existing=True)
+        mp = nt.nodes.new("ShaderNodeMapping")
+        mp.inputs["Rotation"].default_value = (0, 0, math.radians(rot_deg))
+        tc = nt.nodes.new("ShaderNodeTexCoord")
+        nt.links.new(tc.outputs["Generated"], mp.inputs["Vector"])
+        nt.links.new(mp.outputs[0], env.inputs["Vector"])
+        nt.links.new(env.outputs["Color"], bg.inputs["Color"])
+    bg.inputs["Strength"].default_value = strength
+    sc.world = w
+    sun = bpy.data.lights.new("Sun", "SUN")
+    sun.energy, sun.angle = 3.0, math.radians(1.2)
+    so = bpy.data.objects.new("Sun", sun)
+    display().objects.link(so)
+    so.rotation_euler = (math.radians(42), 0, math.radians(130))
+
+
+def camera(name, loc, tgt, lens):
+    cam = bpy.data.cameras.new(name)
+    cam.lens = lens
+    cam.clip_start, cam.clip_end = 0.05, 600
+    o = bpy.data.objects.new(name, cam)
+    display().objects.link(o)
+    o.location = loc
+    o.rotation_euler = (Vector(tgt) - Vector(loc)).to_track_quat("-Z", "Y").to_euler()
+    return o
+
+
+def setup():
+    world()
+    track()
+    cams = {k: camera("Cam_" + k, *v) for k, v in VIEWS.items()}
+    sc = bpy.context.scene
+    sc.camera = cams["front34"]
+    sc.render.engine = "CYCLES"
+    sc.cycles.device = "CPU"
+    sc.cycles.use_denoising = True
+    sc.view_settings.view_transform = "AgX"
+    sc.view_settings.look = "AgX - Medium High Contrast"
+    return cams
+
+
+def render(name, path, samples=48, w=1600, h=900, exposure=0.0):
+    sc = bpy.context.scene
+    sc.camera = bpy.data.objects["Cam_" + name]
+    sc.cycles.samples = samples
+    sc.cycles.max_bounces = 6
+    sc.cycles.use_adaptive_sampling = True
+    sc.view_settings.exposure = exposure
+    sc.render.resolution_x, sc.render.resolution_y = w, h
+    sc.render.filepath = path
+    bpy.ops.render.render(write_still=True)
