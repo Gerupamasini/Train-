@@ -219,7 +219,23 @@ def revolve(name, coll, prof, center, axis="Y", seg=48, mat=None, smooth=30.0):
     elif axis == "X":
         bmesh.ops.rotate(bm, verts=bm.verts, cent=(0, 0, 0), matrix=Matrix.Rotation(math.radians(90), 3, "Y"))
     bmesh.ops.translate(bm, verts=bm.verts, vec=Vector(center))
-    return from_bm(name, bm, coll, mat, smooth)
+    return from_bm(name, _ordered(bm), coll, mat, smooth)
+
+
+def _ordered(bm):
+    """Same shape with a fixed face and corner order (bmesh.ops.spin orders them differently on every run)."""
+    bm.verts.index_update()
+    faces = []
+    for f in bm.faces:
+        ix = [v.index for v in f.verts]
+        k = ix.index(min(ix))
+        faces.append(ix[k:] + ix[:k])
+    out = bmesh.new()
+    vs = [out.verts.new(v.co) for v in bm.verts]
+    for ix in sorted(faces):
+        out.faces.new([vs[i] for i in ix])
+    bm.free()
+    return out
 
 
 def curve_mesh(name, coll, pts, radius, mat=None, res=6, bezier=False, closed=False,
