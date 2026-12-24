@@ -242,6 +242,9 @@ def seat_block(coll, M, n):
     p.append(bl.box("foot", coll, (0.50, 0.26 if n == 2 else 0.36, 0.030), (0.03, -L / 2, 0.015), M["seat_arm"], 0.010, 2, 50))
     ob = bl.join(p, f"Seat{n}")
     ob.data.name = f"Seat{n}"
+    uv = ob.data.uv_layers["UVMap"]                      # joining leaves no layer marked for rendering
+    ob.data.uv_layers.active = uv
+    uv.active_render = True
     return ob
 
 
