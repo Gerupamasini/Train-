@@ -27,7 +27,7 @@
       "name": "E7 系 / W7 系 新幹線",
       "subtitle": "E723 形（1 号車・東京方先頭車）",
       "kind": "新幹線",
-      "description": "北陸新幹線の東京方先頭車。車内・台車まで作り込んでいます。",
+      "description": "北陸新幹線の東京方先頭車。先頭形状は実車の写真 4 枚と側面の写真から計測して作りました。車内・運転台・台車まであります。",
       "variants": [
         { "key": "e7", "name": "E7 系", "note": "JR 東日本" },
         { "key": "w7", "name": "W7 系", "note": "JR 西日本" }
@@ -36,9 +36,12 @@
         { "name": "斜め前", "orbit": "35deg 72deg auto" },
         { "name": "側面", "orbit": "0deg 90deg auto" },
         { "name": "正面", "orbit": "90deg 86deg auto" },
+        { "name": "先頭", "orbit": "45deg 80deg 7.5m", "target": "11m 1.7m 0m" },
+        { "name": "連結面", "orbit": "320deg 78deg 9m", "target": "-11m 2m 0m" },
         { "name": "真上", "orbit": "0deg 3deg auto" },
         { "name": "床下", "orbit": "25deg 115deg auto" },
-        { "name": "車内", "orbit": "90deg 88deg 7m", "target": "-4m 2.2m 0m", "interior": true }
+        { "name": "車内", "orbit": "90deg 86deg 6.6m", "target": "-4m 2.5m 0.23m", "interior": true },
+        { "name": "運転台", "orbit": "290deg 78deg 2m", "target": "9.6m 2.45m 0m", "interior": true }
       ]
     },
     {
