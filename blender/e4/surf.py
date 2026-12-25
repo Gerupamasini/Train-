@@ -55,8 +55,10 @@ class Shell:
             g[..., i] = self.h.inside(d + off[0], y + off[1], z + off[2]) - self.h.inside(d - off[0], y - off[1], z - off[2])
         n = unit(np.stack([g[..., 0], -g[..., 1], -g[..., 2]], -1))      # x は -d
         n[:, 0, 1] = n[:, -1, 1] = 0.0
-        if S.HEAD:
-            n[0] = [1, 0, 0]
+        if S.HEAD:                                             # 先端のごく近くは式の微分が乱れるので、傾きを半径に比例させる
+            k = int(np.searchsorted(self.d, .0055))
+            t = n[k, :, 1:] / n[k, :, :1]
+            n[:k, :, 0], n[:k, :, 1:] = 1, t * np.sqrt(self.d[:k] / self.d[k])[:, None, None]
         return unit(n)
 
     # ---- 表の補間 -------------------------------------------------------------

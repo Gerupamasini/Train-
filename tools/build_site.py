@@ -181,8 +181,9 @@ def build(out: Path, default_branch: str, use_branches: bool) -> dict:
         for key in keys:
             stem = keyed[key]
             v = {"key": key, "name": names.get(key, {}).get("name", key)}
-            if names.get(key, {}).get("note"):
-                v["note"] = names[key]["note"]
+            for extra in ("note", "layout"):
+                if names.get(key, {}).get(extra):
+                    v[extra] = names[key][extra]
             if meta.get("parts") and key not in names:
                 v["part"] = True
             for lod, name in (("full", stem), ("lite", stem + LOD1_SUFFIX)):

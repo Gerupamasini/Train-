@@ -8,6 +8,7 @@ import math
 
 import numpy as np
 
+import seats
 import spec as S
 from body import side_rows
 from details import box, disc, lathe, tube
@@ -18,7 +19,7 @@ UP = np.array([0, 0, 1.0])
 EYE = np.eye(3)
 X = lambda d: S.X_TIP - d
 
-WALL, WALL_CAB = .095, .055                     # 外板から内張りまで
+WALL = WALL_CAB = S.WALL                         # 外板から内張りまで
 D_CAB, D_CREW, D_STAIR = 7.128, 8.818, 10.265   # 先頭車: 運転室の後ろの壁、乗務員室の後ろの壁、前の出入り台の後ろの壁
 D_SHARE = 10.0                                  # これより前の室内は E444 と E453 で共通
 Z_CAB = 1.80
@@ -56,7 +57,7 @@ def lining(b, soup, d0, d1, floors, ztop=9.0):
         patch.line(uv, closed)
         holes.append(uv)
     wins = [(x0, x1, z0, z1, r, .026, -.03) for x0, x1, z0, z1, r, _m, sides in S.WINDOWS if b.on(sides)]
-    wins += [(*w, .022, -.07) for _box, w in S.DOORS]
+    wins += [(*w, .022, -.045) for _box, w in S.DOORS]
     for x0, x1, z0, z1, r, f, o in wins:
         if d0 < x0 and x1 < d1:
             c = sh.shift(b.rr(x0, x1, z0, z1, r, 5, .4), f)
@@ -349,32 +350,42 @@ def end_room(bs, kind):
 def seat_yw(sh, z):
     """床の高さ z で、座席の壁側の端の y"""
     d = 14 if S.HEAD else 12
+    if z == S.Z_FLOOR_UP and S.NO < 4:                                # 3+3 列は壁ぎわまで使う（写真では背もたれの間が約 0.60 m）
+        return half_width(sh, d, z + 1.02) - .004
     return min(half_width(sh, d, z + h) for h in (.15, .62, 1.1)) - .040
 
 
 def aisle_low(sh):
     """1 階の通路の両側の y（左が 3 人掛け）"""
     yw = seat_yw(sh, S.Z_FLOOR_LOW)
-    return yw - 1.468 - .02, -yw + .992 + .02
+    return yw - seats.width(3) - .02, -yw + seats.width(2) + .02
+
+
+def ends3(d, z):
+    """3+3 列の部屋の並び。d は新潟方の列から"""
+    n = len(d)
+    return [("up3" + {1: "F", n - 2: "R"}.get(i, ""), 2 if i in (0, n - 1) else 3, 3, q, z) for i, q in enumerate(d)]
 
 
 def seat_rows():
     """選ばれている車両の座席の列 [(種類, 左の席数, 右の席数, d, 床の高さ)]。左右は新潟を向いたときの向き。
 
     [公] 定員、[写真] 3+3・2+3・2+2 の並び。2 階は右 (a) が 3 人掛け、1 階と平屋は左 (b) が 3 人掛け。
+    3+3 列の部屋は、両端の列だけ左 (b) の通路側の席がなく 2+3 になる（仕切り扉が 2+3 列用の位置にあるため）[写真]。
+    その隣の列は、左のひじ掛けにカップホルダーが付く（F = 前、R = 後ろ。新潟を向いた座席から見て）
     列の位置は、写真で背もたれが窓の桟のすぐ後ろに見えることから決めた"""
     zu, zl, ze = S.Z_FLOOR_UP, S.Z_FLOOR_LOW, S.Z_FLOOR_ENT
     no, r = S.NO, S.BOGIE_D[1]
     if no == 1:                                                       # d は自分の先端（東京方）から
         d = [12.290 + .984 * i for i in range(7)]
-        return [("up3", 2, 2, d[0], zu)] + [("up3", 3, 3, q, zu) for q in d[1:]] + [("low", 3, 2, q, zl) for q in d]
+        return ends3(d[::-1], zu)[::-1] + [("low", 3, 2, q, zl) for q in d]
     if no == 8:
         return [("green", 2, 2 if i < 4 else 0, 12.300 + 1.170 * i, zu) for i in range(5)] + [("low", 3, 2, 12.180 + .980 * i, zl) for i in range(5)]
     d = [7.530 + .984 * i for i in range(11)]
     low = [("low", 3, 2, q, zl) for q in d]
     if no == 7:
         return [("green", 2, 2, 7.740 + 1.164 * i, zu) for i in range(9)] + low
-    up = [("up3", 3, 3, q, zu) for q in d[:-1]] + [("up3", 2, 2, d[-1], zu)] if no < 4 else [("up", 2, 3, q, zu) for q in d]
+    up = ends3(d, zu) if no < 4 else [("up", 2, 3, q, zu) for q in d]
     flat = {2: [("low", 3, 2, r + .660, ze), ("low", 3, 2, r + 1.640, ze), ("low", 2, 2, r + 2.620, ze)],
             4: [("low", 3, 2, S.BOGIE_D[0] - 2.740, ze), ("low", 3, 2, S.BOGIE_D[0] - 1.780, ze), ("low", 2, 2, S.BOGIE_D[0] - .800, ze)],
             6: [("low", 2, 2, r + b, ze) for b in (.660, 1.640, 2.620)]}.get(no, [])

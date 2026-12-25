@@ -94,16 +94,22 @@
     {
       "id": "e4",
       "name": "E4 系新幹線「Max」",
-      "subtitle": "JR 東日本・8 両編成",
+      "subtitle": "JR 東日本・8 両編成と、2 本つないだ 16 両編成",
       "kind": "新幹線",
-      "description": "オール 2 階建て新幹線の 8 両編成（全長 201.4 m、座席 817 席）。先頭形状は、14 枚の写真からカメラの位置と曲面を同時に解いて求めました（輪郭のずれは写真の上で 1〜3 画素）。前照灯と前面窓の輪郭も、同じ計算で写真に合わせています。屋根のすべり止め塗装は俯瞰写真、中間車の窓・扉・屋根上機器は各車を真横から写した写真で測りました。グリーン席、2 階の 3+3 列と 2+3 列、1 階席、平屋席、運転台つき。室内の寸法、台車とパンタグラフの細部は推定です。",
+      "description": "オール 2 階建て新幹線の 8 両編成（全長 201.4 m、座席 817 席）と、2 本を連結した 16 両編成（402.1 m、1,634 席）。先頭部のカバーが左右に開き、連結器が前へ出ます。16 両編成では、離れた 2 編成が近づいて連結するまでを動かせます。先頭形状は、14 枚の写真からカメラの位置と曲面を同時に解いて求めました（輪郭のずれは写真の上で 1〜3 画素）。前照灯と前面窓の輪郭も、同じ計算で写真に合わせています。屋根のすべり止め塗装は俯瞰写真、中間車の窓・扉・屋根上機器は各車を真横から写した写真で測りました。2 階自由席の 3+3 列は、一体の背もたれ・リクライニングしない座席・通路側だけのひじ掛けを車内写真に合わせました。ほかにグリーン席、2 階の 2+3 列、1 階席、平屋席、運転台つき。室内の寸法、カバーが開く途中の道筋と動く速さ、台車とパンタグラフの細部は推定です。",
       "variants": [
         { "key": "toki", "name": "朱鷺色の帯（2014〜2021 年）", "note": "実車・P1 編成" },
-        { "key": "yamabuki", "name": "山吹色の帯（登場時〜2014 年）", "note": "実車・P18 編成" }
+        { "key": "yamabuki", "name": "山吹色の帯（登場時〜2014 年）", "note": "実車・P18 編成" },
+        { "key": "toki_16", "name": "16 両編成・朱鷺色", "note": "P1 + P17 編成を連結", "layout": "16" },
+        { "key": "yamabuki_16", "name": "16 両編成・山吹色", "note": "P18 + P17 編成を連結", "layout": "16" }
+      ],
+      "actions": [
+        { "clip": "Couplers", "open": "連結器を出す", "close": "連結器をしまう", "view": "連結器" }
       ],
       "views": [
         { "name": "斜め前", "orbit": "60deg 81deg 25m", "target": "94m 1.9m 0m", "fov": "36deg" },
         { "name": "先頭部", "orbit": "50deg 78deg 9.5m", "target": "97.25m 1.75m 0m", "fov": "38deg" },
+        { "name": "連結器", "orbit": "56deg 74deg 5.6m", "target": "99.95m 0.75m 0m", "fov": "38deg" },
         { "name": "正面", "orbit": "90deg 84deg 24m", "target": "96m 2.2m 0m", "fov": "20deg" },
         { "name": "編成全体", "orbit": "0deg 84deg 215m", "target": "0m 2m 0m", "fov": "50deg" },
         { "name": "8 号車", "orbit": "0deg 88deg 30m", "target": "87.85m 2.3m 0m", "fov": "45deg" },
@@ -122,11 +128,41 @@
         { "name": "排障器", "orbit": "62deg 97deg 5.5m", "target": "99.45m 0.75m 0m", "fov": "38deg" },
         { "name": "7 号車 グリーン席", "orbit": "-90deg 83deg 3m", "target": "60.15m 3.35m 0m", "fov": "75deg", "interior": true },
         { "name": "5 号車 2 階席", "orbit": "-90deg 83deg 3m", "target": "10.15m 3.35m 0m", "fov": "75deg", "interior": true },
-        { "name": "2 号車 2 階席", "orbit": "-90deg 83deg 3m", "target": "-64.85m 3.35m 0m", "fov": "75deg", "interior": true },
+        { "name": "2 号車 2 階席（3+3 列）", "orbit": "-90deg 83deg 3m", "target": "-64.85m 3.35m 0m", "fov": "75deg", "interior": true },
         { "name": "5 号車 1 階席", "orbit": "-90deg 86deg 3m", "target": "10.15m 1.44m 0.24m", "fov": "60deg", "interior": true },
         { "name": "2 号車 平屋席", "orbit": "-90deg 80deg 2m", "target": "-72.20m 2.2m 0m", "fov": "75deg", "interior": true },
         { "name": "運転台", "orbit": "-90deg 76deg 2m", "target": "96.15m 2.62m 0m", "fov": "75deg", "interior": true }
-      ]
+      ],
+      "layouts": {
+        "16": {
+          "actions": [
+            { "clip": "Couple", "open": "連結する", "close": "切り離す", "rest": 1, "view": "連結の動き" },
+            { "clip": "Couplers", "open": "両端の連結器を出す", "close": "両端の連結器をしまう", "view": "新潟方の連結器" }
+          ],
+          "views": [
+            { "name": "連結部", "orbit": "28deg 76deg 12m", "target": "0m 1.0m 0m", "fov": "38deg" },
+            { "name": "連結部（横）", "orbit": "0deg 87deg 15m", "target": "0m 1.2m 0m", "fov": "38deg" },
+            { "name": "連結器", "orbit": "24deg 66deg 4m", "target": "0m 0.95m 0m", "fov": "38deg" },
+            { "name": "連結の動き", "orbit": "24deg 80deg 34m", "target": "5m 0m 0m", "fov": "40deg" },
+            { "name": "編成全体", "orbit": "0deg 84deg 430m", "target": "0m 2m 0m", "fov": "50deg" },
+            { "name": "16 号車（新潟方の先頭）", "orbit": "60deg 81deg 25m", "target": "194.35m 1.9m 0m", "fov": "36deg" },
+            { "name": "1 号車（東京方の先頭）", "orbit": "-60deg 81deg 25m", "target": "-194.35m 1.9m 0m", "fov": "36deg" },
+            { "name": "新潟方の連結器", "orbit": "56deg 74deg 5.6m", "target": "200.3m 0.75m 0m", "fov": "38deg" },
+            { "name": "15 号車", "orbit": "0deg 88deg 30m", "target": "162.85m 2.3m 0m", "fov": "45deg" },
+            { "name": "12 号車", "orbit": "0deg 88deg 30m", "target": "87.85m 2.3m 0m", "fov": "45deg" },
+            { "name": "10 号車", "orbit": "0deg 88deg 30m", "target": "37.85m 2.3m 0m", "fov": "45deg" },
+            { "name": "9 号車", "orbit": "0deg 88deg 30m", "target": "12.50m 2.3m 0m", "fov": "45deg" },
+            { "name": "8 号車", "orbit": "0deg 88deg 30m", "target": "-12.50m 2.3m 0m", "fov": "45deg" },
+            { "name": "7 号車", "orbit": "0deg 88deg 30m", "target": "-37.85m 2.3m 0m", "fov": "45deg" },
+            { "name": "5 号車", "orbit": "0deg 88deg 30m", "target": "-87.85m 2.3m 0m", "fov": "45deg" },
+            { "name": "2 号車", "orbit": "0deg 88deg 30m", "target": "-162.85m 2.3m 0m", "fov": "45deg" },
+            { "name": "10 号車 2 階席（3+3 列）", "orbit": "-90deg 83deg 3m", "target": "35.50m 3.35m 0m", "fov": "75deg", "interior": true },
+            { "name": "13 号車 2 階席", "orbit": "-90deg 83deg 3m", "target": "110.50m 3.35m 0m", "fov": "75deg", "interior": true },
+            { "name": "7 号車 グリーン席", "orbit": "-90deg 83deg 3m", "target": "-40.20m 3.35m 0m", "fov": "75deg", "interior": true },
+            { "name": "16 号車 運転台", "orbit": "-90deg 76deg 2m", "target": "196.50m 2.62m 0m", "fov": "75deg", "interior": true }
+          ]
+        }
+      }
     },
     {
       "id": "h8k2",

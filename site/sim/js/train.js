@@ -90,9 +90,7 @@ export class Train {
   constructor(net, def, { id, model, variant, units, edge, s, dir = 1, shuttle = false }) {
     Object.assign(this, { net, def, model, variant, units });
     this.id = id || `t${seq++}`;
-    const c = def.consist(units);
-    this.length = c.length;
-    this.cars = c.cars;
+    this._form(units);
     this.route = new Route(net, edge, s, dir);
     this.u = 0; // 編成の中心
     this.v = 0; // m/s（0 以上）
@@ -116,8 +114,40 @@ export class Train {
     this.skip = null; // 停車を終えた駅
     this.next = null;
     this.events = [];
-    this.mass = def.mass * units * 1000;
     this._f = {};
+  }
+
+  _form(units) {
+    const c = this.def.consist(units);
+    this.units = units;
+    this.length = c.length;
+    this.cars = c.cars;
+    this.mass = this.def.mass * units * 1000;
+  }
+
+  /**
+   * 両数を units に替えたときの編成の中心 u。free(u, half) は、そこがほかの列車と重ならないか。置けなければ null。
+   * 駅の近くでは停止位置までの残りの距離を、それ以外では先頭の位置を変えない。後ろがつかえるときは、中央か後端を変えない
+   */
+  placeFor(units, free = () => true) {
+    const d = this.heading, half = this.def.consist(units).length / 2;
+    const s = this.scan(400).stations[0];
+    const fit = (h) => Math.min(h, s.st.len / 2); // scan の停止位置と同じ決め方
+    const grow = half - this.half;
+    const shifts = [-grow, 0, grow]; // 中心の、進む向きへの移動
+    if (s && s.d < 400) shifts.unshift(fit(half) - fit(this.half) - grow);
+    const u = shifts.map((x) => this.u + d * x).find((q) => this.route.reach(q + half) && this.route.reach(q - half) && free(q, half));
+    this.route.trim(this.u - this.half, this.u + this.half);
+    return u ?? null;
+  }
+
+  /** 両数を替える。u は placeFor の値。速度や運転の状態はそのまま */
+  setUnits(units, u) {
+    this._form(units);
+    this.u = u;
+    this.route.reach(u + this.half);
+    this.route.reach(u - this.half);
+    this.route.trim(u - this.half, u + this.half);
   }
 
   get half() {
@@ -244,12 +274,12 @@ export class Train {
     return out;
   }
 
-  /** 線路 e のうち、この列車がいる範囲 [[s0, s1]] */
-  occupied(e) {
+  /** 線路 e のうち、この列車がいる範囲 [[s0, s1]]。u・half を渡すと、そこにいるとした範囲 */
+  occupied(e, u = this.u, half = this.half) {
     const out = [];
     for (const t of this.route.items) {
       if (t.edge !== e) continue;
-      const a = Math.max(t.u0, this.u - this.half), b = Math.min(t.u1, this.u + this.half);
+      const a = Math.max(t.u0, u - half), b = Math.min(t.u1, u + half);
       if (a >= b) continue;
       out.push(t.dir > 0 ? [a - t.u0, b - t.u0] : [t.u1 - b, t.u1 - a]);
     }
