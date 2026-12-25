@@ -238,16 +238,20 @@ viewer.addEventListener("progress", (e) => {
 
 viewer.addEventListener("load", () => {
   $("loading").hidden = true;
-  if (state.keepCamera) {
+  // 塗装や詳細度の切り替えでは見ている位置を保つ。大きさの違う種類に替えたときは合わせ直す
+  const dims = viewer.getDimensions();
+  const same = state.dims && ["x", "y", "z"].every((k) => Math.abs(dims[k] - state.dims[k]) < 0.1 * Math.max(dims[k], state.dims[k], 0.1));
+  if (state.keepCamera && same) {
     viewer.cameraOrbit = state.keepCamera.orbit;
     viewer.cameraTarget = state.keepCamera.target;
     viewer.fieldOfView = state.keepCamera.fov;
     state.keepCamera = null;
   } else {
+    state.keepCamera = null;
     applyView(state.view);
   }
   viewer.jumpCameraToGoal();
-  state.dims = viewer.getDimensions();
+  state.dims = dims;
   renderFacts();
 });
 

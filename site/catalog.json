@@ -238,6 +238,59 @@
           "orbit": "90deg 3deg auto"
         }
       ]
+    },
+    {
+      "id": "track",
+      "name": "線路",
+      "subtitle": "シミュレーター用の部品キット",
+      "kind": "線路設備",
+      "description": "シミュレーターで線路に沿って並べる部品。レール・締結装置・まくらぎ・道床を、軌間と構造ごとに作っています。",
+      "variants": [
+        { "key": "narrow", "name": "狭軌・バラスト", "note": "1,067 mm・PC まくらぎ" },
+        { "key": "standard", "name": "標準軌・バラスト", "note": "1,435 mm・PC まくらぎ" },
+        { "key": "slab", "name": "標準軌・スラブ", "note": "1,435 mm・スラブ軌道" },
+        { "key": "turnout", "name": "分岐器の部品", "note": "合成まくらぎ・床板・転てつ機" }
+      ],
+      "views": [
+        { "name": "斜め上", "orbit": "35deg 62deg auto" },
+        { "name": "低い位置", "orbit": "80deg 84deg auto" },
+        { "name": "真上", "orbit": "0deg 3deg auto" }
+      ]
+    },
+    {
+      "id": "wayside",
+      "name": "沿線設備",
+      "subtitle": "シミュレーター用の部品キット",
+      "kind": "線路設備",
+      "description": "高架橋・架線柱・ホーム・トンネル・車止め。シミュレーターが地形と線形に合わせて組み合わせます。",
+      "variants": [
+        { "key": "viaduct", "name": "高架橋", "note": "複線・10 m 間隔の橋脚" },
+        { "key": "catenary", "name": "架線柱", "note": "引き側・押し側" },
+        { "key": "station", "name": "ホーム", "note": "上屋・駅名標・ベンチ" },
+        { "key": "tunnel", "name": "トンネル", "note": "単線・複線、坑門" },
+        { "key": "misc", "name": "車止め・標識", "note": "第 1 種風の車止め" }
+      ],
+      "views": [
+        { "name": "斜め前", "orbit": "40deg 72deg auto" },
+        { "name": "側面", "orbit": "0deg 88deg auto" },
+        { "name": "正面", "orbit": "90deg 85deg auto" }
+      ]
+    },
+    {
+      "id": "tree",
+      "name": "樹木と草",
+      "subtitle": "シミュレーター用の部品キット",
+      "kind": "植生",
+      "description": "スクリプトで枝を伸ばし、葉の板を付けた樹木。遠くでは、同じ木を写した板に切り替えます。",
+      "variants": [
+        { "key": "sugi", "name": "スギ", "note": "高さ約 18 m" },
+        { "key": "broadleaf", "name": "広葉樹", "note": "雑木" },
+        { "key": "grass", "name": "草むら", "note": "線路わき" }
+      ],
+      "views": [
+        { "name": "全体", "orbit": "30deg 82deg auto" },
+        { "name": "見上げ", "orbit": "30deg 100deg auto" }
+      ]
     }
   ]
 }
