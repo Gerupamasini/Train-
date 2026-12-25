@@ -60,7 +60,7 @@ def build(log=lambda *a: None):
     bl.reset_scene()
     t = time.time()
     F = G.Form()
-    L = KB.Lines(F).collect()
+    L, Rt = KB.Lines(F).collect(), KB.Lines(F, "R").collect()
     log(f"曲面と線 {time.time() - t:.0f} s")
     out = []
 
@@ -68,7 +68,7 @@ def build(log=lambda *a: None):
         G.tidy(ob, name)
         out.append(Item(name, ob, label, mat, up, explode, *([places] if places else [])))
 
-    sh = KB.shell(F, L)
+    sh = KB.shell(F, L, Rt)
     G.cut(sh, KP.wiper_hole(F, L))
     a, b = KB.halves(sh)
     log(f"車体 {time.time() - t:.0f} s")
@@ -89,6 +89,7 @@ def build(log=lambda *a: None):
     w = KP.windows(F)
     pair("windows_upper", w["windows_upper"], "2 階の窓", "clear", (-20, 42, 45))
     pair("windows_lower", w["windows_lower"], "1 階の窓", "clear", (-20, 42, 45))
+    put("window_rear", G.mirrored(w["window_rear"]), "後ろの小窓（右）", "clear", (0, -1, 0), (-20, -42, 45))
     d = KP.doors(F)
     for n, lb, x in (("crew", "乗務員扉", 45), ("front", "客用扉 前", 45), ("rear", "客用扉 後", -20)):
         pair("door_" + n, d["door_" + n], lb, "body", (x, 30, 45))
@@ -118,7 +119,8 @@ def build(log=lambda *a: None):
 def gauge(F, items):
     """試し刷り: 1 階の先頭側の窓のまわりだけを切り出した車体と、すきまを変えた窓 3 つ（下の縁の切り欠き 1〜3 個で見分ける）"""
     by = {i.name: i.ob for i in items}
-    d0, d1, z0, z1 = Q.MM(11.787) - 3.0, Q.MM(12.391) + 2.1, 11.5, 26.0
+    a, b = KB.window_boxes()[1][0][:2]
+    d0, d1, z0, z1 = Q.MM(a) - 3.0, Q.MM(b) + 2.1, 11.5, 26.0
     a = G.common(G.dup(by["body_rear"]), G.box(-d1, -d0, 15.5, 25, 13.3, z1))
     G.tidy(a, "test_body")
     out = [Item("test_body", a, "試し刷り 車体", "body", (-1, 0, 0))]

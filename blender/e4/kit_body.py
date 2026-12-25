@@ -10,7 +10,7 @@ import kit_geom as G
 import kit_spec as Q
 import spec as S
 from kit_geom import add, both, box, common, cut, cyl, mirrored, prism, sweep
-from mesh import Soup, resample, rrect, unit
+from mesh import Soup, resample, rrect
 
 MM = Q.MM
 
@@ -18,12 +18,12 @@ MM = Q.MM
 class Lines(body.Builder):
     """body.Builder の線だけを集める"""
 
-    def __init__(self, form):
-        self.sh = form.sh
-        self.umax = float(self.sh.uv(np.array([[S.D_END, 0.0]]))[0, 0])
+    def __init__(self, form, side="L"):
+        self.sh, self.side, self.k, self.lite = form.sh, side, 1.0, False
+        self.umin, self.umax = 0.0, float(self.sh.uv(np.array([[S.D_END, 0.0]]))[0, 0])
         self.skin, self.glass, self.trim = Soup(), Soup(), Soup()
         self.loops, self.regions = {}, []
-        self.grooves, self.holes, self.panes, self.doors = [], [], [], []
+        self.grooves, self.holes, self.panes, self.sinks, self.areas = [], [], [], [], []
 
     def border(self, pt, closed=True):
         return self.clip(self.sh.uv(pt))
@@ -32,16 +32,30 @@ class Lines(body.Builder):
         pass
 
     def groove(self, pt, w=.006, depth=.010, mat="gap", closed=False, ends=None):
-        self.grooves.append((np.asarray(pt, float), closed))
+        pt, c = np.array(pt, float), Q.SPLIT / Q.K
+        k = np.abs(pt[:, 0] - c) < .03               # 分割面のすぐ手前で終わる線は、分割面まで延ばす（薄い切れ端を残さない）
+        pt[k, 0] = c + .004
+        self.grooves.append((pt, closed))
 
     def box_hole(self, loop, depth, mat="", floor=None):
-        self.holes.append((loop, depth))
+        if mat != "gap":                             # 屋根の小さなダクトの細い穴は、details() で太い線に置き換える
+            self.holes.append((loop, depth))
 
     def pane(self, loop, gmat, *a, **k):
         self.panes.append((loop, gmat))
 
     def door(self, bx, win, *a, **k):
-        self.doors.append((bx, win))
+        pass
+
+    def area(self, dy, mat):
+        self.areas.append((np.asarray(dy, float), mat))
+
+    def sink(self, dy, depth, mat, floor):
+        self.sinks.append((dy, depth))
+
+    def aircon(self, a0, a1, a2):                    # 格子の側は別部品との境目なので、ふたの 2 辺だけ
+        y = S.ROOF_PANEL_Y - .02
+        self.groove(self.sh.top(resample(np.array([(a1, y), (a0, y), (a0, 0)]), .3)), ends=(None, 0.0))
 
     class _Pen:
         def line(self, *a):
@@ -56,6 +70,7 @@ class Lines(body.Builder):
         self.headlight()
         del self.grooves[n:]                         # 窓と灯具の縁の細い線は部品の境目が代わりになる
         self.side_parts()
+        self.roof()
         return self
 
 
@@ -95,9 +110,24 @@ def rib(F, d0, d1, z, w, out):
     return sweep(P, N, w, out, .5)
 
 
-def details(F, L):
-    """外板に彫るもの・盛るもの。(左右共通に彫る, 左だけ, 右だけ（左の座標で）, 盛る)"""
-    dig = [groove(F, p, c) for p, c in L.grooves]
+def vents(F, quad, n):
+    """通風口。四角 (d, z) を横の線 n 本で表す"""
+    a, b, c, d = [np.array(p, float) for p in quad]
+    out = []
+    for k in range(n):
+        v = (k + .5) / n
+        P, N = F.side(np.linspace(a + (d - a) * v, b + (c - b) * v, 6))
+        out.append(sweep(P, N, Q.LINE_W, .6, Q.LINE_D))
+    return out
+
+
+def details(F, L, R):
+    """外板に彫るもの・盛るもの。L, R = 左右の線（どちらも左の座標）。(左右共通に彫る, 左だけ, 右だけ, 盛る, 金具)"""
+    key = lambda p: np.round(p, 6).tobytes()
+    gl, gr = {key(p) for p, _ in L.grooves}, {key(p) for p, _ in R.grooves}
+    dig = [groove(F, p, c) for p, c in L.grooves if key(p) in gr]
+    left = [groove(F, p, c) for p, c in L.grooves if key(p) not in gr]
+    right = [groove(F, p, c) for p, c in R.grooves if key(p) not in gl]
     # カバー中央の合わせ目
     q = L.loops["cover"]
     for e, dm in ((0.0, q[0, 0]), (1.0, q[-1, 0])):
@@ -106,39 +136,42 @@ def details(F, L):
         N = F.nor(np.stack([d, np.full(24, e)], 1)) * [1, 0, 1]
         k = np.r_[True, np.linalg.norm(np.diff(P, axis=0), axis=1) > .05]
         dig.append(sweep(P[k], N[k], Q.LINE_W, .6, Q.LINE_D))
-    for loop, depth in L.holes:
-        dig.append(recess(F, loop, .45, .6))
+    hl, hr = {key(p) for p, _ in L.holes}, {key(p) for p, _ in R.holes}
+    dig += [recess(F, p, .45, .6) for p, _ in L.holes if key(p) in hr]
+    left += [recess(F, p, .45, .6) for p, _ in L.holes if key(p) not in hr]
+    right += [recess(F, p, .45, .6) for p, _ in R.holes if key(p) not in hl]
     for loop, m in L.panes:
         if m.startswith("led"):
             dig.append(recess(F, loop, .3))
     rect = lambda w: L.sh.side(resample(np.array([(w[0], w[2]), (w[1], w[2]), (w[1], w[3]), (w[0], w[3])]), .1, True))
-    left = [recess(F, rect(w), .35, .6) for w in S.LEFT_WINDOWS]
-    right = [recess(F, rect(w), .35, .6) for w in S.RIGHT_WINDOWS]
-    for a, b, c, d in [[np.array(p) for p in q] for q in S.LOUVERS]:          # 通風口。実車の 17 段を 6 段に
-        for k in range(6):
-            v = (k + .5) / 6
-            ln = np.linspace(a + (d - a) * v, b + (c - b) * v, 6)
-            P, N = F.side(ln)
-            right.append(sweep(P, N, Q.LINE_W, .6, Q.LINE_D))
+    left += [recess(F, rect(w), .35, .6) for w in S.LEFT_WINDOWS]
+    right += [recess(F, rect(w), .35, .6) for w in S.RIGHT_WINDOWS]
+    for q in S.LOUVERS:                              # 実車の 17 段を 6 段に
+        right += vents(F, q, 6)
+    for x0, x1, z0, z1 in S.GRILLES:                 # 台車の前の点検ふたの格子（b 側 = 左だけ）
+        left += vents(F, [(x0, z1), (x1, z1), (x1, z0), (x0, z0)], 2)
+    for d0, d1, y0, y1, _n in S.NOSE_DUCT[1:]:       # 屋根の小さなダクト。細い穴の列を、印刷できる太さの線 1〜2 本に
+        n = max(1, int(MM(y1 - y0) / .95))
+        for k in range(n):
+            y = y0 + (y1 - y0) * (k + .5) / n
+            P, N = F.top([(d, y) for d in np.linspace(d0, min(d1, (Q.SPLIT - 1.0) / Q.K), 4)])
+            dig.append(sweep(P, N, Q.LINE_W, .6, Q.LINE_D))
     up = [rib(F, x0, x1, z, .45, .40) for x0, x1, z in S.DRIPS]
     P, N = F.side([S.SIDE_LAMP])
     up.append(cyl(P[0], N[0], .5, -.6, .40, .32, 20))
-    # 屋根の点検ふた
-    lid = box(-MM(24.02), -MM(23.16), 0, MM(.84), 49, 53)
-    up.append(common(lid, F.inner(-.30, 262.0, 282.0)))
     hinge = [rib(F, a, b, S.HINGE[2] - .012, .35, .22) for a, b in S.HINGE[:2]]
     return dig, left, right, up, hinge
 
 
-def roof_cut(F):
-    """屋根の波板と中央の浅い溝"""
+def roof_cut(F, L):
+    """屋根: すべり止め塗装の範囲を一段下げる（塗り分けの目印）、検電アンテナのくぼみ"""
     c = []
-    for a, b in S.ROOF_GRID:
-        for y in np.arange(0, MM(S.ROOF_Y) - .6, 1.1):
-            c.append(box(-MM(b), -MM(a) + (.5 if a == S.ROOF_GRID[0][0] else 0), y - .25, y + .25, 48, 54))
-    d0, d1 = S.ROOF_GRID[0][1] + .03, S.ROOF_GRID[1][0] - .03
-    c.append(box(-MM(d1), -MM(d0), -.1, MM(.115), 48, 54))
-    return cut(merge(c), F.inner(.35, 125.0, 245.0))
+    for p, _mat in L.areas:                          # (d, |y|) の多角形。中心線の辺は反対側へ少し重ねる
+        c.append(prism(np.stack([-MM(p[:, 0]), np.where(p[:, 1] < 1e-9, -.05, MM(p[:, 1]))], 1), "XY", 46, 56))
+    out = [cut(merge(c), F.inner(Q.STEP, 125.0, Q.END + 5))]
+    for ((d0, y), (d1, _)), depth in L.sinks:
+        out.append(cut(box(-MM(d1), -MM(d0), -.05, MM(y), 46, 56), F.inner(MM(depth), MM(d0) - 6, MM(d1) + 6)))
+    return out
 
 
 # ---- 開口 ----------------------------------------------------------------------
@@ -150,10 +183,12 @@ def loop_xz(b, grow=0.0):
 
 
 def window_boxes():
-    return ([(a, b, *S.WIN_UP_Z, S.WIN_R) for a, b in S.WINDOWS_UP], [(a, b, *S.WIN_LOW_Z, S.WIN_R) for a, b in S.WINDOWS_LOW])
+    """2 階・1 階の窓の列（左右共通）"""
+    return tuple([w[:5] for w in S.WINDOWS if w[6] == "*" and w[2] == z] for z in (S.WIN_UP_Z[0], S.WIN_LOW_Z[0]))
 
 
-DOORS = {"crew": (S.CREW_DOOR, S.CREW_WIN), "front": (S.DOOR_F, S.DOOR_F_WIN), "rear": (S.DOOR_R, S.DOOR_R_WIN)}
+SMALL_WINDOW = next(w[:5] for w in S.WINDOWS if w[6] == "a")          # 右側だけの、後ろの小窓
+DOORS = dict(zip(("crew", "front", "rear"), S.DOORS))
 
 
 def screen_frame(F, L):
@@ -170,10 +205,10 @@ def lamp_frame(F, L):
     lp = L.loops["lamp"]
     fr, uv = G.frame(F.pos(lp), F.nor(lp).mean(0))
     h = (F.pos(lp) - fr[0]) @ fr[3]
-    return fr, uv, h.min() - 1.3
+    return fr, uv, h.min() - 1.7
 
 
-AC = (MM(S.ROOF_AC[1] + .02), MM(S.ROOF_AC[2]), MM(S.ROOF_PANEL_Y - .02))     # 冷房の格子 d0, d1, 半幅
+AC = (MM(S.ACS[-1][1] + .02), MM(S.ACS[-1][2]), MM(S.ROOF_PANEL_Y - .02))     # 冷房の格子 d0, d1, 半幅
 AC_Z = 49.7                                                                    # 格子をはめるくぼみの底
 
 
@@ -191,7 +226,7 @@ def wall_depth(F, L):
             o += h * np.clip(1 - (np.abs(d - c0) - w) / h, 0, 1) * zf
         r = np.linalg.norm(P * [1, 0, 1] + np.abs(P * [0, 1, 0]) - c, axis=1)
         t = np.clip((9.5 - r) / 4.0, 0, 1)
-        return o + 1.9 * t * t * (3 - 2 * t)
+        return o + 2.15 * t * t * (3 - 2 * t)
     return lambda P: off(P).reshape(P.shape[:-1])
 
 
@@ -224,7 +259,7 @@ def boss(d, z0, F):
     return common(b, F.inner(1.0))
 
 
-def shell(F, L):
+def shell(F, L, R):
     """車体（分割する前）"""
     o = F.outer()
     ribs = [c + k for c, h, w in Q.RIBS for k in (-w - h, -w, w, w + h)]
@@ -242,7 +277,7 @@ def shell(F, L):
     for d in Q.SCREW_DECK:
         add(o, both(boss(d, Q.Z_DECK + Q.PLATE + .05, F)))
     # 台車の切り欠き、底の開口、妻板の座
-    big = [prism(arch_poly(a), "XZ", -30, 30) for a in (S.ARCH_F, S.ARCH_R)]
+    big = [prism(arch_poly(a), "XZ", -30, 30) for a in S.ARCHES]
     big += [box(-Q.END - 9, -60, -Q.OPEN_Y, Q.OPEN_Y, -5, Q.Z_BOT + Q.PLATE + .04), box(-Q.END - 9, -(Q.END - Q.CAP), -30, 30, 12.65, 60)]
     big.append(box(-d1, -d0, -hy, hy, AC_Z, 60))
     big.append(box(-45, -Q.WELL_F[0], -14.4, 14.4, -5, 6.2))        # 先頭の中実部分の後ろに残る薄い底（前の車輪に当たる）
@@ -267,6 +302,7 @@ def shell(F, L):
     side.append(prism(uv, fr, floor, 8))
     for c in side:
         cut(o, mirrored(c), c)
+    cut(o, mirrored(prism(loop_xz(SMALL_WINDOW), "XZ", 12, 30)))
     fr, uv = screen_frame(F, L)
     cut(o, prism(uv, fr, -11, 9))
     # 分割面と後端の、内側の角の面取り
@@ -275,8 +311,8 @@ def shell(F, L):
     c, w = Q.END - Q.CAP, Q.CAP_CH
     cut(o, common(taper(F, [c - w, c, c + 1], [Q.WALL, Q.WALL - w, Q.WALL - w]), box(-Q.END - 9, 0, -30, 30, 12.65, 60)))
     # 表面の細部
-    dig, left, right, up, hinge = details(F, L)
-    dig = merge(dig + [roof_cut(F)])
+    dig, left, right, up, hinge = details(F, L, R)
+    dig = merge(dig + roof_cut(F, L))
     left = merge(left)
     right = mirrored(merge(right))
     cut(o, mirrored(dig), dig, left, right)
@@ -314,31 +350,33 @@ def joiner(F):
     return o
 
 
+HEAD = 3.6                                           # 連結器の頭の長さ
+
+
+def coupler_room(x0, x1):
+    """連結器の頭が入るところ"""
+    g = Q.FIT
+    return box(x0, x1 + g if x1 < 0 else x1, -MM(.18) - g, MM(.18) + g, MM(.83) - g, MM(1.17) + g)
+
+
 # ---- 妻板 ----------------------------------------------------------------------
 def end_wall(F):
     e, z0 = Q.END, 12.8
     o = F.loft(F.rings(np.array([e - Q.CAP, e]), 0.0))
     a, w = Q.WALL + Q.FIT, Q.CAP_CH
     add(o, taper(F, [e - Q.CAP - 1.8, e - Q.CAP - w, e - Q.CAP, e - Q.CAP + .3], [a, a, a - w, a - w]))        # 45 度で広げて、ふちの下に支えがいらないようにする
-    # 外幌: 車体の輪郭に沿う短冊の列
-    ds = np.array([e - .4, e + MM(.33)])
+    # 外幌: 車体の輪郭に沿う板
+    ds = np.array([e - .4, e + MM(.186)])
     band = cut(F.loft(F.rings(ds, .15)), F.loft(F.rings(ds + [-2, 2], 1.15)))
-    zlo, ytop = MM(1.24), MM(1.40)
+    zlo, ytop = MM(1.35), MM(1.40)
     cut(band, box(-400, 0, -40, 40, 0, zlo), box(-400, 0, -ytop, ytop, 40, 60))
-    q = np.linspace(0, 1, 3000)
-    A = F.pos(np.stack([np.full(3000, S.D_END), q], 1))
-    s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(A, axis=0), axis=1))]
-    i0, i1 = np.where(A[:, 1] >= ytop)[0][0], np.where(A[:, 2] >= zlo)[0][-1]
-    n = 17
-    for k in range(1, n):
-        v = s[i0] + (s[i1] - s[i0]) * k / n
-        i = int(np.searchsorted(s, v))
-        N = F.nor(np.array([[S.D_END, q[i]]]))[0]
-        fr = (A[i], unit(np.cross(N, [1.0, 0, 0])), np.array([-1.0, 0, 0]), N)
-        c = prism([(-.23, .9), (.23, .9), (.23, 9), (-.23, 9)], fr, -3, 3)
-        cut(band, mirrored(c), c)
+    cut(band, box(-400, -e - MM(.02), -40, 40, MM(3.70) - .3, MM(3.70) + .3))            # 屋根肩との切れ目
     add(o, band)
-    cut(o, box(-400, 0, -40, 40, -5, z0))
+    for s in (-1, 1):                                # 側面の板の継ぎ目
+        P, N = F.pos(F.sh.side([(S.D_END, 2.826)]), .15), F.nor(F.sh.side([(S.D_END, 2.826)]))
+        x = np.linspace(-e + .4, -e - MM(.186) - 1, 6)
+        cut(o, sweep(np.stack([x, x * 0 + s * P[0, 1], x * 0 + P[0, 2]], 1), np.repeat(N * [1, s, 1], 6, 0), Q.LINE_W, .6, Q.LINE_D))
+    cut(o, box(-400, 0, -40, 40, -5, z0), coupler_room(-400, 0))
     # 貫通扉のくぼみ、幌をはめる浅い溝
     hw, g0, g1 = MM(.375), MM(1.285), MM(3.235)
     yz = lambda y0, y1, a, b, r: rrect(y0, y1, a, b, r, 8)
@@ -348,11 +386,11 @@ def end_wall(F):
     cut(o, prism(yz(-hw - ob - g, hw + ob + g, g0 - ob - g, g1 + ob + g, 1.9), "YZ", x - 9, x + .5))
     cut(o, prism(yz(-hw + .1, hw - .1, g0 + .1, g1 - .1, .3), "YZ", x - 9, x + 1.2))
     add(o, prism(yz(-1.3, 1.3, MM(2.05), MM(2.86), .5), "YZ", x + .8, x + 1.6))
-    cut(o, prism(yz(-1.0, 1.0, MM(2.05) + .3, MM(2.86) - .3, .4), "YZ", x - 9, x + 1.4))
+    cut(o, prism(yz(-.8, .8, MM(2.05) + .5, MM(2.86) - .5, .4), "YZ", x - 9, x + 1.4))
     # 点検ふた 2 枚、手掛け、配管、継ぎ目
     up = [prism(yz(-MM(1.22), -MM(.66), MM(a), MM(b), .5), "YZ", x - .35, x + .5) for a, b in ((1.33, 1.80), (1.83, 2.30))]
-    up += [box(x - .55, x + .3, MM(y) - 1.0, MM(y) + 1.0, MM(z) - .25, MM(z) + .25) for y, z in ((.98, 3.10), (.98, 2.55), (.98, 1.95), (.98, 1.42), (-.98, 2.95), (-.98, 2.42))]
-    up += [box(x - .5, x + .3, MM(1.30) - .3, MM(1.30) + .3, 14.6, MM(3.45)), box(x - .5, x + .3, MM(.62), MM(1.30), MM(3.45) - .3, MM(3.45) + .3)]
+    up += [box(x - .55, x + .3, MM(y) - 1.0, MM(y) + 1.0, MM(z) - .42, MM(z) + .42) for y, z in ((.98, 3.10), (.98, 2.55), (.98, 1.95), (.98, 1.42), (-.98, 2.95), (-.98, 2.42))]
+    up += [box(x - .5, x + .3, MM(1.30) - .42, MM(1.30) + .42, 14.6, MM(3.45)), box(x - .5, x + .3, MM(.62), MM(1.30), MM(3.45) - .42, MM(3.45) + .42)]
     up.append(cyl((x - .3, -MM(1.33), 0), [0, 0, 1], .6, MM(2.0), MM(2.9), seg=20))
     for u in up:
         add(o, u)
@@ -395,10 +433,11 @@ def chassis(F):
     f0, f1 = Q.WELL_F
     r0, r1 = Q.WELL_R
     w = Q.END_WALL
+    tail = Q.END - 4.2                                              # 縦通材の後端（妻板の差し込みの手前）
     ds = np.linspace(19.3, f1 - .5, 44)
-    front = plate(ds, deck_edge(F, ds, S.ARCH_F), zd, zd + t)
+    front = plate(ds, deck_edge(F, ds, S.ARCHES[0]), zd, zd + t)
     ds = np.linspace(r0 + 1.8, r1 - 2.0, 44)                        # 傾けて差し込むとき、車体の底の縁をかわす
-    rear = plate(ds, deck_edge(F, ds, S.ARCH_R), zd, zd + t)
+    rear = plate(ds, deck_edge(F, ds, S.ARCHES[1]), zd, zd + t)
     k = Q.FIT
     c = Q.CH_SPLIT
     ya, yb = Q.RAIL_Y
@@ -415,11 +454,11 @@ def chassis(F):
     add(rear, box(-(r0 + 3), -(r0 - k - w), -oy, oy, zd, zd + t), box(-(r0 - k), -(r0 - k - w), -oy, oy, zb, zd + t),
         box(-(r1 + k + w), -(r1 - 3.2), -oy, oy, zd, zd + t), box(-(r1 + k + w), -(r1 + k), -oy, oy, zb, zd + t),
         box(-(r0 - k), -c, -oy, oy, zb, zb + t), box(-e, -(r1 + k), -oy, oy, zb, zb + t),
-        *rails(c, r0 - k - .5, zb + 1, Q.RAIL_TOP_WIN), *rails(lo1, r0 - k - .5, zb + 1, Q.RAIL_TOP), *rails(lo1, 285.5, zd + 1, Q.RAIL_TOP), *rails(r1 + k + .5, 285.5, zb + 1, Q.RAIL_TOP),
+        *rails(c, r0 - k - .5, zb + 1, Q.RAIL_TOP_WIN), *rails(lo1, r0 - k - .5, zb + 1, Q.RAIL_TOP), *rails(lo1, tail, zd + 1, Q.RAIL_TOP), *rails(r1 + k + .5, tail, zb + 1, Q.RAIL_TOP),
         box(-(c + 9), -(c - Q.LAP), -ya + .2, ya - .2, zb + t + .1, zb + t + 5.6), box(-(c + 9), -(c + .3), -ya - .5, ya + .5, zb + 1, zb + t + 5.6))
     # 連結器の受け
-    add(rear, box(-286.4, -(r1 + k + 1), -4.6, 4.6, zb + 1, 15), box(-e, -286, -4.6, 4.6, zb + 1, 12.3))
-    cut(rear, box(-400, -(Q.END - 12.5), -MM(.18) - k, MM(.18) + k, 9.95, 12.7))
+    add(rear, box(-(tail + .9), -(r1 + k + 1), -4.6, 4.6, zb + 1, 15), box(-e, -(tail + .5), -4.6, 4.6, zb + 1, 12.3))
+    cut(rear, box(-400, -(Q.END - 12.5), -MM(.18) - k, MM(.18) + k, 9.95, 12.7), coupler_room(-400, -(MM(S.LENGTH) - HEAD)))
     # 台車の軸（kit_bogie.pivot）のねじ受け
     for o, d in ((front, Q.BOGIES[0]), (rear, Q.BOGIES[1])):
         add(o, cyl((-d, 0, 0), [0, 0, 1], 3.4, zd + .5, zd + 6.5))                      # ねじ受けは床の上。床の下面は平らなので、支えを一度にはがせる

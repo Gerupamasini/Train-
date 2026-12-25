@@ -112,8 +112,8 @@ def moved(PT, R=None, t=(0, 0, 0), about=(0, 0, 0)):
     return tree(P + t, T)
 
 
-# 板になっているところの肉厚の下限 [mm] と、下限より薄くてもよい面積の割合（盛り上げた細い線など）
-LIMIT = {"body_front": (1.5, .01), "body_rear": (1.5, .01), "joiner": (1.7, .01), "chassis_front": (1.5, .01), "chassis_rear": (1.5, .01), "end_wall": (.8, .02), "bogie_frame": (1.35, .01),
+# 板になっているところの肉厚の下限 [mm] と、下限より薄くてもよい面積の割合（盛り上げた細い線、通風口の段など）
+LIMIT = {"body_front": (1.5, .015), "body_rear": (1.5, .01), "joiner": (1.7, .01), "chassis_front": (1.5, .01), "chassis_rear": (1.5, .01), "end_wall": (.8, .02), "bogie_frame": (1.35, .01),
          "bogie_side": (.8, .02), "gangway": (.7, .01), "coupler": (1.4, .03), "wiper": (.5, .02), "roof_ac": (.4, .01), "headlight_L": (.55, .01), "headlight_R": (.55, .01), "plow": (.75, .01)}
 
 
@@ -209,12 +209,13 @@ def check_move():
         for n in ("crew", "front", "rear"):
             slide(f"{PARTS[f'glass_door_{n}_{s}']['label']} を内側へ", f"glass_door_{n}_{s}", (0, y, 0), st, tree(*placed(f"door_{n}_{s}")))
         slide(f"{PARTS['headlight_' + s]['label']} を外へ", "headlight_" + s, np.array(PARTS["headlight_" + s]["rotation"])[2], st, T["body_front"])
+    slide("後ろの小窓（右） を内側へ", "window_rear", (0, 1, 0), st, T["body_rear"])
     slide("前面窓 を内側へ", "windscreen", -np.array(PARTS["windscreen"]["rotation"])[2], st, T["body_front"])
     slide("冷房の格子 を上へ", "roof_ac", (0, 0, 1), st, T["body_rear"])
     slide("妻板 を後ろへ", "end_wall", (-1, 0, 0), st, T["body_rear"])
     slide("幌 を後ろへ", "gangway", (-1, 0, 0), st, tree(*placed("end_wall")))
     slide("排障器 を下へ", "plow", (0, 0, -1), st, T["body_front"])
-    glued = [tree(*placed(f"windows_{a}_{b}")) for a in ("upper", "lower") for b in "LR"]
+    glued = [tree(*placed(f"windows_{a}_{b}")) for a in ("upper", "lower") for b in "LR"] + [tree(*placed("window_rear"))]
     slide("継ぎ輪 を前の車体から抜く", "joiner", (-1, 0, 0), (.05, 1, 3, 6, 9, 12, 15), T["body_front"], *[tree(*placed(f"door_front_{b}")) for b in "LR"])
     slide("継ぎ輪 を後ろの車体から抜く", "joiner", (1, 0, 0), (.05, 1, 3, 6, 9, 12), T["body_rear"], *glued)
     slide("連結器 を後ろへ", "coupler", (-1, 0, 0), st + (8, 12), tree(*placed("chassis_rear")), tree(*placed("end_wall")))

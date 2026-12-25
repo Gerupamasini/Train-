@@ -29,12 +29,15 @@ import kit_build as B           # noqa: E402
 import kit_geom as G            # noqa: E402
 import kit_spec as Q            # noqa: E402
 import spec as S                # noqa: E402
+import materials as MT          # noqa: E402
 from lib import bl              # noqa: E402
+from mesh import inside         # noqa: E402
 
 OUT = os.path.join(ROOT, "models", "e4")
 PRINT, GAME = os.path.join(OUT, "print"), os.path.join(OUT, "game")
 PAINT = os.path.join(OUT, "textures", "e4_kit_paint.png")
 PX = 14                                          # 塗装見本の画像 [画素/mm]
+SIZE = (300, 54, 16)                             # 画像の範囲 [mm]: 長さ、横から見た高さ、上から見た屋根の半幅
 
 
 def log(*a):
@@ -83,30 +86,38 @@ COLORS = {"body": ((222, 223, 222), .5, 0, 1), "frame": ((70, 74, 80), .6, 0, 1)
           "blue": (S.BLUE, .35, 0, 1), "metal": ((128, 131, 135), .45, .35, 1), "raw": ((176, 176, 170), .8, 0, 1), "paint": ((255, 255, 255), .35, 0, 1)}
 
 
-def paint_image():
-    """帯の塗り分けを、横から見た 1 枚の画像にする（横 = 先端からの距離、縦 = 高さ）"""
-    w, h = int(300 * PX), int(54 * PX)
+def paint_image(areas):
+    """塗り分けを 1 枚の画像にする。横 = 先端からの距離。下は横から見た帯（縦 = 高さ）、上は屋根のすべり止め（縦 = 中心線からの距離）"""
+    w, h, r = (int(v * PX) for v in SIZE)
     d = (np.arange(w) + .5) / PX / Q.K
     z = (np.arange(h) + .5)[:, None] / PX / Q.K                 # 下から上
     im = np.empty((h, w, 4), np.float32)
     im[...] = [*[c / 255 for c in S.WHITE], 1]
+    top = np.empty((r, w, 4), np.float32)
+    top[...] = im[0, 0]
+    at = np.stack(np.meshgrid(d, (np.arange(r) + .5) / PX / Q.K), -1)
+    for p, m in areas:
+        i0, i1 = np.searchsorted(d, [p[:, 0].min(), p[:, 0].max()])
+        k = inside(p, at[:, i0:i1].reshape(-1, 2)).reshape(r, -1)
+        top[:, i0:i1][k] = [*[c / 255 for c in MT.P[m][0]], 1]
     for row, c in ((0, S.VARIANTS["toki"]["band"]), (1, S.BLUE)):
         a = np.clip((body.band_z(d, row)[None, :] - z) * PX * Q.K + .5, 0, 1)[..., None]      # 境目の画素は塗る割合で混ぜる
         im[..., :3] = im[..., :3] * (1 - a) + np.array(c, np.float32) / 255 * a
-    g = bpy.data.images.new("e4_kit_paint", w, h)
+    im = np.concatenate([im, top])
+    g = bpy.data.images.new("e4_kit_paint", w, h + r)
     g.pixels.foreach_set(im.ravel())
     g.filepath_raw, g.file_format = PAINT, "PNG"
     g.save()
     return bpy.data.images.load(PAINT)
 
 
-def materials():
+def materials(areas):
     M = {}
     for k, (c, r, m, a) in COLORS.items():
         M[k] = bl.principled("Kit_" + k, c, r, m, srgb=True, alpha=a)
     nt = M["paint"].node_tree
     tex = nt.nodes.new("ShaderNodeTexImage")
-    tex.image = paint_image()
+    tex.image = paint_image(areas)
     nt.links.new(tex.outputs["Color"], nt.nodes["Principled BSDF"].inputs["Base Color"])
     return M
 
@@ -133,17 +144,19 @@ def shaded(F, it, M, name, ratio=1.0):
         cut_face = np.abs(v[tri, 0] + Q.SPLIT).max(1) < .01
         deep = F.depth(v)[tri].max(1)                            # 3 つの角がどれも表面の近く（溝やくぼみの底まで）なら外側
         me.polygons.foreach_set("material_index", ((deep < .75) & ~cut_face).astype(np.int32))
+        roof = ((v[tri, 2] > 47) & (np.abs(v[tri, 1]) < SIZE[2] - .5)).all(1).repeat(3)
         v = v[li]
         me.uv_layers.new(name="UVMap")
-        me.uv_layers[0].uv.foreach_set("vector", np.stack([-v[:, 0] / 300, v[:, 2] / 54], 1).astype(np.float32).ravel())
+        uv = np.stack([-v[:, 0] / SIZE[0], np.where(roof, SIZE[1] + np.abs(v[:, 1]), v[:, 2]) / (SIZE[1] + SIZE[2])], 1)
+        me.uv_layers[0].uv.foreach_set("vector", uv.astype(np.float32).ravel())
     else:
         me.materials.append(M[it.mat])
     bl.shade(o, 28)
     return o
 
 
-def export_glb(F, items):
-    M = materials()
+def export_glb(F, L, items):
+    M = materials(L.areas)
     # 実車の大きさに直して、ほかの塗装と同じ視点で見られるようにする
     big = Matrix.Translation((S.X_TIP, 0, 0)) @ Matrix.Scale(1 / Q.K, 4)
     for lod, suffix in ((0, ""), (1, "_lod1")):
@@ -183,5 +196,5 @@ if __name__ == "__main__":
     F_, L_, items_ = B.build(log)
     export_stl(items_, B.gauge(F_, items_))
     if "--stl" not in sys.argv:
-        export_glb(F_, items_)
+        export_glb(F_, L_, items_)
     log(f"{time.time() - t0:.0f} s")

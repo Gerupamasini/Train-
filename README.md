@@ -417,7 +417,7 @@ python3 blender/n700a/render.py g nose
 | `game/e4_yamabuki.glb` | 同じ形で、山吹色の帯と「Max」のロゴ（登場時〜2014 年、P18 編成） |
 | `game/e4_<塗装>_lod1.glb` | 室内を除いた、外装だけの軽量版 |
 | `textures/` | ロゴ・標記、表示器、座席の柄、汚れ |
-| `print/` | 1/87 の 3D 印刷キット。STL（35 種類 50 個と試し刷り）、部品表 `kit.json`、[組み立て説明](models/e4/print/README.md) |
+| `print/` | 1/87 の 3D 印刷キット。STL（36 種類 51 個と試し刷り）、部品表 `kit.json`、[組み立て説明](models/e4/print/README.md) |
 | `game/e4_kit.glb`・`e4_kit_exploded.glb` | 印刷キットを組み立てた姿と分解図（ビューア用。実車の大きさに直してある） |
 | `renders/` | プレビュー画像 |
 | `REFERENCES.md` | 資料一覧、写真計測の結果 |
@@ -449,7 +449,7 @@ glb の中は `Car8_E444` のように 1 両ずつのノードに分かれてい
 
 ![分解図](models/e4/renders/e4_kit_exploded.png)
 
-同じ外板の曲面から、全長 295 mm の組み立て模型の部品を作っています。FDM（熱溶解式、0.4 mm ノズル）向けで、サポートを使うのは 35 種類のうち 5 種類です。
+8 号車（E444 形）と同じ外板の曲面から、全長 295 mm の組み立て模型の部品を作っています。FDM（熱溶解式、0.4 mm ノズル）向けで、サポートを使うのは 36 種類のうち 5 種類です。
 車体は 2 分割で、窓・扉・床下・台車などは別部品です。車体の壁は 2.0 mm で、ずらして分けた床下と継ぎ輪でつなぎ目を補強しています。
 部品表、買いそろえるもの、印刷の向き、組み立ての順は [`models/e4/print/README.md`](models/e4/print/README.md) にあります。実物の試し刷りはまだしていません。
 
@@ -477,7 +477,7 @@ python3 blender/e4/render.py toki nose
 python3 blender/e4/kit_export.py
 ```
 
-印刷キットの STL と、ビューア用の GLB を作り直します（約 1 分半）。`--fit 0.25` のようにつけると、はめ合いのすきま（片側 mm）を変えられます。
+印刷キットの STL と、ビューア用の GLB を作り直します（約 1 分）。`--fit 0.25` のようにつけると、はめ合いのすきま（片側 mm）を変えられます。
 
 ```bash
 python3 blender/e4/kit_verify.py

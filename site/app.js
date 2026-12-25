@@ -240,6 +240,8 @@ function load() {
   $("stage-error").hidden = true;
   if (viewer.src === file.url) return;
 
+  // 前のモデルの注視点が遠くに残っていると、「75%」のような距離が大きくずれるので、先に戻しておく
+  if (!state.keepCamera) viewer.cameraTarget = "auto auto auto";
   $("loading-fill").style.width = "0%";
   $("loading-text").textContent = `読み込み中… ${mb(file.bytes)}`;
   $("loading").hidden = false;
