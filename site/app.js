@@ -113,12 +113,13 @@ function renderVariantState() {
   $("q-full-size").textContent = mb(v.full.bytes);
   $("q-lite-size").textContent = v.lite ? mb(v.lite.bytes) : "なし";
 
-  // 車内の視点は詳細版でだけ使える
+  // 車内の視点は、車内のある版の詳細版でだけ使える
   const views = modelViews();
+  const noInterior = v.interior === false;
   for (const b of document.querySelectorAll("#views .chip")) {
     const interior = Boolean(views[Number(b.dataset.view)].interior);
-    b.disabled = interior && lite;
-    b.title = b.disabled ? "車内は詳細版でだけ表示できます" : "";
+    b.disabled = interior && (lite || noInterior);
+    b.title = b.disabled ? (noInterior ? "この版には車内がありません" : "車内は詳細版でだけ表示できます") : "";
   }
 
   const file = currentFile();
@@ -178,7 +179,12 @@ function selectVariant(key) {
   const v = state.model.variants.find((x) => x.key === key);
   if (!v || v === state.variant) return;
   state.variant = v;
-  rememberCamera();
+  if (v.interior === false && modelViews()[state.view].interior) {
+    applyView(0); // 車内の視点のまま車内のない版に切り替えたら、外の視点に戻す
+    state.keepCamera = null;
+  } else {
+    rememberCamera();
+  }
   load();
 }
 

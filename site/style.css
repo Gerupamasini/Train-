@@ -147,6 +147,7 @@ model-viewer {
   white-space: nowrap;
 }
 .chip:hover { border-color: rgba(255, 255, 255, 0.4); }
+.chip:disabled { opacity: 0.4; cursor: not-allowed; }
 .chip[aria-pressed="true"] {
   background: var(--accent);
   border-color: var(--accent);

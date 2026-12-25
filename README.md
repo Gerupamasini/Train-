@@ -255,6 +255,8 @@ python3 blender/kiha101/render.py
 | `game/e4_yamabuki.glb` | 同じ形で、山吹色の帯と「Max」のロゴ（登場時〜2014 年、E444-18） |
 | `game/e4_<塗装>_lod1.glb` | 室内を除いた、外装だけの軽量版 |
 | `textures/` | ロゴ・標記、表示器、座席の柄、汚れ |
+| `print/` | 1/87 の 3D 印刷キット。STL（35 種類 50 個と試し刷り）、部品表 `kit.json`、[組み立て説明](models/e4/print/README.md) |
+| `game/e4_kit.glb`・`e4_kit_exploded.glb` | 印刷キットを組み立てた姿と分解図（ビューア用。実車の大きさに直してある） |
 | `renders/` | プレビュー画像 |
 | `REFERENCES.md` | 資料一覧、写真計測の結果 |
 
@@ -270,6 +272,14 @@ LOD0 は約 27.5 万三角形（座席は 1 脚を複製して並べるので、
 - 写真を 1 枚ずつ外して解き直す検証（`photo.py --holdout`）では、外した写真の輪郭を 7〜43 mm の誤差で言い当てます。あごの下と屋根の肩は写した写真が少なく、ほかより不確かです。
 - 曲面は「船体」（丸い先端から箱形の車体まで）と「天蓋」（運転台のふくらみ）を滑らかにつないだ式で、間の谷もこの式から出ます（`hull.py`）。
 - 窓・灯具・継ぎ目・扉は、曲面の上に引いた輪郭線で外板を切り分けています。面の向きは曲面の式から直接求めるので、切り口のまわりでも映り込みが乱れません。
+
+### 1/87 の 3D 印刷キット
+
+![分解図](models/e4/renders/e4_kit_exploded.png)
+
+同じ外板の曲面から、全長 295 mm の組み立て模型の部品を作っています。
+車体は 2 分割で、窓・扉・床下・台車などは別部品です。車体の壁は 2.0 mm で、ずらして分けた床下と継ぎ輪でつなぎ目を補強しています。
+部品表、買いそろえるもの、印刷の向き、組み立ての順は [`models/e4/print/README.md`](models/e4/print/README.md) にあります。実物の試し刷りはまだしていません。
 
 ### ビルド方法
 
@@ -291,6 +301,18 @@ python3 blender/e4/render.py toki nose
 
 `renders/` にプレビュー画像を描きます。塗装と視点を省くと、朱鷺色の全視点を描きます。
 
+```bash
+python3 blender/e4/kit_export.py
+```
+
+印刷キットの STL と、ビューア用の GLB を作り直します（約 1 分半）。`--fit 0.20` のようにつけると、はめ合いのすきま（片側 mm）を変えられます。
+
+```bash
+python3 blender/e4/kit_verify.py
+```
+
+印刷キットの STL について、閉じた立体か、寸法、肉厚、部品どうしのぶつかり、組み込めるかを調べます。画像は `kit_render.py` で描きます。
+
 主なソース（`blender/e4/`）:
 
 - `spec.py`: 寸法、窓・扉・灯具・継ぎ目の位置、塗装の色
@@ -301,13 +323,13 @@ python3 blender/e4/render.py toki nose
 - `bogies.py`: 台車（共通部品 `lib/parts/hsr_bogie.py`・`wheelset.py`）、`interior.py`: 客室・出入り台・階段・運転台
 - `materials.py`、`textures.py`: マテリアルとテクスチャ
 - `build.py`: 組み立て、`export.py`: 書き出し、`verify.py`: 検査、`scene.py` / `render.py`: 表示とレンダー
+- 印刷キット: `kit_spec.py`（寸法・すきま・肉厚・ねじ）、`kit_geom.py`（厚みのある立体と、切り抜き・合体）、`kit_body.py`（車体・継ぎ輪・妻板・床下）、`kit_parts.py`（窓・扉・小物）、`kit_bogie.py`（台車）、`kit_build.py`・`kit_export.py`・`kit_verify.py`・`kit_render.py`
 
 ### 注意
 
 - 室内の寸法と運転台の計器の配置は、窓・扉の位置と写真からの推定です。
 - 台車は新幹線のボルスタレス台車の共通部品で、TR7007 の軸箱まわりの細部は再現していません。
 - 台車中心間（17.5 m）と車輪径（910 mm）は、公表値が見つからないため標準的な値です。
-- 3D プリント用の STL は作っていません。
 
 ## 二式大艇（川西 H8K2 二式飛行艇一二型）
 
