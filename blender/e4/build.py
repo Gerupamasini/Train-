@@ -106,6 +106,11 @@ class Train:
         return o
 
 
+def end_cut(e):
+    """車端の屋根のくぼみの種類（妻板の上の切り方）"""
+    return "Pantograph" if e.get("panta") else "Cable" if e.get("cable") else ""
+
+
 def end_matrix(f, sg):
     """車端に付ける部品（-X を向く）の置き方。f, sg は spec.ENDS の値"""
     return Matrix.Translation((S.X_TIP - f(S.B_END), 0, 0)) @ (TURN if sg < 0 else Matrix.Identity(4))
@@ -113,14 +118,9 @@ def end_matrix(f, sg):
 
 def jumpers(t, M):
     """3 号車新潟方から 7 号車東京方までの、車間の特高圧ケーブル"""
-    for no in (4, 5, 6, 7):                                 # 東京方の車端（隣は no - 1 の新潟方）
+    for no in (4, 5, 6, 7):                                 # 東京方の車端
         S.use(no)
-        za = roofgear.head_z(S.ENDS[-1][1])
-        x = -S.LENGTH / 2
-        S.use(no - 1)
-        zb = roofgear.head_z(S.ENDS[0][1])
-        # jumper は +x 側が za
-        t.put(no, "Jumper", t.mesh(f"Jumper_{za:.2f}_{zb:.2f}", lambda: roofgear.jumper(za, zb), M), Matrix.Translation((x, 0, 0)))
+        t.put(no, "Jumper", t.mesh("Jumper", roofgear.jumper, M), Matrix.Translation((-S.LENGTH / 2, 0, 0)))
 
 
 def start(variant, name, reuse):
@@ -138,11 +138,11 @@ def build(variant="toki", reuse=False):
     cut = lambda s: s.cut_x(S.X_TIP - S.CUT)
     gear = {}
     S.use(8)
-    for pit in (False, True):
-        def make(pit=pit):
-            o = details.end_gear(sh[8], pit).to_object("g", coll, M)
+    for hollow in ("", "Pantograph", "Cable"):
+        def make(hollow=hollow):
+            o = details.end_gear(sh[8], hollow).to_object("g", coll, M)
             return bl.join([o] + details.coupler(coll, M, -(S.LENGTH - S.D_END)), "EndGear")
-        gear[pit] = t.mesh("EndGear_Pantograph" if pit else "EndGear", make, M)
+        gear[hollow] = t.mesh("EndGear" + ("_" + hollow if hollow else ""), make, M)
     bogie = bogies.templates(coll, M)
     for no in (8, 1, 7, 2, 3, 4, 5, 6):
         q, bs = car_soups(no, sh[no])
@@ -158,7 +158,7 @@ def build(variant="toki", reuse=False):
         for f, e, sg in S.ENDS:
             m = end_matrix(f, sg)
             end = "N" if sg < 0 else "T"
-            t.put(no, "EndGear" + end, gear[bool(e.get("panta"))], m)
+            t.put(no, "EndGear" + end, gear[end_cut(e)], m)
             kind = {3: "flat3", 1: "window"}.get(e.get("flat"), "window" if no == 8 else "eq")
             key = "EndRoom_" + (kind if kind != "window" else f"window{no}")
             if key not in t.meshes and sg > 0:
@@ -207,13 +207,13 @@ def build_light(variant="toki", reuse=False):
     S.use(8)
     gear = {}
 
-    def light_gear(pit):
+    def light_gear(hollow):
         """外幌の板は間引くと形が崩れるのでそのまま、ボルトは省き、ほかだけ間引く"""
-        s = details.end_gear(sh[8], pit)
+        s = details.end_gear(sh[8], hollow)
         o = thin(s.pick(lambda m: m != "bolt" and not m.startswith("strip")).to_object("g", coll, M), .30)
         return bl.join([o, s.pick(lambda m: m.startswith("strip")).to_object("s", coll, M)], "g")
-    for pit in (False, True):
-        gear[pit] = t.mesh("EndGear_Pantograph" if pit else "EndGear", lambda: light_gear(pit), M)
+    for hollow in ("", "Pantograph", "Cable"):
+        gear[hollow] = t.mesh("EndGear" + ("_" + hollow if hollow else ""), lambda: light_gear(hollow), M)
     bogie = bogies.templates(coll, M)
     for no in (8, 1, 7, 2, 3, 4, 5, 6):
         q, _bs = car_soups(no, sh[no], 2.0)
@@ -227,7 +227,7 @@ def build_light(variant="toki", reuse=False):
         t.put(no, "Body", t.mesh(f"Body_{form}", lambda: rest, M))
         t.put(no, "Decals", t.mesh(f"Decals_{form}", lambda: details.decals(sh[no], variant), M))
         for f, e, sg in S.ENDS:
-            t.put(no, "EndGear" + ("N" if sg < 0 else "T"), gear[bool(e.get("panta"))], end_matrix(f, sg))
+            t.put(no, "EndGear" + ("N" if sg < 0 else "T"), gear[end_cut(e)], end_matrix(f, sg))
             if e.get("panta"):
                 t.put(no, "Pantograph", t.mesh("Pantograph", lambda: thin(roofgear.pantograph().to_object("p", coll, M), .35), M),
                       Matrix.Translation((S.X_TIP - f(S.E_PANTA), 0, 0)))
