@@ -42,6 +42,29 @@
       ]
     },
     {
+      "id": "n700a",
+      "name": "N700 系新幹線「N700A」",
+      "subtitle": "JR 東海・1 号車 783 形先頭車",
+      "kind": "新幹線",
+      "description": "東海道・山陽新幹線の先頭車。エアロ・ダブルウィングの曲面は、斜めの写真 8 枚と真横の写真 1 枚から、カメラの位置と同時に解いて求めました。窓・灯具・継ぎ目・帯・ロゴ・床下カバーの位置も写真で測っています。3+2 列の客室・出入り台・運転台・全周幌つき。室内の寸法と台車の細部は推定です。",
+      "variants": [
+        { "key": "g", "name": "N700A（1000 番台・大きな A のロゴ）", "note": "実車・783-1013" },
+        { "key": "x", "name": "N700A タイプ（2000 番台・小さな A のロゴ）", "note": "実車・783-2006" }
+      ],
+      "views": [
+        { "name": "斜め前", "orbit": "56deg 80deg 72%" },
+        { "name": "先頭部", "orbit": "50deg 77deg 10m", "target": "9.6m 1.55m 0m", "fov": "38deg" },
+        { "name": "側面", "orbit": "0deg 90deg auto" },
+        { "name": "正面", "orbit": "90deg 86deg 52%" },
+        { "name": "斜め後", "orbit": "-138deg 77deg 90%" },
+        { "name": "真上", "orbit": "0deg 3deg auto" },
+        { "name": "前照灯", "orbit": "80deg 84deg 3m", "target": "12.6m 1.36m 1.02m", "fov": "38deg" },
+        { "name": "A のロゴ", "orbit": "0deg 88deg 7m", "target": "-11.6m 2.05m 1.6m", "fov": "38deg" },
+        { "name": "客室", "orbit": "-90deg 83deg 3m", "target": "-6.3m 2.36m 0m", "fov": "72deg", "interior": true },
+        { "name": "運転台", "orbit": "-90deg 78deg 2m", "target": "8.7m 2.32m 0m", "fov": "78deg", "interior": true }
+      ]
+    },
+    {
       "id": "e4",
       "name": "E4 系新幹線「Max」",
       "subtitle": "JR 東日本・8 両編成",
