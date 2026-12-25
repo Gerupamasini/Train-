@@ -3,7 +3,7 @@
   python3 blender/n700a/photo.py            photos.json の解で、写真ごとの誤差を表示する
   python3 blender/n700a/photo.py --solve    もう一度解き直して photos.json と shape.json を書き直す（約 2 分。--it=回数 で打ち切れる）
   python3 blender/n700a/photo.py --holdout [写真 ...]    一つ抜き検証。写真を 1 枚ずつ外して解き直し、
-                                                        外した写真とのずれと、曲面の動きを表示する（全部で 15〜30 分）
+                                                        外した写真とのずれと、曲面の動きを表示する（全部で約 10 分。4 並列）
 
 9 枚の写真（photos.json。P01〜P12 と、真横の S1）で読み取った点と線（photos.json）に合うように、次の未知数を同時に最小二乗で決める。
   - hull.py の曲面の係数（稜線・谷などの頂点、丸めの幅、辺のふくらみ、天蓋）
