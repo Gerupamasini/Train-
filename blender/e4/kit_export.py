@@ -2,7 +2,7 @@
 
   python3 blender/e4/kit_export.py              STL とビューア用の GLB
   python3 blender/e4/kit_export.py --stl        STL だけ
-  python3 blender/e4/kit_export.py --fit 0.20   すきま（片側 mm）を変えて作る
+  python3 blender/e4/kit_export.py --fit 0.25   すきま（片側 mm）を変えて作る
 
 出力（models/e4/）:
   print/e4_1-87_<部品>[_x個数].stl   mm 単位。印刷台に置く向き（下面が z = 0）

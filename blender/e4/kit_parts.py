@@ -12,7 +12,7 @@ import kit_geom as G
 import kit_spec as Q
 import spec as S
 from kit_geom import add, box, common, cut, cyl, mirrored, prism
-from mesh import rrect
+from mesh import rrect, unit
 
 MM = Q.MM
 SINK = {"window": .10, "door": .30, "door_glass": .45}         # 車体の面から引っ込める量
@@ -41,7 +41,7 @@ def inset(F, loops, plate, sink, d0, d1, holes=(), t=Q.WALL):
     yb = min(ys) - Q.FLANGE_T
     o = common(prism(plate, "XZ", yb, 30), back)
     front = F.inner(sink, sp["d0"], sp["d1"], sp["step"], st)
-    add(o, common(KB.merge([prism(G.grow(q, -Q.FIT), "XZ", yb + .2, 30) for q in loops]), front))
+    add(o, common(KB.merge([prism(G.grow(q, -Q.FIT), "XZ", yb, 30) for q in loops]), front))
     for h in holes:
         cut(o, h)
     return o, yb
@@ -80,23 +80,30 @@ def doors(F):
 
 
 def windscreen(F, L):
+    """前面窓。裏は平らにつぶした中実の塊なので、支えなしで印刷できる"""
     fr, uv = KB.screen_frame(F, L)
-    o = common(prism(G.grow(uv, Q.FLANGE), fr, -11, 9), F.inner(Q.WALL + .06, 30, 75, .8))
-    cut(o, F.inner(Q.WALL + .06 + Q.FLANGE_T, 28, 78, .8))
-    plug = common(prism(G.grow(uv, -Q.FIT), fr, -11, 9), F.inner(SINK["window"], 30, 75, .6))
-    cut(plug, F.inner(Q.WALL + .06 + Q.FLANGE_T, 28, 78, .8))
-    add(o, plug)
+    o = common(prism(G.grow(uv, Q.FLANGE), fr, -14, 9), F.inner(Q.WALL + .06, 30, 75, .8))
+    # つばのいちばん低いところから、つばの厚みだけ下で平らに切る
+    hs = np.arange(-14, 9, .1)
+    e = G.grow(uv, Q.FLANGE)
+    q = np.vstack([fr[0] + e[:, :1] * fr[1] + e[:, 1:] * fr[2] + k * fr[3] for k in hs])
+    q[:, 1] = np.abs(q[:, 1])
+    dep = F.depth(q).reshape(len(hs), -1)
+    h = hs[np.argmax(dep < Q.WALL + .06, 0)]             # 縁の各点で、壁の内面に出る高さ
+    low = h.min() - Q.FLANGE_T
+    common(o, prism(G.grow(uv, Q.FLANGE + 1), fr, low, 9))
+    add(o, common(prism(G.grow(uv, -Q.FIT), fr, low + .5, 9), F.inner(SINK["window"], 30, 75, .6)))
     # 前と横のガラスの間の柱、中央の継ぎ目（浅い溝。黒く塗る目印）
     c = []
     for y0, y1 in (S.SCREEN_BAR, ):
         for y in (y0, y1):
             d = np.linspace(3.80, 5.0, 14)
             pt = L.sh.top(np.stack([d, y - .028 * (d - 4.03) / .8], 1))
-            c.append(G.sweep(F.pos(pt), F.nor(pt), .25, .4, .32))
+            c.append(G.sweep(F.pos(pt), F.nor(pt), Q.LINE_W, .4, Q.LINE_D))
     c = KB.merge(c)
     d = np.linspace(3.80, 4.64, 12)
     mid = np.stack([d, d * 0], 1)
-    cut(o, mirrored(c), c, G.sweep(F.pos(mid) * [1, 0, 1], F.nor(mid) * [1, 0, 1], .25, .4, .32))
+    cut(o, mirrored(c), c, G.sweep(F.pos(mid) * [1, 0, 1], F.nor(mid) * [1, 0, 1], Q.LINE_W, .4, Q.LINE_D))
     return o
 
 
@@ -202,7 +209,7 @@ def roof_ac(F):
     for x0, x1 in zip(xs[:-1], xs[1:]):                           # 中央は角穴
         for y0, y1 in zip(ys[:-1], ys[1:]):
             for s in (-1, 1):
-                c.append(box(-(x1 - .22), -(x0 + .22), s * (y0 + .25), s * (y1 - .25), 45, 60))
+                c.append(box(-(x1 - .25), -(x0 + .25), s * (y0 + .25), s * (y1 - .25), 45, 60))
     for x in np.arange(a + .2, b - .3, .95):                      # 外側は細かい網
         for s in (-1, 1):
             c.append(box(-(x + .45), -x, s * (ys[-1] + .45), s * (hy - g - .7), 45, 60))
@@ -238,29 +245,33 @@ def coupler(F):
 
 
 def wiper(F, L):
-    """ワイパー。車体の穴に軸を差す"""
+    """ワイパー。車体の穴に軸を差す。寝かせて印刷できるように、厚み WIPER_T の平らな板の形にする。(立体, 印刷で上になる向き)"""
     on = lambda d, y, h: (lambda q: F.pos(q)[0] + F.nor(q)[0] * h)(L.sh.top([(d, y)]))
-    r = .34
     p0 = (3.600, .375)
-    n0 = F.nor(L.sh.top([p0]))[0]
-    way = [(3.60, .375, .55), (3.72, .398, .55), (3.86, .427, .50), (4.05, .468, .42), (4.22, .505, .38), (4.34, .532, .36)]
+    c0, n0 = on(*p0, 0), F.nor(L.sh.top([p0]))[0]
+    way = [(3.60, .375, .70), (3.72, .398, .75), (3.86, .427, .75), (4.05, .468, .70), (4.22, .505, .62), (4.34, .532, .60)]
     arm = body.spline([on(*w) for w in way], .8)
     g = np.linspace(0, 1, 14)
     d, y = 3.985 + .78 * g, .440 + .125 * g - .055 * g ** 3
-    blade = np.array([on(a, b, .33) for a, b in zip(d, y)])
+    blade = np.array([on(a, b, .55) for a, b in zip(d, y)])
+    # 軸の向きと腕の向きを含む面で寝かせる
+    a = unit(np.cross(n0, blade.mean(0) + arm.mean(0) - 2 * c0))
+    pts = np.vstack([arm, blade])
+    mid = .5 * (((pts - c0) @ a).min() + ((pts - c0) @ a).max())
 
-    def rod(p, r):
+    def rod(p, w):
         t = np.gradient(p, axis=0)
-        n = np.cross(t, [0, 1.0, 0])
-        return G.sweep(p, n, 2 * r, r, r)
-    o = cyl(on(*p0, 0), n0, .95, .03, .95, .75, 28)
-    add(o, rod(arm, r), rod(blade, .32), cyl(on(*p0, 0), n0, WIPER_PIN - .05, -1.3, .3, seg=20))
-    return o
+        return G.sweep(p, np.cross(t, a), 4.0, w / 2, w / 2)
+    o = cyl(c0, n0, 1.0, .05, 1.1, .85, 28)
+    add(o, rod(arm, .9), rod(blade, .85), G.sweep(np.stack([c0 + n0 * .6, c0 - n0 * .6, c0 - n0 * 1.35]), np.cross(np.stack([n0] * 3), a), 4.0, .45, .45))
+    u = unit(np.cross(a, [0, 0, 1.0]))
+    common(o, prism([(-40, -40), (40, -40), (40, 40), (-40, 40)], (c0, u, np.cross(a, u), a), mid - WIPER_T / 2, mid + WIPER_T / 2))
+    return o, a
 
 
-WIPER_PIN = .5
+WIPER_T = 1.0
 
 
 def wiper_hole(F, L):
     pt = L.sh.top([(3.600, .375)])
-    return cyl(F.pos(pt)[0], F.nor(pt)[0], WIPER_PIN + .08, -1.5, 1, seg=20)
+    return cyl(F.pos(pt)[0], F.nor(pt)[0], .75, -1.5, 1, seg=20)

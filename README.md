@@ -277,7 +277,7 @@ LOD0 は約 27.5 万三角形（座席は 1 脚を複製して並べるので、
 
 ![分解図](models/e4/renders/e4_kit_exploded.png)
 
-同じ外板の曲面から、全長 295 mm の組み立て模型の部品を作っています。
+同じ外板の曲面から、全長 295 mm の組み立て模型の部品を作っています。FDM（熱溶解式、0.4 mm ノズル）向けで、サポートを使うのは 35 種類のうち 5 種類です。
 車体は 2 分割で、窓・扉・床下・台車などは別部品です。車体の壁は 2.0 mm で、ずらして分けた床下と継ぎ輪でつなぎ目を補強しています。
 部品表、買いそろえるもの、印刷の向き、組み立ての順は [`models/e4/print/README.md`](models/e4/print/README.md) にあります。実物の試し刷りはまだしていません。
 
@@ -305,13 +305,13 @@ python3 blender/e4/render.py toki nose
 python3 blender/e4/kit_export.py
 ```
 
-印刷キットの STL と、ビューア用の GLB を作り直します（約 1 分半）。`--fit 0.20` のようにつけると、はめ合いのすきま（片側 mm）を変えられます。
+印刷キットの STL と、ビューア用の GLB を作り直します（約 1 分半）。`--fit 0.25` のようにつけると、はめ合いのすきま（片側 mm）を変えられます。
 
 ```bash
 python3 blender/e4/kit_verify.py
 ```
 
-印刷キットの STL について、閉じた立体か、寸法、肉厚、部品どうしのぶつかり、組み込めるかを調べます。画像は `kit_render.py` で描きます。
+印刷キットの STL について、閉じた立体か、寸法、肉厚、部品どうしのぶつかり、組み込めるか、FDM で消える細部やサポートの要るところを調べます。画像は `kit_render.py` で描きます。
 
 主なソース（`blender/e4/`）:
 
@@ -323,7 +323,7 @@ python3 blender/e4/kit_verify.py
 - `bogies.py`: 台車（共通部品 `lib/parts/hsr_bogie.py`・`wheelset.py`）、`interior.py`: 客室・出入り台・階段・運転台
 - `materials.py`、`textures.py`: マテリアルとテクスチャ
 - `build.py`: 組み立て、`export.py`: 書き出し、`verify.py`: 検査、`scene.py` / `render.py`: 表示とレンダー
-- 印刷キット: `kit_spec.py`（寸法・すきま・肉厚・ねじ）、`kit_geom.py`（厚みのある立体と、切り抜き・合体）、`kit_body.py`（車体・継ぎ輪・妻板・床下）、`kit_parts.py`（窓・扉・小物）、`kit_bogie.py`（台車）、`kit_build.py`・`kit_export.py`・`kit_verify.py`・`kit_render.py`
+- 印刷キット: `kit_spec.py`（寸法・すきま・肉厚・ねじ）、`kit_geom.py`（厚みのある立体と、切り抜き・合体）、`kit_body.py`（車体・継ぎ輪・妻板・床下）、`kit_parts.py`（窓・扉・小物）、`kit_bogie.py`（台車）、`kit_build.py`・`kit_export.py`・`kit_verify.py`・`kit_slice.py`（輪切りの検査）・`kit_render.py`
 
 ### 注意
 

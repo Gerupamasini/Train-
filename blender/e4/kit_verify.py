@@ -1,12 +1,13 @@
 """1/87 印刷キットの検査。書き出した STL と kit.json だけを読む。
 
-  python3 blender/e4/kit_verify.py                       4 つの検査を並べて走らせる（約 20 秒）
-  python3 blender/e4/kit_verify.py mesh|thick|fit|move    1 つだけ
+  python3 blender/e4/kit_verify.py                           5 つの検査を並べて走らせる（約 40 秒）
+  python3 blender/e4/kit_verify.py mesh|thick|fit|move|fdm    1 つだけ
 
 mesh   閉じた 1 つの立体か、印刷台に収まるか、組み立てた寸法が実車の 1/87 か
 thick  肉厚（面の各点から内側へ、反対側の面までの距離）
 fit    組み立てた位置で部品どうしがぶつからないか
 move   実際に組み込めるか（窓・扉・継ぎ輪・床下を動かす）、台車がどこまで首を振れるか
+fdm    FDM（0.4 mm ノズル）で、細くて消えるところと、サポートの要るところ
 問題があれば終了コード 1 を返す。
 """
 import json
@@ -24,7 +25,7 @@ for p in (HERE, os.path.dirname(HERE)):
 ROOT = os.path.dirname(os.path.dirname(HERE))
 PRINT = os.path.join(ROOT, "models", "e4", "print")
 BED = 180.0                                             # 小型の印刷機の台 [mm]
-JOBS = ("mesh", "thick", "fit", "move")
+JOBS = ("mesh", "thick", "fit", "move", "fdm")
 
 with open(os.path.join(PRINT, "kit.json")) as _f:
     KIT = json.load(_f)
@@ -265,10 +266,45 @@ def check_move():
     return fail
 
 
+# ---- fdm -----------------------------------------------------------------------
+SUPPORT = {"body_front": 5, "body_rear": 2, "chassis_front": 1, "chassis_rear": 2}       # サポートを使う部品と、その場所の数の上限
+REACH = 3.6                                              # 支えなしで渡せる張り出し [mm]（橋なら 7.2 mm）
+SLOPE_OK = {"plow"}                                      # 寝た斜面（1 層で 0.5 mm 以上出る層が続く）があり、サポートを使う部品
+
+
+def _slice(n):
+    import kit_slice
+    return n, kit_slice.analyse(os.path.join(PRINT, PARTS[n]["file"]), 4 if n.startswith("body") else 1)
+
+
+def check_fdm():
+    from multiprocessing import Pool
+    fail = 0
+    todo = sorted((n for n in PARTS if not n.endswith("_R")), key=lambda n: -PARTS[n]["size"][2] * PARTS[n]["size"][0])
+    with Pool(min(4, os.cpu_count() or 1)) as p:
+        res = dict(p.imap_unordered(_slice, todo, chunksize=1))
+    print("左右対称の部品は左だけ。張り出し = 下の層に支えられていないところの長さ（両端が支えられた橋では長さの半分）、99 は宙に浮いた島")
+    print("STL                 細くて消える面積   支えなしの張り出し（続く層）   サポートの要るところ")
+    for n in PARTS:
+        if n not in res:
+            continue
+        thin, where, fl = res[n]
+        need = [q for q in fl if q[0] > REACH]
+        rest = max([q[0] for q in fl if q[0] <= REACH], default=0)
+        zs = np.array(sorted({q[2][2] for q in fl if q[0] <= REACH and q[1] > 3}) or [-9.0])
+        slope = max(int(((zs >= z) & (zs < z + 2.0)).sum()) for z in zs) if zs[0] >= 0 else 0       # 高さ 2 mm（10 層）の中で、張り出す層の数
+        bad = thin > .003 or len(need) > SUPPORT.get(n, 0) or (slope > 5 and n not in SLOPE_OK)
+        fail += bad
+        print(f"{n:20s} {thin * 100:6.2f} %          {rest:4.1f} mm {slope:3d} 層         " + (f"{len(need)} か所 " + " ".join(f"{r:g} mm/{a:g} mm2 @{at}" for r, a, at in need) if need else "斜面の下" if slope > 5 else "なし") + ("  ← 問題" if bad else ""))
+        if thin > .003:
+            print("      消えるところの例 (印刷の向き):", where[:4])
+    return fail
+
+
 if __name__ == "__main__":
     want = [a for a in sys.argv[1:] if a in JOBS]
     if want:
-        sys.exit(1 if sum({"mesh": check_mesh, "thick": check_thick, "fit": check_fit, "move": check_move}[w]() for w in want) else 0)
+        sys.exit(1 if sum({"mesh": check_mesh, "thick": check_thick, "fit": check_fit, "move": check_move, "fdm": check_fdm}[w]() for w in want) else 0)
     ps = [(j, subprocess.Popen([sys.executable, os.path.abspath(__file__), j], stdout=subprocess.PIPE, text=True)) for j in JOBS]
     bad = []
     for j, p in ps:

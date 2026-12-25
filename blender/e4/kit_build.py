@@ -95,7 +95,8 @@ def build(log=lambda *a: None):
         pair("glass_door_" + n, d["glass_door_" + n], lb + "の窓", "clear", (x, 46, 45))
     put("windscreen", KP.windscreen(F, L), "前面窓", "clear", tuple(KB.screen_frame(F, L)[0][3]), (45, 0, 75))
     pair("headlight", KP.headlight(F, L), "前照灯レンズ", "clear", (50, 12, 65), tuple(KB.lamp_frame(F, L)[0][3]))
-    put("wiper", KP.wiper(F, L), "ワイパー", "black", (0, 0, 1), (55, 0, 88))
+    w, up = KP.wiper(F, L)
+    put("wiper", w, "ワイパー", "black", tuple(up), (55, 0, 88))
     put("plow", KP.plow_part(F), "排障器", "blue", (0, 0, 1), (62, 0, 12))
     put("roof_ac", KP.roof_ac(F), "冷房の格子", "body", (0, 0, 1), (-20, 0, 72))
     put("gangway", KP.gangway(F), "幌", "black", (-1, 0, 0), (-82, 0, 45))
@@ -109,20 +110,29 @@ def build(log=lambda *a: None):
     z = Q.WHEEL_R
     put("wheel", KG.wheel(), "車輪", "metal", (0, 1, 0), (0, 0, -30), [(R, at(c, (x, s * Q.BACK / 2, z)), (e, s * 5, -12)) for c, e in B for x in (Q.AXLE_X, -Q.AXLE_X) for R, s in ((I3, 1), (TURN, -1))])
     put("axle_sleeve", KG.sleeve(), "車軸の筒", "metal", (0, 1, 0), (0, 0, -30), [(I3, at(c, (x, 0, z)), (e, 0, -12)) for c, e in B for x in (Q.AXLE_X, -Q.AXLE_X)])
-    put("pivot_cap", KG.cap(), "回転軸の押さえ", "frame", (0, 0, -1), (0, 0, -44), [(I3, at(c, (0, 0, 0)), (e, 0, 0)) for c, e in B])
+    put("pivot", KG.pivot(), "台車の回転軸", "frame", (0, 0, 1), (0, 0, -44), [(I3, at(c, (0, 0, 0)), (e, 0, 0)) for c, e in B])
     log(f"台車 {time.time() - t:.0f} s")
     return F, L, out
 
 
 def gauge(F, items):
-    """試し刷り: 1 階の先頭側の窓のまわりだけを切り出した車体と窓"""
+    """試し刷り: 1 階の先頭側の窓のまわりだけを切り出した車体と、すきまを変えた窓 3 つ（下の縁の切り欠き 1〜3 個で見分ける）"""
     by = {i.name: i.ob for i in items}
     d0, d1, z0, z1 = Q.MM(11.787) - 3.0, Q.MM(12.391) + 2.1, 11.5, 26.0
     a = G.common(G.dup(by["body_rear"]), G.box(-d1, -d0, 15.5, 25, 13.3, z1))
-    b = G.common(G.dup(by["windows_lower_L"]), G.box(-(d1 - .3), -d0, 5, 25, z0, z1))
     G.tidy(a, "test_body")
-    G.tidy(b, "test_window")
-    return [Item("test_body", a, "試し刷り 車体", "body", (-1, 0, 0)), Item("test_window", b, "試し刷り 窓", "clear", (0, 1, 0))]
+    out = [Item("test_body", a, "試し刷り 車体", "body", (-1, 0, 0))]
+    fit = Q.FIT
+    for k, f in enumerate((fit - .05, fit, fit + .05)):
+        Q.FIT = f
+        b = G.common(KP.windows(F)["windows_lower"], G.box(-(d1 - .3), -d0, 5, 25, z0, z1))
+        lo = G.tri_arrays(b)[0].min(0)
+        n = f"test_window_{round(f * 100):02d}"
+        G.cut(b, *[G.box(lo[0] + 2.0 + 1.6 * i, lo[0] + 2.8 + 1.6 * i, 0, 30, lo[2] - 1, lo[2] + .6) for i in range(k + 1)])
+        G.tidy(b, n)
+        out.append(Item(n, b, f"試し刷り 窓（すきま {f:.2f} mm、切り欠き {k + 1} 個）", "clear", (0, 1, 0)))
+    Q.FIT = fit
+    return out
 
 
 if __name__ == "__main__":

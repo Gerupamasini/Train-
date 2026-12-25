@@ -107,7 +107,7 @@ def details(F, L):
         k = np.r_[True, np.linalg.norm(np.diff(P, axis=0), axis=1) > .05]
         dig.append(sweep(P[k], N[k], Q.LINE_W, .6, Q.LINE_D))
     for loop, depth in L.holes:
-        dig.append(recess(F, loop, .45, .45))
+        dig.append(recess(F, loop, .45, .6))
     for loop, m in L.panes:
         if m.startswith("led"):
             dig.append(recess(F, loop, .3))
@@ -119,7 +119,7 @@ def details(F, L):
             v = (k + .5) / 6
             ln = np.linspace(a + (d - a) * v, b + (c - b) * v, 6)
             P, N = F.side(ln)
-            right.append(sweep(P, N, .42, .6, .35))
+            right.append(sweep(P, N, Q.LINE_W, .6, Q.LINE_D))
     up = [rib(F, x0, x1, z, .45, .40) for x0, x1, z in S.DRIPS]
     P, N = F.side([S.SIDE_LAMP])
     up.append(cyl(P[0], N[0], .5, -.6, .40, .32, 20))
@@ -203,6 +203,11 @@ def chin():
     return prism([(-a, -5), (-b, zt), (-(b + 16), zt + 16), (5, zt + 16), (5, -5)], "XZ", -30, 30)
 
 
+def taper(F, ds, offs):
+    """深さが距離 ds ごとに offs と変わる立体"""
+    return F.loft(F.rings(np.array(ds, float), lambda P: np.interp(-P[..., 0], ds, offs)))
+
+
 def arch_poly(a):
     c = body.spline(np.array(a[1:-1]), .04)
     p = np.vstack([a[:1], c, a[-1:]])
@@ -264,6 +269,11 @@ def shell(F, L):
         cut(o, mirrored(c), c)
     fr, uv = screen_frame(F, L)
     cut(o, prism(uv, fr, -11, 9))
+    # 分割面と後端の、内側の角の面取り
+    c, w = Q.SPLIT, Q.SPLIT_CH
+    cut(o, cut(taper(F, [c - w, c, c + w], [Q.WALL, Q.WALL - w, Q.WALL]), F.inner(Q.WALL + .02, 120.0, 142.0)))
+    c, w = Q.END - Q.CAP, Q.CAP_CH
+    cut(o, common(taper(F, [c - w, c, c + 1], [Q.WALL, Q.WALL - w, Q.WALL - w]), box(-Q.END - 9, 0, -30, 30, 12.65, 60)))
     # 表面の細部
     dig, left, right, up, hinge = details(F, L)
     dig = merge(dig + [roof_cut(F)])
@@ -308,7 +318,8 @@ def joiner(F):
 def end_wall(F):
     e, z0 = Q.END, 12.8
     o = F.loft(F.rings(np.array([e - Q.CAP, e]), 0.0))
-    add(o, F.loft(F.rings(np.array([e - Q.CAP - 1.8, e - Q.CAP + .3]), Q.WALL + Q.FIT)))
+    a, w = Q.WALL + Q.FIT, Q.CAP_CH
+    add(o, taper(F, [e - Q.CAP - 1.8, e - Q.CAP - w, e - Q.CAP, e - Q.CAP + .3], [a, a, a - w, a - w]))        # 45 度で広げて、ふちの下に支えがいらないようにする
     # 外幌: 車体の輪郭に沿う短冊の列
     ds = np.array([e - .4, e + MM(.33)])
     band = cut(F.loft(F.rings(ds, .15)), F.loft(F.rings(ds + [-2, 2], 1.15)))
@@ -324,7 +335,7 @@ def end_wall(F):
         i = int(np.searchsorted(s, v))
         N = F.nor(np.array([[S.D_END, q[i]]]))[0]
         fr = (A[i], unit(np.cross(N, [1.0, 0, 0])), np.array([-1.0, 0, 0]), N)
-        c = prism([(-.18, .9), (.18, .9), (.18, 9), (-.18, 9)], fr, -3, 3)
+        c = prism([(-.23, .9), (.23, .9), (.23, 9), (-.23, 9)], fr, -3, 3)
         cut(band, mirrored(c), c)
     add(o, band)
     cut(o, box(-400, 0, -40, 40, -5, z0))
@@ -345,7 +356,7 @@ def end_wall(F):
     up.append(cyl((x - .3, -MM(1.33), 0), [0, 0, 1], .6, MM(2.0), MM(2.9), seg=20))
     for u in up:
         add(o, u)
-    cut(o, box(x - 1, x + Q.LINE_D, -17, 17, MM(3.70) - .17, MM(3.70) + .17))
+    cut(o, box(x - 1, x + Q.LINE_D, -17, 17, MM(3.70) - Q.LINE_W / 2, MM(3.70) + Q.LINE_W / 2))
     return o
 
 
@@ -409,10 +420,10 @@ def chassis(F):
     # 連結器の受け
     add(rear, box(-286.4, -(r1 + k + 1), -4.6, 4.6, zb + 1, 15), box(-e, -286, -4.6, 4.6, zb + 1, 12.3))
     cut(rear, box(-400, -(Q.END - 12.5), -MM(.18) - k, MM(.18) + k, 9.95, 12.7))
-    # 台車の回転軸
+    # 台車の軸（kit_bogie.pivot）のねじ受け
     for o, d in ((front, Q.BOGIES[0]), (rear, Q.BOGIES[1])):
-        add(o, cyl((-d, 0, 0), [0, 0, 1], 4.5, Q.BOLSTER_Z[1] + .15, zd + .5), cyl((-d, 0, 0), [0, 0, 1], Q.PIVOT_D / 2, Q.BOLSTER_Z[0] - .1, zd + .5, seg=48))
-        cut(o, cyl((-d, 0, 0), [0, 0, 1], Q.PILOT / 2, 0, zd + 1.2, seg=20))
+        add(o, cyl((-d, 0, 0), [0, 0, 1], 3.4, zd + .5, zd + 6.5))                      # ねじ受けは床の上。床の下面は平らなので、支えを一度にはがせる
+        cut(o, cyl((-d, 0, 0), [0, 0, 1], Q.PILOT / 2, 0, zd + 5.8, seg=20))
     # ねじ穴
     for d in Q.SCREW_LOW:
         for s in (-1, 1):
