@@ -42,38 +42,88 @@
       ]
     },
     {
+      "id": "n700a",
+      "name": "N700 系新幹線「N700A」",
+      "subtitle": "JR 東海・1 号車 783 形先頭車",
+      "kind": "新幹線",
+      "description": "東海道・山陽新幹線の先頭車。エアロ・ダブルウィングの曲面は、斜めの写真 8 枚と真横の写真 1 枚から、カメラの位置と同時に解いて求めました。窓・灯具・継ぎ目・帯・ロゴ・床下カバーの位置も写真で測っています。3+2 列の客室・出入り台・運転台・全周幌つき。室内の寸法と台車の細部は推定です。",
+      "variants": [
+        { "key": "g", "name": "N700A（1000 番台・大きな A のロゴ）", "note": "実車・783-1013" },
+        { "key": "x", "name": "N700A タイプ（2000 番台・小さな A のロゴ）", "note": "実車・783-2006" }
+      ],
+      "views": [
+        { "name": "斜め前", "orbit": "56deg 80deg 72%" },
+        { "name": "先頭部", "orbit": "50deg 77deg 10m", "target": "9.6m 1.55m 0m", "fov": "38deg" },
+        { "name": "側面", "orbit": "0deg 90deg auto" },
+        { "name": "正面", "orbit": "90deg 86deg 52%" },
+        { "name": "斜め後", "orbit": "-138deg 77deg 90%" },
+        { "name": "真上", "orbit": "0deg 3deg auto" },
+        { "name": "前照灯", "orbit": "80deg 84deg 3m", "target": "12.6m 1.36m 1.02m", "fov": "38deg" },
+        { "name": "A のロゴ", "orbit": "0deg 88deg 7m", "target": "-11.6m 2.05m 1.6m", "fov": "38deg" },
+        { "name": "客室", "orbit": "-90deg 83deg 3m", "target": "-6.3m 2.36m 0m", "fov": "72deg", "interior": true },
+        { "name": "運転台", "orbit": "-90deg 78deg 2m", "target": "8.7m 2.32m 0m", "fov": "78deg", "interior": true }
+      ]
+    },
+    {
       "id": "e4",
       "name": "E4 系新幹線「Max」",
-      "subtitle": "JR 東日本・8 号車 E444 形先頭車",
+      "subtitle": "JR 東日本・8 両編成",
       "kind": "新幹線",
-      "description": "オール 2 階建て新幹線の先頭車。先頭形状は、11 枚の写真からカメラの位置と曲面を同時に解いて求めました（輪郭のずれは写真の上で 1〜3 画素）。帯・窓・連結器カバーの継ぎ目・排障器も写真で測っています。2 階グリーン席・1 階普通席・運転台つき。室内の寸法と台車の細部は推定です。",
+      "description": "オール 2 階建て新幹線の 8 両編成（全長 201.4 m、座席 817 席）。先頭形状は、14 枚の写真からカメラの位置と曲面を同時に解いて求めました（輪郭のずれは写真の上で 1〜3 画素）。前照灯と前面窓の輪郭も、同じ計算で写真に合わせています。屋根のすべり止め塗装は俯瞰写真、中間車の窓・扉・屋根上機器は各車を真横から写した写真で測りました。グリーン席、2 階の 3+3 列と 2+3 列、1 階席、平屋席、運転台つき。室内の寸法、台車とパンタグラフの細部は推定です。",
       "variants": [
-        { "key": "toki", "name": "朱鷺色の帯（2014〜2021 年）", "note": "実車・E444-1" },
-        { "key": "yamabuki", "name": "山吹色の帯（登場時〜2014 年）", "note": "実車・E444-18" },
+        { "key": "toki", "name": "朱鷺色の帯（2014〜2021 年）", "note": "実車・P1 編成" },
+        { "key": "yamabuki", "name": "山吹色の帯（登場時〜2014 年）", "note": "実車・P18 編成" },
         {
           "key": "kit",
           "name": "1/87 印刷キット（組み立てた姿）",
-          "note": "3D プリント用・部品 50 個・車内なし",
-          "interior": false
+          "note": "8 号車・3D プリント用・部品 51 個",
+          "views": [
+            { "name": "斜め前", "orbit": "52deg 80deg 75%" },
+            { "name": "先頭部", "orbit": "50deg 78deg 9.5m", "target": "9.4m 1.75m 0m", "fov": "38deg" },
+            { "name": "側面", "orbit": "0deg 90deg auto" },
+            { "name": "正面", "orbit": "90deg 84deg 65%" },
+            { "name": "斜め後", "orbit": "-140deg 76deg 92%" },
+            { "name": "真上", "orbit": "0deg 3deg auto" },
+            { "name": "排障器", "orbit": "62deg 97deg 5.5m", "target": "11.6m 0.75m 0m", "fov": "38deg" }
+          ]
         },
         {
           "key": "kit_exploded",
           "name": "1/87 印刷キット（分解図）",
           "note": "STL は models/e4/print/",
-          "interior": false
+          "views": [
+            { "name": "斜め前", "orbit": "40deg 70deg 80%" },
+            { "name": "側面", "orbit": "0deg 90deg auto" },
+            { "name": "斜め後", "orbit": "-140deg 70deg 85%" },
+            { "name": "真上", "orbit": "0deg 3deg auto" }
+          ]
         }
       ],
       "views": [
-        { "name": "斜め前", "orbit": "52deg 80deg 75%" },
-        { "name": "先頭部", "orbit": "50deg 78deg 9.5m", "target": "9.4m 1.75m 0m", "fov": "38deg" },
-        { "name": "側面", "orbit": "0deg 90deg auto" },
-        { "name": "正面", "orbit": "90deg 84deg 65%" },
-        { "name": "斜め後", "orbit": "-140deg 76deg 92%" },
-        { "name": "真上", "orbit": "0deg 3deg auto" },
-        { "name": "排障器", "orbit": "62deg 97deg 5.5m", "target": "11.6m 0.75m 0m", "fov": "38deg" },
-        { "name": "2 階グリーン席", "orbit": "-90deg 83deg 3m", "target": "-1.75m 3.35m 0m", "fov": "75deg", "interior": true },
-        { "name": "1 階普通席", "orbit": "-90deg 84deg 3m", "target": "-1.75m 1.5m 0.245m", "fov": "75deg", "interior": true },
-        { "name": "運転台", "orbit": "-90deg 76deg 2m", "target": "8.3m 2.62m 0m", "fov": "75deg", "interior": true }
+        { "name": "斜め前", "orbit": "60deg 81deg 25m", "target": "94m 1.9m 0m", "fov": "36deg" },
+        { "name": "先頭部", "orbit": "50deg 78deg 9.5m", "target": "97.25m 1.75m 0m", "fov": "38deg" },
+        { "name": "正面", "orbit": "90deg 84deg 24m", "target": "96m 2.2m 0m", "fov": "20deg" },
+        { "name": "編成全体", "orbit": "0deg 84deg 215m", "target": "0m 2m 0m", "fov": "50deg" },
+        { "name": "8 号車", "orbit": "0deg 88deg 30m", "target": "87.85m 2.3m 0m", "fov": "45deg" },
+        { "name": "7 号車", "orbit": "0deg 88deg 30m", "target": "62.5m 2.3m 0m", "fov": "45deg" },
+        { "name": "6 号車", "orbit": "0deg 88deg 30m", "target": "37.5m 2.3m 0m", "fov": "45deg" },
+        { "name": "5 号車", "orbit": "0deg 88deg 30m", "target": "12.5m 2.3m 0m", "fov": "45deg" },
+        { "name": "4 号車", "orbit": "0deg 88deg 30m", "target": "-12.5m 2.3m 0m", "fov": "45deg" },
+        { "name": "3 号車", "orbit": "0deg 88deg 30m", "target": "-37.5m 2.3m 0m", "fov": "45deg" },
+        { "name": "2 号車", "orbit": "0deg 88deg 30m", "target": "-62.5m 2.3m 0m", "fov": "45deg" },
+        { "name": "1 号車", "orbit": "0deg 88deg 30m", "target": "-87.85m 2.3m 0m", "fov": "45deg" },
+        { "name": "前照灯", "orbit": "72deg 78deg 3.2m", "target": "97.65m 2.1m -1.15m", "fov": "38deg" },
+        { "name": "屋根（先頭車）", "orbit": "52deg 48deg 17m", "target": "90.5m 3.4m 0m", "fov": "40deg" },
+        { "name": "屋根（車端）", "orbit": "30deg 42deg 8.5m", "target": "50.0m 4.0m 0m", "fov": "40deg" },
+        { "name": "パンタグラフ", "orbit": "-35deg 60deg 8.5m", "target": "-23.70m 4.1m 0m", "fov": "38deg" },
+        { "name": "車両の間", "orbit": "0deg 86deg 8m", "target": "25.00m 2.4m 0m", "fov": "38deg" },
+        { "name": "排障器", "orbit": "62deg 97deg 5.5m", "target": "99.45m 0.75m 0m", "fov": "38deg" },
+        { "name": "7 号車 グリーン席", "orbit": "-90deg 83deg 3m", "target": "60.15m 3.35m 0m", "fov": "75deg", "interior": true },
+        { "name": "5 号車 2 階席", "orbit": "-90deg 83deg 3m", "target": "10.15m 3.35m 0m", "fov": "75deg", "interior": true },
+        { "name": "2 号車 2 階席", "orbit": "-90deg 83deg 3m", "target": "-64.85m 3.35m 0m", "fov": "75deg", "interior": true },
+        { "name": "5 号車 1 階席", "orbit": "-90deg 86deg 3m", "target": "10.15m 1.44m 0.24m", "fov": "60deg", "interior": true },
+        { "name": "2 号車 平屋席", "orbit": "-90deg 80deg 2m", "target": "-72.20m 2.2m 0m", "fov": "75deg", "interior": true },
+        { "name": "運転台", "orbit": "-90deg 76deg 2m", "target": "96.15m 2.62m 0m", "fov": "75deg", "interior": true }
       ]
     },
     {
@@ -212,6 +262,59 @@
           "name": "上面",
           "orbit": "90deg 3deg auto"
         }
+      ]
+    },
+    {
+      "id": "track",
+      "name": "線路",
+      "subtitle": "シミュレーター用の部品キット",
+      "kind": "線路設備",
+      "description": "シミュレーターで線路に沿って並べる部品。レール・締結装置・まくらぎ・道床を、軌間と構造ごとに作っています。",
+      "variants": [
+        { "key": "narrow", "name": "狭軌・バラスト", "note": "1,067 mm・PC まくらぎ" },
+        { "key": "standard", "name": "標準軌・バラスト", "note": "1,435 mm・PC まくらぎ" },
+        { "key": "slab", "name": "標準軌・スラブ", "note": "1,435 mm・スラブ軌道" },
+        { "key": "turnout", "name": "分岐器の部品", "note": "合成まくらぎ・床板・転てつ機" }
+      ],
+      "views": [
+        { "name": "斜め上", "orbit": "35deg 62deg auto" },
+        { "name": "低い位置", "orbit": "80deg 84deg auto" },
+        { "name": "真上", "orbit": "0deg 3deg auto" }
+      ]
+    },
+    {
+      "id": "wayside",
+      "name": "沿線設備",
+      "subtitle": "シミュレーター用の部品キット",
+      "kind": "線路設備",
+      "description": "高架橋・架線柱・ホーム・トンネル・車止め。シミュレーターが地形と線形に合わせて組み合わせます。",
+      "variants": [
+        { "key": "viaduct", "name": "高架橋", "note": "複線・10 m 間隔の橋脚" },
+        { "key": "catenary", "name": "架線柱", "note": "引き側・押し側" },
+        { "key": "station", "name": "ホーム", "note": "上屋・駅名標・ベンチ" },
+        { "key": "tunnel", "name": "トンネル", "note": "単線・複線、坑門" },
+        { "key": "misc", "name": "車止め・標識", "note": "第 1 種風の車止め" }
+      ],
+      "views": [
+        { "name": "斜め前", "orbit": "40deg 72deg auto" },
+        { "name": "側面", "orbit": "0deg 88deg auto" },
+        { "name": "正面", "orbit": "90deg 85deg auto" }
+      ]
+    },
+    {
+      "id": "tree",
+      "name": "樹木と草",
+      "subtitle": "シミュレーター用の部品キット",
+      "kind": "植生",
+      "description": "スクリプトで枝を伸ばし、葉の板を付けた樹木。遠くでは、同じ木を写した板に切り替えます。",
+      "variants": [
+        { "key": "sugi", "name": "スギ", "note": "高さ約 18 m" },
+        { "key": "broadleaf", "name": "広葉樹", "note": "雑木" },
+        { "key": "grass", "name": "草むら", "note": "線路わき" }
+      ],
+      "views": [
+        { "name": "全体", "orbit": "30deg 82deg auto" },
+        { "name": "見上げ", "orbit": "30deg 100deg auto" }
       ]
     }
   ]

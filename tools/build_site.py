@@ -181,8 +181,8 @@ def build(out: Path, default_branch: str, use_branches: bool) -> dict:
             v = {"key": key, "name": names.get(key, {}).get("name", key)}
             if names.get(key, {}).get("note"):
                 v["note"] = names[key]["note"]
-            if names.get(key, {}).get("interior") is False:  # 車内のない版（車内の視点を使わせない）
-                v["interior"] = False
+            if names.get(key, {}).get("views"):  # この版だけの視点（形や大きさがほかの版と違うとき）
+                v["views"] = names[key]["views"]
             for lod, name in (("full", stem), ("lite", stem + LOD1_SUFFIX)):
                 if name in files:
                     url = f"models/{model}/{name}.glb"

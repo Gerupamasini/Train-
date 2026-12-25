@@ -89,6 +89,10 @@ function renderModelPanel() {
     ),
   );
 
+  renderViews();
+}
+
+function renderViews() {
   $("views").replaceChildren(
     ...modelViews().map((v, i) =>
       el("button", { type: "button", class: "chip", "data-view": i, onclick: () => setView(i) }, v.name),
@@ -96,8 +100,9 @@ function renderModelPanel() {
   );
 }
 
+// 版に専用の視点があればそれを使う
 function modelViews() {
-  const views = state.model.views;
+  const views = state.variant.views || state.model.views;
   return views && views.length ? views : DEFAULT_VIEWS;
 }
 
@@ -113,13 +118,12 @@ function renderVariantState() {
   $("q-full-size").textContent = mb(v.full.bytes);
   $("q-lite-size").textContent = v.lite ? mb(v.lite.bytes) : "なし";
 
-  // 車内の視点は、車内のある版の詳細版でだけ使える
+  // 車内の視点は詳細版でだけ使える
   const views = modelViews();
-  const noInterior = v.interior === false;
   for (const b of document.querySelectorAll("#views .chip")) {
     const interior = Boolean(views[Number(b.dataset.view)].interior);
-    b.disabled = interior && (lite || noInterior);
-    b.title = b.disabled ? (noInterior ? "この版には車内がありません" : "車内は詳細版でだけ表示できます") : "";
+    b.disabled = interior && lite;
+    b.title = b.disabled ? "車内は詳細版でだけ表示できます" : "";
   }
 
   const file = currentFile();
@@ -163,6 +167,7 @@ function currentFile() {
 function selectModel(id, variantKey) {
   const m = state.data.models.find((x) => x.id === id) || state.data.models[0];
   const sameModel = state.model && state.model.id === m.id;
+  const before = sameModel ? modelViews() : null;
   state.model = m;
   state.variant =
     m.variants.find((v) => v.key === variantKey) || (sameModel ? state.variant : m.variants[0]);
@@ -171,20 +176,26 @@ function selectModel(id, variantKey) {
     state.view = 0;
     state.dims = null;
     renderModelPanel();
+  } else if (modelViews() !== before) {
+    resetViews();
   }
   load();
+}
+
+// 視点の一覧が違う版に替えたときは、その版の最初の視点から始める
+function resetViews() {
+  state.keepCamera = null;
+  state.view = 0;
+  renderViews();
 }
 
 function selectVariant(key) {
   const v = state.model.variants.find((x) => x.key === key);
   if (!v || v === state.variant) return;
+  const before = modelViews();
   state.variant = v;
-  if (v.interior === false && modelViews()[state.view].interior) {
-    applyView(0); // 車内の視点のまま車内のない版に切り替えたら、外の視点に戻す
-    state.keepCamera = null;
-  } else {
-    rememberCamera();
-  }
+  if (modelViews() !== before) resetViews();
+  else rememberCamera();
   load();
 }
 
@@ -244,16 +255,20 @@ viewer.addEventListener("progress", (e) => {
 
 viewer.addEventListener("load", () => {
   $("loading").hidden = true;
-  if (state.keepCamera) {
+  // 塗装や詳細度の切り替えでは見ている位置を保つ。大きさの違う種類に替えたときは合わせ直す
+  const dims = viewer.getDimensions();
+  const same = state.dims && ["x", "y", "z"].every((k) => Math.abs(dims[k] - state.dims[k]) < 0.1 * Math.max(dims[k], state.dims[k], 0.1));
+  if (state.keepCamera && same) {
     viewer.cameraOrbit = state.keepCamera.orbit;
     viewer.cameraTarget = state.keepCamera.target;
     viewer.fieldOfView = state.keepCamera.fov;
     state.keepCamera = null;
   } else {
+    state.keepCamera = null;
     applyView(state.view);
   }
   viewer.jumpCameraToGoal();
-  state.dims = viewer.getDimensions();
+  state.dims = dims;
   renderFacts();
 });
 
