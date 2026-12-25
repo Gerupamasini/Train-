@@ -9,6 +9,8 @@
   以後は既定ブランチの版が使われます。
 - 表示名・塗装名・視点は `site/catalog.json` で決めます。
   カタログにないモデルも、ファイル名から名前をつけて表示します。
+  `"parts": true` のモデルは、カタログに書いた種類だけをビューアに並べます（残りは
+  シミュレーターが使う部品で、`models.json` に `"part": true` を付けて出します）。
 
 使い方:
     python3 tools/build_site.py --out _site
@@ -182,6 +184,8 @@ def build(out: Path, default_branch: str, use_branches: bool) -> dict:
             for extra in ("note", "layout"):
                 if names.get(key, {}).get(extra):
                     v[extra] = names[key][extra]
+            if meta.get("parts") and key not in names:
+                v["part"] = True
             for lod, name in (("full", stem), ("lite", stem + LOD1_SUFFIX)):
                 if name in files:
                     url = f"models/{model}/{name}.glb"
@@ -191,7 +195,7 @@ def build(out: Path, default_branch: str, use_branches: bool) -> dict:
                 v["full"] = v.pop("lite")
             variants.append(v)
 
-        entry = {k: v for k, v in meta.items() if k not in ("variants", "hidden")}
+        entry = {k: v for k, v in meta.items() if k not in ("variants", "hidden", "parts")}
         entry.setdefault("id", model)
         entry.setdefault("name", model)
         entry["variants"] = variants

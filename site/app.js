@@ -426,6 +426,8 @@ async function main() {
     const res = await fetch("models.json", { cache: "no-cache" });
     if (!res.ok) throw new Error(res.status);
     state.data = await res.json();
+    // シミュレーター用の部品（駅の区画や街並みなど）は並べない
+    for (const m of state.data.models) m.variants = m.variants.filter((v) => !v.part);
   } catch (e) {
     $("stage-title").textContent = "モデル一覧を読み込めませんでした";
     return;

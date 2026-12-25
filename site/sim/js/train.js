@@ -87,7 +87,7 @@ export class Route {
 let seq = 1;
 
 export class Train {
-  constructor(net, def, { id, model, variant, units, edge, s, dir = 1 }) {
+  constructor(net, def, { id, model, variant, units, edge, s, dir = 1, shuttle = false }) {
     Object.assign(this, { net, def, model, variant, units });
     this.id = id || `t${seq++}`;
     this._form(units);
@@ -100,6 +100,7 @@ export class Train {
     this.brake = def.brakeNotches; // 0 = ゆるめ、brakeNotches + 1 = 非常
     this.demand = null; // 自動運転の連続的な指令（-1〜1）
     this.auto = false;
+    this.shuttle = shuttle; // 自動運転のとき、行き止まりで折り返す
     this.guard = true; // 保安装置
     this.guardBrake = false;
     this.effP = 0; // 応答遅れを含む力行・ブレーキ
@@ -109,6 +110,7 @@ export class Train {
     this.odo = 0; // 走った距離（車輪の回転と音に使う）
     this.doors = 0;
     this.dwell = 0;
+    this.idle = 0;
     this.skip = null; // 停車を終えた駅
     this.next = null;
     this.events = [];
@@ -436,7 +438,7 @@ export class Train {
 
   // ---- 自動運転 ----
 
-  _drive() {
+  _drive(dt) {
     if (this.dwell > 0) {
       this.demand = -0.6;
       return;
@@ -462,6 +464,10 @@ export class Train {
       this.v = 0;
       this.demand = -0.7;
       if (this.next && target === this.next.d) this._arrive();
+      else if (this.shuttle && this.view.end && !this.view.train && (this.idle += dt) > 15) {
+        this.idle = 0;
+        this.turnBack();
+      }
       return;
     }
     if (target !== null && target < 30 && this.v < 3) {
@@ -529,7 +535,7 @@ export class Train {
 
   toJSON() {
     const l = this.route.locate(this.u);
-    return { model: this.model, variant: this.variant, units: this.units, edge: l.edge.id, s: Number(l.s.toFixed(3)), dir: l.dir, cab: this.cab, auto: this.auto };
+    return { model: this.model, variant: this.variant, units: this.units, edge: l.edge.id, s: Number(l.s.toFixed(3)), dir: l.dir, cab: this.cab, auto: this.auto, ...(this.shuttle && { shuttle: true }) };
   }
 }
 

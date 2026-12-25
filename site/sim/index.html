@@ -22,6 +22,7 @@
 
   <header class="topbar">
     <h1>トレインシミュレーター</h1>
+    <select id="line" aria-label="路線"></select>
     <div class="seg" role="group" aria-label="モード">
       <button type="button" data-mode="drive" aria-pressed="true">運転</button>
       <button type="button" data-mode="build" aria-pressed="false">線路を引く</button>
@@ -163,6 +164,8 @@
     <p><button type="button" id="reset">はじめの路線に戻す</button></p>
     <form method="dialog"><button class="primary">閉じる</button></form>
   </dialog>
+
+  <p id="credit" hidden></p>
 
   <div id="loading"><div>
     <p id="load-text">読み込んでいます</p>

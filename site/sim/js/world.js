@@ -9,6 +9,7 @@ import { TrackView } from "./track-view.js";
 import { LandView } from "./land-view.js";
 import { TrainView } from "./car-view.js";
 import { Sun, loadSky } from "./sky.js";
+import { Scenery } from "./scenery.js";
 
 export const QUALITY = {
   low: { name: "低", ratio: 1, shadow: 1024, tree: 700, near: 45, track: 0.6, grass: false, cars: 0 },
@@ -45,8 +46,8 @@ export class World {
     this.inside = null; // {train, car}: 車内のカメラ
   }
 
-  /** 素材を読む。catalog は models.json */
-  async load(catalog, base, onProgress) {
+  /** 素材を読む。catalog は models.json、real は実在の路線の景色（routes.js の land。架空の路線では null） */
+  async load(catalog, base, onProgress, real = null) {
     this.catalog = catalog;
     this.base = base;
     const url = (id, key) => {
@@ -83,7 +84,8 @@ export class World {
     const kits = { narrow, standard, slab, turnout, viaduct, catenary, station, tunnel, misc };
     for (const k of Object.values(kits)) for (const m of k.materials.values()) if (m.map) m.map.anisotropy = m.map === null ? 1 : Math.min(8, max);
     this.tracks = new TrackView(this.scene, kits, this.ground);
-    this.land = new LandView(this.scene, this.ground, { textures: { grass: g, normal: n, forest: f, soil: s }, trees: [{ ...sugi, tint: [2.3, 2.4, 1.9] }, { ...broad, tint: [1.7, 1.7, 1.5] }], grass: grassT.full });
+    this.land = new LandView(this.scene, this.ground, { textures: { grass: g, normal: n, forest: f, soil: s }, trees: [{ ...sugi, tint: [2.3, 2.4, 1.9] }, { ...broad, tint: [1.7, 1.7, 1.5] }], grass: grassT.full, real });
+    if (real) this.scenery = new Scenery(this.scene, real.scenery, url);
     this.setQuality(this.quality);
   }
 
@@ -105,6 +107,7 @@ export class World {
       this.land.trees.grassOn = Q.grass;
       this.land.trees.last.x = 1e9;
       this.tracks.scale = Q.track;
+      if (this.scenery) this.scenery.scale = Q.track;
     }
     this.resize();
   }
@@ -143,7 +146,7 @@ export class World {
     if (!def || !edge) return "線路の上に置いてください";
     if (!fits(def, edge.kind)) return `${def.name}は${def.gauge === "narrow" ? "在来線（狭軌）" : "新幹線（標準軌）"}の線路にだけ置けます`;
     const units = def.units.includes(d.units) ? d.units : def.defaultUnits;
-    const t = new Train(this.net, def, { model: d.model, variant: d.variant, units, edge, s: d.s, dir: d.dir || 1 });
+    const t = new Train(this.net, def, { model: d.model, variant: d.variant, units, edge, s: d.s, dir: d.dir || 1, shuttle: Boolean(d.shuttle) });
     if (!t.fitsTrack()) return "線路の長さが足りません";
     if (this.trains.some((o) => t.route.items.some((q) => overlap(t.occupied(q.edge), o.occupied(q.edge))))) return "ほかの列車と重なります";
     t.cab = d.cab || 1;
@@ -275,8 +278,9 @@ export class World {
     for (const [t, v] of this.views) this._show(t, v);
     const a = this.tracks.update(cam, budget);
     const b = this.land.update(cam, budget, speed);
+    const c = this.scenery ? this.scenery.update(cam) : 0;
     this.sun.follow(focus, size);
-    return a || b > 2;
+    return a || b > 2 || c > 0;
   }
 
   render() {
