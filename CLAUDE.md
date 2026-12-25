@@ -33,6 +33,7 @@ Blender の Python スクリプトで形を組み立てる → GLB に書き出�
 ### ルール 3: サイトの model-viewer で表示する
 
 - 表示は `site/` の Web ビューア（[model-viewer](https://modelviewer.dev/)、中身は three.js）で行う。別のビューアは作らない。
+  - 例外: トレインシミュレーター（`site/sim/`）は、three.js を直接使ってよい。車両や設備のモデルは、ルール 1・2 で作った GLB を読み込んで使う。
 - 表示名・塗装名・説明・視点は `site/catalog.json` に書く。
 - 書き出したら、サイトを組み立てて表示を確かめる。
 
