@@ -233,11 +233,28 @@ def bus(m, lod=0):
             m.tube("galv", (*o, z[i] - 3.8), (*o, z[i]), .09, 6)
 
 
+WEST = Polygon([(-88, 22), (62, 22), (62, 49), (36, 49), (36, 62.5), (4, 61), (-16, 61), (-33, 61.5), (-34.5, 30), (-88, 29)])     # 西口広場の輪郭
+
+
+def west_lines():
+    """西口広場の区画線 [空]: まわり道に囲まれた長円の駐車場と、上下のしま模様。"""
+    a = np.linspace(np.pi / 2, 3 * np.pi / 2, 9)
+    q = [(3.5, 33.0), *[(-12 + 8.0 * np.cos(t), 41 + 8.0 * np.sin(t)) for t in a[::-1]], (3.5, 49.0), *[(3.5 - 7.0 * np.cos(t), 41 + 8.0 * np.sin(t)) for t in a]]
+    g = list(zip(q, q[1:] + q[:1]))
+    for y0, y1, x0, x1 in ((46.4, 49.0, -11.5, 6.0), (33.2, 35.6, -14.5, 5.5)):
+        g += [((x, y0), (x + 1.6, y1)) for x in np.arange(x0, x1, 1.5)] + [((x0, y0), (x1 + 1.6, y0))]
+    g += [((x, 35.6), (x, 46.4)) for x in (-12.4, -7.4, -2.4, 2.9)] + [((-12.4, y), (2.9, y)) for y in (39.0, 42.6)]
+    g += [((x, 40.0), (x, 60.0)) for x in (-23.0, -20.6)] + [((-23.0, y), (-20.6, y)) for y in (40.0, 45.0, 50.0, 55.0, 60.0)]
+    g += [((x, 58.4), (x + 1.8, 60.8)) for x in np.arange(-15, 3, 1.5)]
+    g += [((x, 28.6), (x, 31.6)) for x in np.arange(-20, 9, 2.7)]
+    return [(tuple(map(float, a)), tuple(map(float, b))) for a, b in g if np.hypot(a[0] - b[0], a[1] - b[1]) > .05] + [((x, 43.5), (x, 48.5)) for x in np.arange(43, 57, 2.6)]
+
+
 def plaza(m, lod=0):
     """広場の舗装と白線・照明。"""
     main = Polygon([(-66, -106), (-42, -101), (40, -89), (44, -96), (30, -104), (30, -128), (34, -140), (26, -153), (-8, -148.5), (-30, -145), (-50, -143), (-64, -139), (-64, -112)])
-    P.paving(m, "road", main, F, 6.0)
-    P.paving(m, "road", Polygon([(-88, 23), (-60, 24), (62, 28), (62, 46), (-20, 52), (-88, 44)]), F, 6.0)      # 西口
+    P.paving(m, "road", main, F, 2.0 if not lod else 8.0, .09 if not lod else .4)
+    P.paving(m, "road", WEST, F, 2.0 if not lod else 8.0, .09 if not lod else .4)      # 西口
     if lod:
         return
     seg = [((-14 + 6.2 * i, -103.2 + .95 * i), (-10.5 + 6.2 * i, -122 + .95 * i)) for i in range(7)]
@@ -245,7 +262,7 @@ def plaza(m, lod=0):
     seg = [((x, -105.5 - (x + 58) * -.1), (x + .8, -110.5 - (x + 58) * -.1)) for x in np.arange(-56, -28, 2.6)] + [((x, -114.5 - (x + 58) * -.1), (x + .8, -119.5 - (x + 58) * -.1)) for x in np.arange(-56, -28, 2.6)]
     seg += [((x, -128.5 - (x + 48) * -.1), (x + 1.2, -139 - (x + 48) * -.1)) for x in np.arange(-48, -20, 2.6)]
     P.lines(m, "white", seg, F)
-    P.lines(m, "white", [((x, 40), (x + .6, 45)) for x in np.arange(-70, -26, 2.6)] + [((x, 41), (x + .3, 46)) for x in np.arange(30, 58, 2.6)], F)
+    P.lines(m, "white", west_lines(), F)
     for x, y in ((18, -118.5), (-45, -124)):               # [写] 6 灯の照明柱
         z = float(F.ground(x, y))
         m.box("concrete", (x - .55, y - .55, z - .2), (x + .55, y + .55, z + .7), "b").tube("galv", (x, y, z), (x, y, z + 14.2), .17, 10, .10)

@@ -13,14 +13,26 @@ SHARED = os.path.join(os.path.dirname(os.path.dirname(HERE)), "models", "shared"
 TEX = os.path.join(os.path.dirname(os.path.dirname(HERE)), "models", "joetsu", "textures")
 
 # 画像に掛ける色（0〜1）。写真から拾った見た目の色
-TINT = dict(concrete=(.93, .92, .89), concrete2=(.70, .69, .66), panel=(.98, .95, .87), wall=(1., 1., .98), asphalt=(.47, .47, .47), road=(.40, .40, .41), plaza=(.78, .74, .70),
-            roofwhite=(1., 1., 1.), roofred=(.60, .30, .25), roofgray=(.62, .64, .66), roofblue=(.36, .46, .60), stone=(.72, .68, .62), brown=(.50, .36, .28), pave=(.80, .74, .66))
+TINT = dict(concrete=(.93, .92, .89), concrete2=(.70, .69, .66), asphalt=(.50, .50, .50), road=(.66, .66, .66), stone=(.72, .68, .62), brown=(.50, .36, .28), pave=(.80, .74, .66))
+# 塗装した面（パネル・屋根）: 汚れのごく薄い画像に掛ける色
+PAINT = dict(panel=(.93, .89, .80), wall=(.96, .96, .94), roofwhite=(.95, .95, .94), roofred=(.60, .29, .25), roofgray=(.55, .57, .59), roofdark=(.33, .34, .36), roofblue=(.34, .45, .60), roofbrown=(.45, .37, .32), roofgreen=(.33, .47, .41),
+             beige=(.86, .80, .70))
+# 街並みの外壁: (画像, 色)
+FACADE = dict(house_white=("house", (1, 1, .98)), house_cream=("house", (.95, .89, .77)), house_gray=("house", (.74, .75, .76)), house_brown=("house", (.70, .62, .54)),
+              rc_white=("rc", (1, 1, .98)), rc_beige=("rc", (.93, .84, .72)), rc_tan=("rc", (.90, .77, .64)), rc_yellow=("rc", (.95, .85, .60)), rc_gray=("rc", (.70, .71, .72)), rc_slate=("rc", (.42, .46, .52)), rc_brick=("rc", (.66, .47, .38)))
 # 単色: 色 (sRGB)、粗さ、金属
-FLAT = dict(red=((150, 62, 56), .55, 0), fascia=((92, 34, 34), .5, .1), dark=((42, 38, 37), .5, .2), black=((22, 23, 25), .4, .1), frame=((196, 190, 170), .55, .1), galv=((150, 156, 158), .5, .7),
+FLAT = dict(red=((178, 84, 76), .55, 0), fascia=((92, 34, 34), .5, .1), dark=((42, 38, 37), .5, .2), black=((22, 23, 25), .4, .1), frame=((196, 190, 170), .55, .1), galv=((150, 156, 158), .5, .7),
             white=((236, 236, 232), .5, 0), alu=((206, 210, 212), .38, .7), louvre=((88, 86, 82), .6, .3), pink=((205, 150, 152), .6, 0), wood=((124, 96, 70), .8, 0), green=((24, 110, 66), .5, 0),
             blue=((38, 72, 140), .5, 0), yellow=((236, 186, 40), .5, 0), rust=((106, 72, 54), .85, .2), insul=((196, 186, 168), .3, 0), bench=((38, 98, 150), .45, 0), copper=((92, 74, 58), .5, .8),
-            galared=((196, 30, 44), .45, 0), beige=((214, 200, 174), .6, 0), ochre=((186, 140, 76), .6, 0), paleblue=((160, 184, 204), .55, 0), purple=((88, 62, 72), .6, 0), orange=((190, 104, 62), .6, 0), leaf=((58, 88, 40), .9, 0))
-TILE = {**{k: 3.0 for k in TINT}, "tactile": .30}
+            galared=((196, 30, 44), .45, 0), ochre=((186, 140, 76), .6, 0), paleblue=((160, 184, 204), .55, 0), purple=((88, 62, 72), .6, 0), orange=((190, 104, 62), .6, 0), leaf=((58, 88, 40), .9, 0))
+TILE = {**{k: 3.0 for k in TINT}, **{k: 6.0 for k in PAINT}, "tactile": .30}   # 街並みの外壁の UV は、窓 1 つを 1 とする
+
+
+def _save(im, path):
+    """並んで動くほかのプロセスが、書きかけの画像を読まないように、書き終えてから入れ替える。"""
+    q = f"{path}.{os.getpid()}.png"
+    im.save(q, optimize=True)
+    os.replace(q, path)
 
 
 def signs():
@@ -106,8 +118,62 @@ def signs():
     text("待合室   Waiting Room", 350, q + 35, 36, (30, 30, 30), "mm", 1)
     os.makedirs(TEX, exist_ok=True)
     p = os.path.join(TEX, "signs_basecolor.png")
-    im.crop((0, 0, W, H)).save(p, optimize=True)
+    _save(im, p)
     return p, uv
+
+
+def paints():
+    """塗装した面・家とビルの外壁の画像。"""
+    import numpy as np
+    os.makedirs(TEX, exist_ok=True)
+    out = {k: os.path.join(TEX, f"{k}_basecolor.png") for k in ("paint", "house", "rc")}
+    c = Image.open(os.path.join(SHARED, "concrete_basecolor.png")).convert("L").resize((512, 512), Image.LANCZOS)
+    a = np.asarray(c, float)
+    a = (a - a.mean()) / a.std()
+    _save(Image.fromarray(np.clip(236 + a * 3.2, 0, 255).astype(np.uint8)).convert("RGB"), out["paint"])
+    # 木造の家: 幅 3.6 m × 階高 3 m に窓 1 つ
+    im = Image.new("RGB", (256, 216), (226, 226, 222))
+    d = ImageDraw.Draw(im)
+    for y in range(0, 216, 18):
+        d.line([0, y, 255, y], fill=(204, 204, 200))
+    d.rectangle([68, 62, 188, 146], fill=(200, 202, 204))
+    d.rectangle([74, 68, 182, 140], fill=(52, 60, 68))
+    d.polygon([(74, 68), (120, 68), (84, 140), (74, 140)], fill=(76, 88, 98))
+    d.rectangle([125, 68, 131, 140], fill=(200, 202, 204))
+    d.rectangle([0, 206, 255, 215], fill=(190, 188, 182))
+    _save(im, out["house"])
+    # 鉄筋コンクリートの建物: 幅 3.6 m × 階高 3.1 m に窓 1 つと、腰壁の陰
+    im = Image.new("RGB", (256, 220), (228, 226, 220))
+    d = ImageDraw.Draw(im)
+    d.rectangle([30, 50, 226, 146], fill=(52, 58, 66))
+    d.rectangle([38, 58, 218, 138], fill=(66, 78, 90))
+    d.polygon([(38, 58), (110, 58), (64, 138), (38, 138)], fill=(92, 106, 118))
+    d.rectangle([124, 54, 131, 142], fill=(206, 206, 204))
+    d.rectangle([22, 148, 234, 156], fill=(196, 194, 188))
+    d.rectangle([0, 0, 255, 7], fill=(202, 200, 194))
+    _save(im, out["rc"])
+    return out
+
+
+def _image_mat(name, path, tint, rough):
+    """ベースカラーの画像だけを使うマテリアル。"""
+    import bpy
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    nt = m.node_tree
+    b, t = nt.nodes["Principled BSDF"], nt.nodes.new("ShaderNodeTexImage")
+    t.image = pbr._image(path, False)
+    b.inputs["Roughness"].default_value = rough
+    if tuple(tint) == (1, 1, 1):
+        nt.links.new(t.outputs["Color"], b.inputs["Base Color"])
+        return m
+    mix = nt.nodes.new("ShaderNodeMix")
+    mix.data_type, mix.blend_type = "RGBA", "MULTIPLY"
+    mix.inputs["Factor"].default_value = 1.0
+    nt.links.new(t.outputs["Color"], mix.inputs[6])
+    mix.inputs[7].default_value = (*bl.srgb_to_lin(tint), 1.0)
+    nt.links.new(mix.outputs[2], b.inputs["Base Color"])
+    return m
 
 
 _uv = None
@@ -126,19 +192,16 @@ def build():
     if not all(os.path.exists(p) for p in f):
         tiles.concrete(SHARED)
     m = {k: pbr.textured("Joetsu_" + k, f, tint=c, normal=.6) for k, c in TINT.items()}
+    img = paints()
+    m |= {k: _image_mat("Joetsu_" + k, img["paint"], c, .55) for k, c in PAINT.items()}
+    m |= {k: _image_mat("Joetsu_" + k, img[i], c, .7) for k, (i, c) in FACADE.items()}
     m |= {k: bl.principled("Joetsu_" + k, c, r, met, srgb=True) for k, (c, r, met) in FLAT.items()}
     m["tactile"] = pbr.textured("Joetsu_tactile", tactile.make(SHARED))
     m["lamp"] = bl.principled("Joetsu_lamp", (255, 248, 232), .4, srgb=True, emission=(255, 248, 232), emission_strength=2.2)
-    m["glass"] = bl.principled("Joetsu_glass", (74, 92, 100), .06, 0, srgb=True, alpha=.38, spec=.8)     # 中が見える窓
+    m["glass"] = bl.principled("Joetsu_glass", (46, 58, 64), .06, 0, srgb=True, alpha=.50, spec=.8)     # 中が見える窓
     m["glassdark"] = bl.principled("Joetsu_glassdark", (30, 36, 40), .08, 0, srgb=True, spec=.8)        # 中が見えない窓
     for k in ("glass",):
         m[k].surface_render_method = "BLENDED"
     p, _ = sign_uv()
-    s = bpy.data.materials.new("Joetsu_signs")
-    s.use_nodes = True
-    b, t = s.node_tree.nodes["Principled BSDF"], s.node_tree.nodes.new("ShaderNodeTexImage")
-    t.image = pbr._image(p, False)
-    s.node_tree.links.new(t.outputs["Color"], b.inputs["Base Color"])
-    b.inputs["Roughness"].default_value = .45
-    m["signs"] = s
+    m["signs"] = _image_mat("Joetsu_signs", p, (1, 1, 1), .45)
     return m

@@ -318,6 +318,30 @@
         { "name": "全体", "orbit": "30deg 82deg auto" },
         { "name": "見上げ", "orbit": "30deg 100deg auto" }
       ]
+    },
+    {
+      "id": "joetsu",
+      "name": "上越新幹線 越後湯沢〜浦佐",
+      "subtitle": "駅・高架橋・街並み",
+      "kind": "構造物・建物",
+      "description": "シミュレーターの実在路線で使う、越後湯沢・ガーラ湯沢・浦佐の駅と、高架橋、スノーシェルター、街並み。国土地理院の地図・標高・空中写真と、駅の写真から測った寸法で組み立てています。",
+      "parts": true,
+      "variants": [
+        { "key": "yuzawa", "name": "越後湯沢駅", "note": "新幹線ホームの上屋と西口" },
+        { "key": "yuzawa_east", "name": "越後湯沢駅 東口", "note": "駅舎・連絡通路・在来線ホーム" },
+        { "key": "gala", "name": "ガーラ湯沢駅", "note": "ホームとスキーセンター" },
+        { "key": "urasa", "name": "浦佐駅", "note": "上屋・跨線橋" },
+        { "key": "yz02", "name": "越後湯沢駅の床版", "note": "高架橋 438 m" },
+        { "key": "yz06", "name": "本線の高架橋", "note": "駅の北" },
+        { "key": "gl02", "name": "ガーラ湯沢支線の高架橋", "note": "本線の真下を通る 2 層の区間" },
+        { "key": "sha00", "name": "スノーシェルター", "note": "トンネルの間の明かり区間" },
+        { "key": "town_0_0", "name": "越後湯沢の街並み", "note": "600 m 四方" }
+      ],
+      "views": [
+        { "name": "全体", "orbit": "-35deg 68deg auto" },
+        { "name": "側面", "orbit": "0deg 84deg auto" },
+        { "name": "真上", "orbit": "0deg 5deg auto" }
+      ]
     }
   ]
 }

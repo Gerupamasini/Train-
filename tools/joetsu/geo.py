@@ -142,6 +142,12 @@ def photo(x, z, zoom=18):
     return _bilinear(img, fx, fy)
 
 
+def balance(im, z):
+    """撮影日の違う写真の色かぶりを直す。町の中の灰色（舗装・屋根）が灰色になる倍率を、南の湯沢と北の浦佐で別々に測った値。"""
+    k = np.clip((-15000 - np.asarray(z, float)) / 5500, 0, 1)[..., None]
+    return im * ((1 - k) * np.array([1.03, .955, 1.00]) + k * np.array([.925, 1.11, 1.12]))
+
+
 def grid(x0, x1, z0, z1, step):
     """画像の並び（行 = z、列 = x）の格子の中心。"""
     xs = np.arange(x0 + step / 2, x1, step)

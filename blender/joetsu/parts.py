@@ -72,7 +72,7 @@ def posts(m, mat, xy, z0, z1, d):
 
 
 def pylon(m, x, y, z0, h, yaw=0.0, w=6.5, arms=(.62, .74, .86), lod=0):
-    """送電線の鉄塔（四角鋼のラチス）。"""
+    """送電線の鉄塔（白く塗った山形鋼のラチス）。"""
     from lib.civil import Model
     t = Model(m.tile)
     half = lambda z: np.interp(z, [0, h * .55, h], [w / 2, w * .19, w * .07])
@@ -80,14 +80,14 @@ def pylon(m, x, y, z0, h, yaw=0.0, w=6.5, arms=(.62, .74, .86), lod=0):
     c = np.array([[-1, -1], [1, -1], [1, 1], [-1, 1]], float)
     for za, zb in zip(zs, zs[1:]):
         A, B = np.c_[c * half(za), np.full(4, za)], np.c_[c * half(zb), np.full(4, zb)]
-        t.beam("galv", A, B, .16, .16, caps=False)
+        t.beam("white", A, B, .20, .20, caps=False)
         if not lod:
-            t.beam("galv", A, np.roll(B, -1, 0), .08, .08, caps=False).beam("galv", np.roll(A, -1, 0), B, .08, .08, caps=False)
-        t.beam("galv", B, np.roll(B, -1, 0), .08, .08, caps=False)
+            t.beam("white", A, np.roll(B, -1, 0), .11, .11, caps=False).beam("white", np.roll(A, -1, 0), B, .11, .11, caps=False)
+        t.beam("white", B, np.roll(B, -1, 0), .11, .11, caps=False)
     for k in arms:
         z, r = h * k, 3.6
         for s in (-1, 1):
-            t.beam("galv", [(0, s * half(z), z), (0, s * half(z), z + 1.1)], [(0, s * r, z + .2)] * 2, .1, .1, caps=False)
+            t.beam("white", [(0, s * half(z), z), (0, s * half(z), z + 1.1)], [(0, s * r, z + .2)] * 2, .1, .1, caps=False)
             t.tube("insul", (0, s * r, z + .2), (0, s * r, z - 1.1), .09, 6)
     m.merge(t, (x, y, z0), yaw)
     return [(x - np.sin(yaw) * s * 3.6, y + np.cos(yaw) * s * 3.6, z0 + h * k - 1.1) for k in arms for s in (-1, 1)]
@@ -120,7 +120,7 @@ def stairs(m, a, b, w, z0, z1, wall="wall", roof=None, h=2.7, lod=0):
         m.obox("concrete2", (*(a + u), z - .1), (L / k, w - .1, .2), np.arctan2(d[1], d[0]), "b y0 y1")
 
 
-def paving(m, mat, poly, frame, step=4.0, lift=.05):
+def paving(m, mat, poly, frame, step=2.0, lift=.09):
     """地面に沿った舗装。poly: 局所座標の図形。"""
     from shapely.geometry import box
     from lib.civil import polygons
@@ -132,7 +132,7 @@ def paving(m, mat, poly, frame, step=4.0, lift=.05):
                 m.poly(mat, [np.array(g.exterior.coords)[:-1]] + [np.array(r.coords)[:-1] for r in g.interiors], z, True)
 
 
-def lines(m, mat, segs, frame, w=.15, lift=.075, step=4.0):
+def lines(m, mat, segs, frame, w=.15, lift=.105, step=2.0):
     """舗装の上の白線。segs: [((x, y), (x, y)), ...]"""
     for a, b in segs:
         a, b = np.asarray(a, float), np.asarray(b, float)

@@ -30,7 +30,7 @@ def one(key):
     for lod in (0, 1):
         root, item, model = B.build(key, lod)
         for im in bpy.data.images:                         # 看板の文字は大きいまま
-            px = PX[lod] if "signs" not in im.name else (2048 if lod == 0 else 512)
+            px = (2048 if lod == 0 else 512) if "signs" in im.name else 256 if key.startswith("town") else PX[lod]
             if im.source == "FILE" and im.size[0] > px:
                 im.scale(px, px)
         path = os.path.join(OUT, f"joetsu_{key}{'_lod1' if lod else ''}.glb")
@@ -45,7 +45,7 @@ def one(key):
 def far(key):
     """詳細版にする距離と、見せる距離 (m)。"""
     if key.startswith("town"):
-        return dict(near=250, far=3500)
+        return dict(near=250, far=7000)
     return dict(near=350, far=9000) if key in ("yuzawa", "yuzawa_east", "gala", "urasa") else dict(near=300, far=6000)
 
 
@@ -72,4 +72,9 @@ if __name__ == "__main__":
     old = json.load(open(SCENERY)) if a and os.path.exists(SCENERY) else []
     got = {q["key"]: q for q in old} | {k: {**q, **far(k)} for k, q in items.items()}
     keep = B.keys()
+    if not a:                                              # 区切り方を変えたときに残る、前の書き出しを消す
+        want = {f"joetsu_{k}{s}.glb" for k in keep for s in ("", "_lod1")}
+        for f in os.listdir(OUT):
+            if f.startswith("joetsu_") and f not in want:
+                os.remove(os.path.join(OUT, f))
     json.dump([got[k] for k in keep if k in got], open(SCENERY, "w"), separators=(",", ":"), ensure_ascii=False)

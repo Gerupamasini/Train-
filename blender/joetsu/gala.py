@@ -188,7 +188,7 @@ def build(lod=0):
     building(m, lod)
     yard(m, lod)
     plaza = Polygon([(64, -76), (64, -53), (103, -54), (166, -54), (194, -46), (210, -6), (216, -8), (206, -62), (120, -80)])
-    P.paving(m, "road", plaza, F, 6.0)
+    P.paving(m, "road", plaza, F, 1.5 if not lod else 8.0, .22 if not lod else .4)
     if not lod:
         P.lines(m, "white", [((x, -62), (x, -57)) for x in np.arange(68, 100, 2.7)] + [((x, -62), (x, -57)) for x in np.arange(132, 164, 2.7)], F)
     return m, F.item()

@@ -58,7 +58,7 @@ def walls(m, lod=0):
             P.facade(m, p, q, rows, lod, 0)
             if not lod:
                 for z in (8.7, 9.95, .35, 1.2):            # 横の目地
-                    n = np.array([0, s * .006])
+                    n = np.array([0, s * .02])
                     m.beam("concrete2", (*(p + n), z), (*(q + n), z), .012, .03, caps=False)
         P0 = np.c_[x, f(x), np.full(len(x), Z["cope"] + .06)]
         m.beam("dark", P0[:-1], P0[1:], .36, .16, caps=False)
@@ -228,8 +228,8 @@ def build(lod=0):
     platform(m, -1, lod)
     lower(m, lod)
     overbridge(m, lod)
-    P.paving(m, "road", Polygon([(-122, -47), (-122, -92), (-20, -92), (-20, -47), (-46, -47), (-46, -75), (-73, -75), (-73, -47)]), F, 6.0)
-    P.paving(m, "road", Polygon([(-104, 18), (-104, 24), (-78, 26), (-78, 62), (-10, 62), (-10, 30), (4, 30), (4, 17)]), F, 6.0)
+    P.paving(m, "road", Polygon([(-122, -47), (-122, -92), (-20, -92), (-20, -47), (-46, -47), (-46, -75), (-73, -75), (-73, -47)]), F, 2.0 if not lod else 8.0, .09 if not lod else .4)
+    P.paving(m, "road", Polygon([(-104, 18), (-104, 24), (-78, 26), (-78, 62), (-10, 62), (-10, 30), (4, 30), (4, 17)]), F, 2.0 if not lod else 8.0, .09 if not lod else .4)
     if not lod:
         P.lines(m, "white", [((x, 41), (x, 46)) for x in np.arange(-66, -46, 2.6)] + [((-13, y), (-18, y)) for y in np.arange(30, 60, 2.6)] + [((x, -90), (x, -85)) for x in np.arange(-68, -30, 2.6)], F)
     return m, F.item()

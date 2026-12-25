@@ -6,6 +6,7 @@
 import numpy as np
 from shapely.geometry import Polygon, box
 
+import parts as P
 import spec as S
 from data import Frame
 from lib.civil import Model
@@ -429,8 +430,14 @@ def lower_walls(m, lod=0):
             m.quads("concrete", A if n * s > 0 else A[:, ::-1])
 
 
+def yard(m, lod=0):
+    """高架下と、線路との間の空き地の舗装。空中写真では上屋の屋根が斜めに写り込んでいるので、上から舗装で覆う。"""
+    P.paving(m, "road", box(X0 - 4, -35.0, X1 + 60, 22.5), F, 4.0 if not lod else 12.0, .12 if not lod else .4)
+
+
 def build(lod=0):
     m = Model(TILE)
+    yard(m, lod)
     for s in (1, -1):
         wall(m, s, lod)
     roof(m, lod)

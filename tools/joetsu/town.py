@@ -115,7 +115,7 @@ def main():
         pts.append(p)
         own.append(np.full(len(p), i))
     P, own = np.concatenate(pts), np.concatenate(own)
-    col = np.concatenate([np.asarray(geo.photo(P[k:k + 20000, :1], P[k:k + 20000, 1:], 17)).reshape(-1, 3) for k in range(0, len(P), 20000)])
+    col = np.concatenate([geo.balance(np.asarray(geo.photo(P[k:k + 20000, :1], P[k:k + 20000, 1:], 17), float), P[k:k + 20000, 1:]).reshape(-1, 3).clip(0, 255) for k in range(0, len(P), 20000)])
     for i, (c, g) in enumerate(B):
         n = 0
         for j in T.query(g):

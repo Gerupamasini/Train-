@@ -228,7 +228,7 @@ def photos(which=None):
 
         def one(k):
             x, z = geo.grid(k[0] * P["size"], (k[0] + 1) * P["size"], k[1] * P["size"], (k[1] + 1) * P["size"], P["size"] / P["px"])
-            im = Image.fromarray(summer(geo.photo(x, z, P["zoom"]).astype(float), x, z).clip(0, 255).astype(np.uint8))
+            im = Image.fromarray(summer(geo.balance(geo.photo(x, z, P["zoom"]).astype(float), z), x, z).clip(0, 255).astype(np.uint8))
             f = os.path.join(d, f"{k[0]}_{k[1]}.webp")
             im.save(f, quality=68, method=6)
             return os.path.getsize(f)
