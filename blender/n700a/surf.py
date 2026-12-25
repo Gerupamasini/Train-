@@ -1,9 +1,12 @@
 """外板の曲面（hull.py の式）を表にして、展開面 (u, v) と行き来する。
 
-点は (d, q) で表す: d = 先端からの距離、q = 半断面の弧長の割合（0 = 屋根の中心、1 = 床の中心）。
+点は (d, q) で表す: d = 先端からの距離、q = 半断面の上の位置（0 = 屋根の中心、1 = 床の中心）。
+肩の稜線 A・谷 B・翼の肩 C・裾の角 D がいつも同じ q（QK）に来るように目盛りを振るので、
+三角形の列は先端から後ろまで稜線と谷に沿って並ぶ。
 (u, v) は三角形分割に使う平面で、1 目盛がほぼ 1 m になるようにしてある。
 """
 import numpy as np
+from scipy.interpolate import PchipInterpolator
 
 import hull
 import spec as S
@@ -12,27 +15,38 @@ from lib.soup import unit
 SMEAN = 6.0                                   # v の全長（後ろの半断面の弧長とほぼ同じ）
 TEX_D, TEX_S = 27.4, 6.4                     # 汚れの画像 1 枚が覆う車長と弧長
 _NEAR = 1.5                                   # ここまでは sqrt(d) の間隔
+QK = np.array([0, .25, .37, .52, .76, 1.])    # 中心の上端, A, B, C, D, 中心の下端の q
 
 
 class Shell:
-    def __init__(self, n_near=420, n_far=620, nq=420):
-        self.h, self.bare = hull.load(), hull.load(skirt=False)       # bare = 裾板のない船体
+    def __init__(self, n_near=420, n_far=620, nq=600, rays=1801):
+        g = (420, 1441)
+        self.h, self.bare = hull.load(grid=g), hull.load(skirt=False, grid=g)       # bare = 裾板のない船体
         t = np.concatenate([np.linspace(0, 1, n_near) ** 2 * _NEAR, np.linspace(_NEAR, hull.END, n_far)[1:], [hull.RISE[0]], np.linspace(*hull.RISE[:2], 24)[1:], [S.D_END + .5]])
-        self.d = t
-        sec = hull.section(self.h, np.maximum(t, 1e-6), nq, rays=521)
+        self.d, self.q = t, np.linspace(0, 1, nq)
+        e, th = np.maximum(t, 1e-6), np.linspace(0, np.pi, rays)
+        self.cz = self.h.zp(np.clip(t, 0, hull.END))                                # 断面を放射状に求めた中心
+        R = self.h.radius(e, th, 2 * rays)
+        Y, Z = R * np.sin(th), self.cz[:, None] + R * np.cos(th)
+        a = np.concatenate([np.zeros((len(t), 1)), np.cumsum(np.hypot(np.diff(Y), np.diff(Z)), 1)], 1)
+        p = [self.h.feature(k, np.clip(e, .004, hull.END)) for k in "ABCD"]
+        K = np.stack([np.arctan2(v[:, 0], v[:, 1] - self.h.zp(np.clip(e, .004, hull.END))) for v in p], 1)       # 稜線・谷の角度
         G = np.empty((len(t), nq, 3))
         G[..., 0] = S.X_TIP - t[:, None]
-        G[..., 1:] = sec
-        G[0, :, 1], G[0, :, 2] = 0.0, sec[0, :, 1].mean()
-        self.G, self.q = G, np.linspace(0, 1, nq)
+        for i in range(len(t)):
+            c = np.minimum(i, np.searchsorted(t, hull.END))                         # 断面が一定の所では、割合も一定
+            f = np.interp(K[c], th, a[c]) / a[c, -1]
+            x = PchipInterpolator(QK, np.concatenate([[0], np.maximum.accumulate(np.maximum(f, 1e-3 * np.arange(1, 5))), [1]]))(self.q) * a[i, -1]
+            G[i, :, 1], G[i, :, 2] = np.interp(x, a[i], Y[i]), np.interp(x, a[i], Z[i])
+        G[:, [0, -1], 1] = 0.
+        G[0, :, 1], G[0, :, 2] = 0.0, self.h.c["zO"][0]
+        self.G = G
         self.N = self._normals(G)
         s = np.concatenate([np.zeros((len(t), 1)), np.cumsum(np.linalg.norm(np.diff(G, axis=1), axis=2), 1)], 1)
         self.s = s
         step = np.linalg.norm(np.diff(G, axis=0), axis=2).mean(1)
         k = SMEAN / np.clip(.5 * (s[1:, -1] + s[:-1, -1]), SMEAN / 5, None)
         self._u = np.concatenate([[0], np.cumsum(step * k)])
-        k = self.h.params(np.maximum(t, 1e-6))
-        self.cz = k["zw"] + .25 * (k["Hu"] - k["Hl"])        # 断面を放射状に求めた中心（hull.section と同じ）
 
     def _normals(self, G):
         e = 5e-4
@@ -42,10 +56,8 @@ class Shell:
         for i, off in enumerate(((e, 0, 0), (0, e, 0), (0, 0, e))):
             g[..., i] = self.h.inside(d + off[0], y + off[1], z + off[2]) - self.h.inside(d - off[0], y - off[1], z - off[2])
         n = unit(np.stack([g[..., 0], -g[..., 1], -g[..., 2]], -1))      # x は -d
-        k = self.d > hull.KN["cu"][-1]                                      # 稜線がない所では左右をなめらかにつなぐ
-        n[k, 0, 1] = n[k, -1, 1] = 0.0
-        i = int(np.searchsorted(self.d, .035))                               # 先端の数 cm は断面がつぶれていて差分が乱れるので、すぐ後ろの断面と同じにする
-        n[:i] = n[i]
+        for j, k in ((0, "wO"), (-1, "wE")):                                 # 中心の稜線が丸い所では、左右をなめらかにつなぐ
+            n[self.h.par(k, self.d) > .02, j, 1] = 0.0
         n[0] = [1, 0, 0]
         return unit(n)
 
@@ -84,8 +96,8 @@ class Shell:
         return np.stack([np.interp(uv[..., 0], self._u, self.d), uv[..., 1] / SMEAN], -1)
 
     def tex(self, pt):
-        """汚れの画像の UV: 横 = 車長、縦 = 屋根の中心からの弧長"""
-        return np.stack([np.asarray(pt)[..., 0] / TEX_D, 1 - self.arc(pt) / TEX_S], -1)
+        """汚れの画像の UV: 横 = 車長、縦 = 屋根の中心からの弧長。端の画素が反対の端と混ざらないよう、半画素だけ内側に収める"""
+        return np.clip(np.stack([np.asarray(pt)[..., 0] / TEX_D, 1 - self.arc(pt) / TEX_S], -1), .0003, [.9997, .9990])
 
     # ---- 3D の点から q を求める ----------------------------------------------------
     def _row(self, d):
@@ -133,6 +145,17 @@ class Shell:
             th[0], th[-1] = 0.0, np.pi
             out.append((d, float(np.interp(np.arctan2(max(y, 0.0), z - cz), th, self.q))))
         return np.array(out)
+
+    def drop(self, P):
+        """三角測量した点 (d, |y|, z) を曲面に下ろす → (d, q)。前を向いた面では前後に動かす（正面の写真に写る位置を変えない）"""
+        P = np.array(P, float)
+        for _ in range(12):
+            n = self.nor(self.near(P)) * [-1, 1, 1]                                  # (d, y, z) の向き
+            w = np.clip((abs(n[:, :1]) - .3) / .25, 0, 1)
+            v = unit(np.array([-1., 0, 0]) * w + n * (1 - w))
+            P -= v * (-self.h.inside(*P.T) / np.maximum((v * n).sum(1), .3))[:, None]
+            P[:, 1] = np.maximum(P[:, 1], 0)
+        return self.near(P)
 
     def shift(self, pt, w, closed=True):
         """曲線を面に沿って w だけ平行移動する。閉曲線では内向きが正"""

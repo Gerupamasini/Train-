@@ -1,8 +1,10 @@
 """N700A のマテリアル（glTF でそのまま使える Principled BSDF）。
 
-塗装は 1 色 1 マテリアルで、汚れと影の画像（textures.grime）を掛ける。
+塗装は 1 色 1 マテリアルで、汚れの画像（textures.grime）を掛け、外板どうしの遮り（textures.shade）を付ける。
 塗り分けの境目は形で切ってあるので、画像の解像度に左右されない。
 """
+import bpy
+
 import spec as S
 from lib import bl, parts
 
@@ -20,36 +22,37 @@ P = {   # 役割: (sRGB の色, 粗さ, 金属, その他)
     "gap": ((12, 12, 13), 0.85, 0.0, {}),
     "seam": ((104, 108, 112), 0.6, 0.0, {}),
     "gasket": ((18, 18, 20), 0.5, 0.0, {}),
-    "frit": ((40, 43, 52), 0.10, 0.0, dict(coat=1.0)),
+    "frit": ((38, 40, 46), 0.48, 0.0, {}),                              # 窓のまわりの黒い枠。写真ではつやがない
     "alu": ((182, 184, 186), 0.32, 1.0, {}),
     "bolt": ((124, 124, 122), 0.45, 0.8, {}),
     "drip": ((206, 208, 208), 0.35, 0.3, dict(coat=0.5)),
     # ガラス
     "glass_side": ((20, 24, 26), 0.03, 0.0, dict(alpha=0.55, coat=1.0)),
     "glass_cab": ((20, 36, 44), 0.02, 0.0, dict(alpha=0.58, coat=1.0)),
-    "glass_lamp": ((60, 64, 68), 0.02, 0.0, dict(alpha=0.16, coat=1.0)),
+    "glass_lamp": ((30, 33, 34), 0.02, 0.0, dict(alpha=0.12, coat=1.0)),   # 透明カバー。濃くすると、サイトで中の灯が灰色に沈む
     # 灯
     "lamp_rim": ((206, 204, 192), 0.4, 0.0, {}),
-    "lamp_house": ((186, 186, 180), 0.45, 0.1, dict(emit=(255, 250, 236), power=0.06)),
-    "lamp_bezel": ((96, 98, 102), 0.3, 0.8, {}),
+    "lamp_house": ((92, 94, 92), 0.36, 0.35, dict(lit="glow", power=1.0)),
+    "lamp_bezel": ((150, 152, 154), 0.22, 0.9, {}),
     "reflector": ((150, 153, 158), 0.14, 1.0, {}),
-    "lens": ((246, 248, 250), 0.03, 0.0, dict(coat=1.0, emit=(255, 246, 226), power=3.2)),
-    "tail": ((214, 206, 200), 0.30, 0.1, dict(coat=1.0)),         # 前照灯を点けている間は消えている
+    "lens": ((246, 248, 250), 0.03, 0.0, dict(coat=1.0, emit=(255, 247, 228), power=3.0)),
+    "lens_rim": ((236, 236, 230), 0.05, 0.0, dict(coat=1.0, emit=(255, 238, 200), power=1.0)),
+    "tail": ((150, 148, 144), 0.26, 0.2, dict(coat=1.0)),         # 前照灯を点けている間は消えている
     "side_lamp": ((150, 60, 20), 0.2, 0.0, dict(coat=1.0)),
     "led": ((255, 255, 255), 0.12, 0.0, dict(img="led", glow=1.3, coat=1.0)),
     "led_small": ((255, 255, 255), 0.12, 0.0, dict(img="led_small", glow=1.3, coat=1.0)),
     "louver": ((86, 90, 92), 0.6, 0.2, {}),
     # 室内
     "reveal": ((206, 200, 186), 0.55, 0.0, {}),
-    "liner": ((224, 214, 192), 0.6, 0.0, dict(emit=(224, 210, 184), power=0.14)),
-    "liner_cab": ((112, 118, 118), 0.7, 0.0, dict(emit=(112, 118, 118), power=0.08)),
-    "ceiling": ((228, 218, 198), 0.6, 0.0, dict(emit=(228, 214, 190), power=0.22)),
+    "liner": ((224, 214, 192), 0.6, 0.0, dict(emit=(224, 210, 184), power=0.18)),
+    "liner_cab": ((112, 118, 118), 0.7, 0.0, dict(emit=(112, 118, 118), power=0.20)),
+    "ceiling": ((228, 218, 198), 0.6, 0.0, dict(emit=(228, 214, 190), power=0.28)),
     "light": ((255, 252, 240), 0.5, 0.0, dict(emit=(255, 244, 222), power=5.0)),
     "floor": ((255, 255, 255), 0.7, 0.0, dict(img="floor")),
     "floor_side": ((92, 76, 52), 0.85, 0.0, {}),
     "floor_deck": ((110, 104, 92), 0.75, 0.0, {}),
     "floor_cab": ((36, 38, 40), 0.95, 0.0, {}),
-    "partition": ((214, 202, 178), 0.5, 0.0, dict(emit=(206, 192, 166), power=0.12)),
+    "partition": ((214, 202, 178), 0.5, 0.0, dict(emit=(206, 192, 166), power=0.16)),
     "door_in": ((150, 142, 128), 0.45, 0.1, {}),
     "seat": ((255, 255, 255), 0.9, 0.0, dict(img="seat")),
     "seat_side": ((74, 78, 82), 0.7, 0.0, {}),
@@ -92,6 +95,16 @@ P = {   # 役割: (sRGB の色, 粗さ, 金属, その他)
 }
 
 
+def _gltf_group():
+    """glTF の書き出しが読む、遮りの受け口（Blender のレンダーには影響しない）"""
+    n = "glTF Material Output"
+    g = bpy.data.node_groups.get(n)
+    if g is None:
+        g = bpy.data.node_groups.new(n, "ShaderNodeTree")
+        g.interface.new_socket(name="Occlusion", in_out="INPUT", socket_type="NodeSocketFloat")
+    return g
+
+
 def build(tex=None):
     """tex: {名前: bpy の画像}。None なら単色"""
     tex = tex or {}
@@ -104,6 +117,11 @@ def build(tex=None):
         if "emit" in o:
             b.inputs["Emission Color"].default_value = (*bl.srgb_to_lin(o["emit"]), 1)
             b.inputs["Emission Strength"].default_value = o["power"]
+        if o.get("lit") in tex:                                               # 光る強さの画像
+            n = nt.nodes.new("ShaderNodeTexImage")
+            n.image = tex[o["lit"]]
+            nt.links.new(n.outputs["Color"], b.inputs["Emission Color"])
+            b.inputs["Emission Strength"].default_value = o["power"]
         if o.get("tex") and "grime" in tex:
             n = nt.nodes.new("ShaderNodeTexImage")
             n.image = tex["grime"]
@@ -113,6 +131,13 @@ def build(tex=None):
             nt.links.new(n.outputs["Color"], mx.inputs[6])
             mx.inputs[7].default_value = (*bl.srgb_to_lin(col), 1)
             nt.links.new(mx.outputs[2], b.inputs["Base Color"])
+        if o.get("tex") and "shade" in tex:                                  # glTF の occlusionTexture（間接光だけを弱める）
+            n = nt.nodes.new("ShaderNodeTexImage")
+            n.image = tex["shade"]
+            n.image.colorspace_settings.name = "Non-Color"
+            g = nt.nodes.new("ShaderNodeGroup")
+            g.node_tree = _gltf_group()
+            nt.links.new(n.outputs["Color"], g.inputs["Occlusion"])
         if o.get("img") in tex:
             n = nt.nodes.new("ShaderNodeTexImage")
             n.image = tex[o["img"]]

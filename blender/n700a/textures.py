@@ -4,6 +4,8 @@
   led*        行先と座席種別の表示器（実物と同じドット表示）
   seat, floor モケットと床の柄
   grime       塗装に掛ける汚れと影
+  shade       外板どうしの遮り（AO）
+  glow        灯室の壁に広がる前照灯の光
 
 2 種類のロゴ（大きな A = 1000 番台、小さな A = 改造車）は、写真を真横から見た形に直して輪郭を
 読み取った点で、ベクトルとして描く。
@@ -13,7 +15,10 @@ import os
 import bpy
 import numpy as np
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
-from scipy.ndimage import distance_transform_edt
+from mathutils import Vector
+from mathutils.bvhtree import BVHTree
+from scipy.interpolate import RegularGridInterpolator
+from scipy.ndimage import distance_transform_edt, gaussian_filter
 
 import spec as S
 import surf
@@ -312,26 +317,77 @@ def grime(sh):
     dust += .035 * np.clip((1.5 - z) / .6, 0, 1) * np.clip(D - 1, 0, 1) * n1 * ~up
     a = np.zeros((H, W))
 
-    def edge(x0, x1, z0, z1, w, k):
-        ax, az = np.maximum(x0 - D, D - x1), np.maximum(z0 - z, z - z1)
-        o = np.hypot(np.maximum(ax, 0), np.maximum(az, 0)) + np.minimum(np.maximum(ax, az), 0)
+    def edge(x0, x1, z0, z1, w, k, r=.07):
+        ax, az = np.maximum(x0 - D, D - x1) + r, np.maximum(z0 - z, z - z1) + r                 # 角の丸い四角までの距離
+        o = np.hypot(np.maximum(ax, 0), np.maximum(az, 0)) + np.minimum(np.maximum(ax, az), 0) - r
         return k * np.exp(-(o / w) ** 2) * (y > 1.0)
     for q in (S.CREW_DOOR, S.DOOR_F, S.DOOR_R):
         a = np.maximum(a, edge(*q[:4], .022, .10))
     for c in S.WINDOWS:
-        a = np.maximum(a, edge(c - S.WIN_W / 2, c + S.WIN_W / 2, *S.WIN_Z, .020, .08))
+        a = np.maximum(a, edge(c - S.WIN_W / 2, c + S.WIN_W / 2, *S.WIN_Z, .020, .08, S.WIN_R))
     tone = np.array([[.62, 1.0, 1.38], [.70, 1.0, 1.30]])               # 屋根の薄いベージュ [写真 783-4004]、砂ぼこり（赤は残り、青が減る）
     g = 1 - roof[..., None] * tone[0] - dust[..., None] * tone[1] - a[..., None]
     return Image.fromarray(np.uint8(np.clip(g, .30, 1.0) * 255))
 
 
+def glow():
+    """灯室の壁に広がる前照灯の光。灯のまわりほど明るく、下の壁の中ほどに照り返しがある [写真 P02・P06・P09]"""
+    x0, x1, z0, z1 = S.GLOW
+    d, z = np.meshgrid(x0 + (np.arange(384) + .5) / 384 * (x1 - x0), z1 - (np.arange(96) + .5) / 96 * (z1 - z0))
+    g = .012 + .035 * np.exp(-((1.70 - d) / .55) ** 2)
+    for ld, _, lz, r in S.LAMPS:
+        o = np.maximum(np.hypot((d - ld) * .55, z - lz) - r * .8, 0)
+        g += .40 * np.exp(-o / .012) + .07 * np.exp(-o / .045)
+    g += .60 * np.exp(-((d - 1.10) / .055) ** 2 - ((z - 1.292) / .016) ** 2) + .08 * np.exp(-((d - 1.12) / .13) ** 2 - ((z - 1.292) / .035) ** 2)
+    g = np.clip(g, 0, 1)[..., None] * np.array([1.0, .97, .84])
+    return Image.fromarray(np.uint8(np.clip(g, 0, 1) ** (1 / 2.2) * 255))
+
+
+def shade(sh):
+    """外板どうしの遮り（アンビエントオクルージョン）。翼と運転台のあいだの谷や、裾の内側に入る影。
+    外板の表から、余弦で重みを付けた 96 本の線を飛ばして、外板に当たらない割合を求める。画像の軸は grime と同じ"""
+    W, H = 2048, 512
+    y, x = sh.G[..., 1], sh.G[..., 0]
+    i = np.unique(np.r_[np.searchsorted(sh.d, np.r_[0:.6:.06, .6:11:.08, 11:27.3:.5]), len(sh.d) - 1])
+    j = np.unique(np.linspace(0, len(sh.q) - 1, 121).astype(int))
+    V = sh.G[np.ix_(i, j)]
+    a, b = len(i), len(j)
+    V = np.concatenate([V.reshape(-1, 3), V.reshape(-1, 3) * [1, -1, 1]])
+    k = (np.arange(a - 1)[:, None] * b + np.arange(b - 1)).ravel()
+    F = np.stack([k, k + 1, k + b + 1, k + b], 1)
+    tree = BVHTree.FromPolygons(V.tolist(), np.vstack([F, F + a * b]).tolist())
+    m = 96
+    u, ph = (np.arange(m) + .5) / m, np.arange(m) * np.pi * (3 - 5 ** .5)                # 黄金角のらせん
+    ray = np.stack([np.sqrt(u) * np.cos(ph), np.sqrt(u) * np.sin(ph), np.sqrt(1 - u)], 1)
+    dd = np.r_[.02, .15:1:.12, 1:11:.10, 11:27.4:.6]
+    ss = np.linspace(.01, 1, 72)
+    T = np.empty((len(ss), len(dd)))
+    for c, d in enumerate(dd):
+        r = min(np.searchsorted(sh.d, d), len(sh.d) - 1)
+        pt = np.stack([np.full(len(ss), d), np.interp(ss * sh.s[r, -1], sh.s[r], sh.q)], 1)
+        P, N = sh.pos(pt), sh.nor(pt)
+        t = np.cross(N, [1.0, 0, 0]) + 1e-9
+        t /= np.linalg.norm(t, axis=1)[:, None]
+        e = np.cross(N, t)
+        D = t[:, None] * ray[None, :, :1] + e[:, None] * ray[None, :, 1:2] + N[:, None] * ray[None, :, 2:]
+        for g in range(len(ss)):
+            o = Vector(P[g] + N[g] * .012)
+            T[g, c] = sum(tree.ray_cast(o, Vector(q), 8.0)[0] is None for q in D[g].tolist()) / m
+    T = gaussian_filter(T, (1.0, .8), mode="nearest")
+    d, s = (np.arange(W) + .5) / W * surf.TEX_D, (np.arange(H) + .5) / H * surf.TEX_S
+    L = np.interp(d, sh.d, sh.s[:, -1])
+    f = RegularGridInterpolator((ss, dd), T, bounds_error=False, fill_value=None)
+    A = f(np.stack([np.clip(s[:, None] / L, ss[0], 1), np.broadcast_to(np.clip(d, dd[0], dd[-1]), (H, W))], -1))
+    return Image.fromarray(np.uint8(np.clip(A, .2, 1.0) * 255))
+
+
 def build(var, sh, outdir):
     """画像を outdir に書き、{名前: bpy の画像} を返す"""
     os.makedirs(outdir, exist_ok=True)
-    ims = {"mark": mark_atlas(var), "led": led("led"), "led_small": led("led_small"), "seat": moquette(), "floor": floor_tile(), "grime": grime(sh)}
+    ims = {"mark": mark_atlas(var), "led": led("led"), "led_small": led("led_small"), "seat": moquette(), "floor": floor_tile(), "grime": grime(sh), "shade": shade(sh), "glow": glow()}
     out = {}
     for k, im in ims.items():
-        path = os.path.join(outdir, f"n700a_{var}_{k}.png" if k == "mark" else f"n700a_{k}.{'jpg' if k == 'grime' else 'png'}")
+        path = os.path.join(outdir, f"n700a_{var}_{k}.png" if k == "mark" else f"n700a_{k}.{'jpg' if k in ('grime', 'shade') else 'png'}")
         im.save(path, quality=90)
         b = bpy.data.images.load(path, check_existing=True)
         b.name = os.path.basename(path)

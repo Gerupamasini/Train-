@@ -17,7 +17,7 @@ from surf import SMEAN, Shell
 
 with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "shape.json")) as _f:
     SHAPE = json.load(_f)
-_zw = hull.load().par
+_tip = SHAPE["coef"]["zO"][0]                             # 先端の高さ
 _grey = PchipInterpolator(np.sqrt(SHAPE["grey_d"]), SHAPE["grey_z"])
 SCREENS = ("led", "led_small")
 GLASS = ("glass_side", "glass_cab", "glass_lamp") + SCREENS
@@ -26,9 +26,9 @@ GLASS = ("glass_side", "glass_cab", "glass_lamp") + SCREENS
 def grey_z(d):
     """白と灰色の境の高さ"""
     d = np.asarray(d, float)
-    w, t = np.clip((d - 6) / 3, 0, 1), np.clip((d - .30) / .5, 0, 1)
+    w, t = np.clip((d - 6) / 3, 0, 1), np.clip(d / .05, 0, 1)
     z = _grey(np.sqrt(np.clip(d, 0, 10))) * (1 - w) + S.Z_GREY_BACK * w
-    return z * t + _zw("zw", d) * (1 - t)                    # 鼻先では、面の折れ目（最大幅の高さ）と境を一致させる（差は 2 mm 以内）
+    return z * t + _tip * (1 - t)                            # 境は先端の点を通る
 
 
 def spline(pts, step, closed=False):
@@ -49,18 +49,20 @@ def spline(pts, step, closed=False):
 def grid_d(k):
     """格子の d の刻み。断面が変わるところだけ細かくする"""
     r0, r1 = hull.RISE[:2]
-    rows = [np.linspace(0, 1, int(30 / k) + 1)[:-1] ** 2 * .6, np.arange(.6, hull.END, .048 * k), np.linspace(hull.END, r0, int(44 / k) + 1)[:-1], np.linspace(r0, r1, int(16 / k) + 1),
-            np.linspace(r1, S.D_END, int(14 / k) + 1)[1:]]
+    rows = [np.linspace(0, 1, int(34 / k) + 1)[:-1] ** 2 * .6, np.arange(.6, 7.4, .034 * k), np.arange(7.4, hull.END, .05 * k), np.linspace(hull.END, r0, int(40 / k) + 1)[:-1],
+            np.linspace(r0, r1, int(20 / k) + 1), np.linspace(r1, S.D_END, int(14 / k) + 1)[1:]]
     return np.concatenate(rows)
 
 
-def grid_q(sh, k, sag=.0005):
-    """格子の q の刻み。ふだんは 4.5 cm おき、肩と裾の丸みでは面が曲面から sag 以上離れない細かさにする"""
-    i = int(np.searchsorted(sh.d, 15.0))
+def grid_q(sh, k, sag=.0004):
+    """格子の q の刻み。稜線・谷・肩・裾の丸みで、面が曲面から sag 以上離れない細かさ（どの断面でも足りるように、いちばん厳しい所に合わせる）"""
+    i = np.unique(np.searchsorted(sh.d, np.r_[np.linspace(.6, hull.END, 60), 15.0]))
     s, n = sh.s[i], sh.N[i]
-    bend = np.arccos(np.clip((n[1:] * n[:-1]).sum(1), -1, 1)) / np.diff(s)               # 曲率 [1/m]
-    bend = np.convolve(np.pad(bend, 6, "edge"), np.ones(13) / 13, "valid")
-    c = np.concatenate([[0], np.cumsum(np.maximum(1 / .0455, np.sqrt(bend / (8 * sag))) / k * np.diff(s))])
+    ds = np.diff(s, axis=1)
+    bend = np.arccos(np.clip((n[:, 1:] * n[:, :-1]).sum(2), -1, 1)) / ds                  # 曲率 [1/m]
+    bend = np.stack([np.convolve(np.pad(b, 6, "edge"), np.ones(13) / 13, "valid") for b in bend])
+    r = np.maximum(1 / .075, np.sqrt(bend / (8 * sag))) * ds
+    c = np.concatenate([[0], np.cumsum(np.maximum(np.percentile(r, 92, axis=0), r[-1]))]) / k
     return np.interp(np.linspace(0, c[-1], int(np.ceil(c[-1])) + 1), c, sh.q)
 
 
@@ -72,7 +74,7 @@ class Builder:
         self.df = grid_d(k)
         us = np.unique(np.round(sh.uv(np.stack([self.df, self.df * 0], 1))[:, 0], 7))
         vs = grid_q(sh, k) * SMEAN
-        self.patch = Patch(us, vs, .010 * k)
+        self.patch = Patch(us, vs, .010 * k, rows_from=float(sh.uv(np.array([hull.END, 0.0]))[0]))            # 一様な車体では、格子の横の列を辺として残す
         self.umax = us[-1]
         self.regions, self.colors, self.edges = [], [], []
         self.skin, self.glass, self.trim = Soup(), Soup(), Soup()
@@ -209,7 +211,7 @@ class Builder:
         def f(P):
             z = P[..., 2] - 1.2
             return h[0] + h[1] * z + h[2] * z * z + h[3] * P[..., 1] ** 2
-        q = np.linspace(0, .75, 400)
+        q = np.linspace(0, .9, 400)
         a, b = np.full(400, 1e-3), np.full(400, 1.2)
         for _ in range(40):
             m = .5 * (a + b)
@@ -240,7 +242,7 @@ class Builder:
         """前面窓: ゴムのすき間 → 黒い枠 → 正面 1 枚と左右の横窓のガラス"""
         sh = self.sh
         a, b = spline(S.RIM_FRONT, .035), spline(S.RIM_BACK, .035)
-        out = sh.near(np.vstack([a[:-1], b]))
+        out = sh.drop(np.vstack([a[:-1], b]))
         out[0, 1] = out[-1, 1] = 0.0
 
         def ins(w):
@@ -257,19 +259,20 @@ class Builder:
         sh.wall(self.skin, g, out, -.001, -.010, "gasket", False)
         sh.ring(self.skin, out, g, -.010, "gasket", False)
         m = np.vstack([spline(S.GLASS_MAIN[:5], .04)[:-1], spline(S.GLASS_MAIN[4:8], .05)[:-1], spline(S.GLASS_MAIN[7:], .04)])
-        m = sh.near(m)
+        m = sh.drop(m)
         m[0, 1] = m[-1, 1] = 0.0
         self.loops["glass_main"] = m
         self.region(m, ("mat", "glass_cab", .001), False)
-        s = sh.near(spline(S.GLASS_SIDE, .03, True))
+        s = sh.drop(spline(S.GLASS_SIDE, .03, True))
         self.loops["glass_quarter"] = s
-        self.region(s, ("mat", "glass_cab", .001))
+        self.region(s, ("mat", "gasket", .001))               # ガラスを囲む細い黒い縁取り [P02・P06]
+        self.region(sh.shift(s, .007), ("mat", "glass_cab", .001))
 
     def headlight(self):
         """前照灯: 白い縁 → ゴム → 透明カバー、中は灯室"""
         sh = self.sh
-        o = sh.near(spline(S.HEADLIGHT, .025, True))
-        m, g, c = sh.shift(o, .005), sh.shift(o, .011), sh.shift(o, .022)
+        o = sh.drop(spline(S.HEADLIGHT, .025, True))
+        m, g, c = sh.shift(o, .003), sh.shift(o, .008), sh.shift(o, .019)
         self.loops["lamp"] = g
         self.region(o, "void")
         self.region(g, ("mat", "glass_lamp", .003))
@@ -284,10 +287,16 @@ class Builder:
         y = yc + ry * np.cos(f)
         B = np.stack([S.X_TIP - S.LAMPS[1][0] - .012 - .35 * (y - S.LAMPS[1][1]), y, zc + rz * np.sin(f)], 1)
         n = -np.stack([0 * f, np.cos(f) / ry, np.sin(f) / rz], 1)
-        P = [A + (B - A) * k for k in np.linspace(0, 1, 7)]
+        P = [A + (B - A) * k for k in np.linspace(0, 1, 13)]
+        x0, x1, z0, z1 = S.GLOW
+        uv = lambda p: np.stack([(S.X_TIP - p[:, 0] - x0) / (x1 - x0), (p[:, 2] - z0) / (z1 - z0)], 1)        # 反射光の画像 (textures.glow)
         for p, q in zip(P[:-1], P[1:]):
-            self.skin.quads(p, q, unit(n), None, "lamp_house", True)
-        self.fill(self.skin, B, [1.0, .35, 0], "lamp_house")
+            r = uv(p)
+            i, j = np.arange(len(p)), np.roll(np.arange(len(p)), -1)
+            m, t = unit(n), uv(q)
+            self.skin.add(np.stack([p[i], p[j], q[j]], 1), np.stack([m[i], m[j], m[j]], 1), np.stack([r[i], r[j], t[j]], 1), "lamp_house")
+            self.skin.add(np.stack([p[i], q[j], q[i]], 1), np.stack([m[i], m[j], m[i]], 1), np.stack([r[i], t[j], t[i]], 1), "lamp_house")
+        self.skin.polygon(B, np.broadcast_to(unit([1.0, .35, 0]), B.shape)[0], uv(B), "lamp_house")
         self.loops["lamp_wall"] = np.stack([A, B])
 
     def chin_hole(self):
@@ -421,7 +430,8 @@ class Builder:
         """床下の平らな底は床下機器のふたの色にする"""
         d = self.rows(2.9, S.D_END)
         q = self.sh.near(np.stack([d, d * 0 + 1.12, np.interp(d, [2.9, 4.5, 9], [.24, .215, .22])], 1))
-        self.region(np.vstack([q, [(S.D_END, 1.0), (d[0], 1.0)]]), ("mat", "under", 0.0))
+        e = lambda x, a, b: np.stack([np.full(12, x), np.linspace(a, b, 12)], 1)
+        self.region(np.vstack([q, e(S.D_END, q[-1, 1], 1.0)[1:], np.stack([d[::-1], d * 0 + 1.0], 1)[1:-1], e(d[0], 1.0, q[0, 1])[:-1]]), ("mat", "under", 0.0))
 
     def roof(self):
         """屋根: 高さが変わる区間の継ぎ目、灰色の滑り止め"""
@@ -468,14 +478,6 @@ class Builder:
         P[np.abs(P[:, 1]) < 1e-5, 1] = 0.0
         pos = P[tri] - N[tri] * depth[:, None, None]
         nor = N[tri]
-        # 鼻先では白と灰色の境が鋭い折れ目になる。境の近くの法線は、それぞれの色の側の面からとる
-        a = pt[tri]
-        w = np.clip((1.5 - a[..., 0]) / .5, 0, 1)
-        q = a[..., 1] * SMEAN - np.interp(uv[tri][..., 0], self.grey[:, 0], self.grey[:, 1])
-        low = np.where(np.char.startswith(base[keep].astype(str), "grey"), 1, -1)[:, None]
-        k = (abs(q) < .05) & (w > 0)
-        a[..., 1] += np.where(k, low * np.maximum(.05 - low * q, 0) * w, 0) / SMEAN
-        nor[k] = sh.nor(a[k])
         tx = T[tri]
         gl = np.isin(mat, GLASS)
         for m, (x0, x1, z0, z1, _) in (("led", S.DEST), ("led_small", S.SEAT_LED)):       # 表示器の画面は画像全体を貼る
