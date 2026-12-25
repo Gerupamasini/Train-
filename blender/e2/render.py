@@ -21,7 +21,7 @@ import spec as S    # noqa: E402
 
 EXPOSURE = {"saloon": 0.4, "saloon_green": 0.4, "cab": 2.0, "bogie": -0.2, "plow": 0.2, "side_middle": 0.3, "side_green": 0.3, "logo": 0.5, "logo_green": 0.5,
             "nose_e224": 0.1, "rear34": 0.1, "train_rear": 0.0}      # 段数。ほかは -0.4。山側は日かげなので明るくする
-SIZE = {"side": (1600, 460), "side_middle": (1600, 460), "side_green": (1600, 460), "side_big": (1600, 460), "front": (900, 900), "train": (1600, 800), "train_rear": (1600, 800)}
+SIZE = {"side": (1600, 460), "side_middle": (1600, 460), "side_green": (1600, 460), "side_big": (1600, 460), "front": (900, 900), "whole": (1800, 760), "train": (1600, 800), "train_rear": (1600, 800)}
 
 
 def main(argv):

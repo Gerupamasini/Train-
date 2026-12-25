@@ -19,7 +19,9 @@ def views(variant):
     c[1], c[n] = half - S.HEAD_LEN / 2, S.HEAD_LEN / 2 - half
     green, at = n - 1, lambda x0, *q: tuple((x0 + p[0],) + p[1:] if isinstance(p, tuple) else p for p in q)
     a, z = c[1], c[n]
+    k = half / 100.7
     out = {
+        "whole": ((260 * k, 70 * k, 30 * k), (24 * k, 0.0, 0.8), 118),                   # 望遠で全車両
         "train": ((half + 21, 10.5, 3.6), (half - 21, 0.4, 1.6), 42),
         "train_rear": ((-half - 21, 10.5, 3.6), (21 - half, 0.4, 1.6), 42),
         "front34": at(a, (26.0, 9.6, 2.5), (8.5, 0.1, 1.75), 50),
