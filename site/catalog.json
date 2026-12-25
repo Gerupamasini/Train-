@@ -129,6 +129,41 @@
       ]
     },
     {
+      "id": "ec115",
+      "name": "115 系電車 1000 番台「新潟色」",
+      "subtitle": "JR 東日本 新潟車両センター N 編成・3 両",
+      "kind": "電車",
+      "description": "新潟の普通列車で 2022 年まで走った 115 系の 3 両編成（クモハ 115＋モハ 114＋クハ 115、全長 60 m）。1 次・2 次・3 次の新潟色と「懐かしの新潟色」を、それぞれ実在した編成の車番と前面の装備（幌とジャンパホースの有無）で作り分けました。塗り分け・窓割り・前面の部品は写真から測り、境目はすべて形で切っているので、近づいてもぼやけません。セミクロスシートの客室、計器の並ぶ運転台、DT21B・TR62 台車、床下機器つき。床下の奥と室内の寸法は推定です。",
+      "exposure": 0.85,
+      "variants": [
+        { "key": "niigata2", "name": "2 次新潟色（緑の帯）", "note": "実車・N35 編成" },
+        { "key": "niigata1", "name": "1 次新潟色（青と赤）", "note": "実車・N37 編成（復刻）" },
+        { "key": "niigata3", "name": "3 次新潟色（青の濃淡）", "note": "実車・N34 編成" },
+        { "key": "natsukashi", "name": "懐かしの新潟色（黄と赤）", "note": "実車・N40 編成" }
+      ],
+      "views": [
+        { "name": "斜め前", "orbit": "62deg 81deg 15m", "target": "25.6m 1.95m 0m", "fov": "36deg" },
+        { "name": "前面", "orbit": "68deg 82deg 6.2m", "target": "29.2m 2.1m 0m", "fov": "38deg" },
+        { "name": "正面", "orbit": "90deg 86deg 14m", "target": "29m 2.15m 0m", "fov": "20deg" },
+        { "name": "編成全体", "orbit": "0deg 85deg 66m", "target": "0m 2m 0m", "fov": "50deg" },
+        { "name": "クモハ 115", "orbit": "0deg 88deg 23m", "target": "20m 2.1m 0m", "fov": "46deg" },
+        { "name": "モハ 114", "orbit": "0deg 88deg 23m", "target": "0m 2.1m 0m", "fov": "46deg" },
+        { "name": "クハ 115", "orbit": "0deg 88deg 23m", "target": "-20m 2.1m 0m", "fov": "46deg" },
+        { "name": "最後尾", "orbit": "-62deg 81deg 15m", "target": "-25.6m 1.95m 0m", "fov": "36deg" },
+        { "name": "屋根", "orbit": "55deg 48deg 14m", "target": "23.5m 3.4m 0m", "fov": "40deg" },
+        { "name": "パンタグラフ", "orbit": "-35deg 62deg 7.5m", "target": "13m 4.1m 0m", "fov": "38deg" },
+        { "name": "連結器と前面の床下", "orbit": "62deg 92deg 4.6m", "target": "29.5m 1.0m 0.2m", "fov": "38deg" },
+        { "name": "客用扉", "orbit": "0deg 87deg 5.2m", "target": "26.2m 2.25m 1.4m", "fov": "40deg" },
+        { "name": "台車", "orbit": "15deg 88deg 4.6m", "target": "27m 0.75m 1m", "fov": "40deg" },
+        { "name": "床下機器", "orbit": "8deg 88deg 8m", "target": "21.2m 0.85m 1.2m", "fov": "46deg" },
+        { "name": "車両の間", "orbit": "0deg 86deg 7m", "target": "10m 2.1m 0m", "fov": "38deg" },
+        { "name": "客室", "orbit": "90deg 84deg 3m", "target": "2.05m 2.45m 0m", "fov": "75deg", "interior": true },
+        { "name": "ボックス席", "orbit": "28deg 66deg 1.9m", "target": "2.6m 2.05m -0.75m", "fov": "70deg", "interior": true },
+        { "name": "車端のロングシート", "orbit": "90deg 82deg 3m", "target": "12.6m 2.3m 0m", "fov": "75deg", "interior": true },
+        { "name": "運転台", "orbit": "-83deg 73deg 1.75m", "target": "29.6m 2.45m -0.84m", "fov": "75deg", "interior": true }
+      ]
+    },
+    {
       "id": "h8k2",
       "name": "二式飛行艇 一二型（H8K2）",
       "subtitle": "川西 二式大艇・鹿屋の現存機 T-31",
