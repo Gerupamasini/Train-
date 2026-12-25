@@ -170,6 +170,7 @@ function selectModel(id, variantKey) {
     state.view = 0;
     state.dims = null;
     renderModelPanel();
+    setExposure(m.exposure || 1);
   }
   load();
 }
@@ -274,6 +275,11 @@ viewer.addEventListener("camera-change", (e) => {
 function setRotate(on) {
   viewer.autoRotate = on;
   $("btn-rotate").setAttribute("aria-pressed", String(on));
+}
+
+function setExposure(x) {
+  viewer.exposure = x;
+  $("exposure").value = x;
 }
 
 function setSky(on) {

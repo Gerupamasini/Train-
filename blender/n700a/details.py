@@ -38,9 +38,10 @@ def lamps(b, soup):
     ax = unit([1.0, .08, .03])
     for d, y, z, r in S.LAMPS:
         c = np.array([X(d), y, z])
-        lathe(soup, c - ax * .055, ax, [(r + .012, .0), (r + .012, .052), (r + .004, .060), (r, .056)], "lamp_bezel", 28)
-        lathe(soup, c - ax * .055, ax, [(r, .056), (r * .86, .030), (r * .45, .010), (0, .004)], "reflector", 28, True)
-        lathe(soup, c, ax, [(r * .98, -.006), (r * .80, .010), (r * .45, .020), (0, .024)], "lens", 28)
+        lathe(soup, c - ax * .055, ax, [(r + .006, .0), (r + .006, .054), (r + .002, .059), (r, .056)], "lamp_bezel", 36)
+        lathe(soup, c - ax * .055, ax, [(r, .056), (r * .86, .030), (r * .45, .010), (0, .004)], "reflector", 36, True)
+        lathe(soup, c, ax, [(r * .985, -.006), (r * .92, .002), (r * .80, .009)], "lens_rim", 36)                    # 縁は少し暗く、中心ほど明るい
+        lathe(soup, c, ax, [(r * .80, .009), (r * .60, .0165), (r * .30, .0225), (0, .024)], "lens", 36)
     # 尾灯: 車体の中心寄りの壁の、前から 2/3 ほどを占める細長い面
     A, B = b.loops["lamp_wall"]
     k = np.where((A[:, 1] < 1.0) & (A[:, 0] < X(.74)) & (A[:, 0] > X(1.22)))[0]
@@ -69,15 +70,18 @@ def wiper(sh, soup):
     p, n = on(pd, py)
     t = unit(on(pd - .05, py)[0] - on(pd + .05, py)[0])
     s = np.cross(n, t)
-    box(soup, p + n * .003, [t, s, n], (.030, .085, .004), "grey", .002)                       # 台座の板
+    box(soup, p + n * .001 + t * .030, [t, s, n], (.034, .088, .0022), "cover", .001)           # 白い台座の板と 4 本のねじ
+    for a in (-1, 1):
+        for c in (-1, 1):
+            disc(soup, p + t * (.030 + .022 * a) + s * .074 * c + n * .003, n, .005, "bolt", 8, .0015)
     box(soup, p + n * .026, [t, s, n], (.040, .036, .026), "black_plastic", .010)
     for a in (-.024, .024):
         lathe(soup, p + s * a + n * .030, n, [(.022, 0), (.021, .030), (.012, .038), (0, .040)], "black_plastic", 18)
     # 平行な 2 本の腕
     jd, jy = w["joint"]
-    for off, r in ((-.030, .011), (.030, .008)):
+    for off, r in ((-.020, .0095), (.020, .0075)):
         g = np.linspace(0, 1, 9)
-        way = [on(pd + .035 + (jd - pd - .035) * k, (jy + off * .5) * k + off * (1 - k), .060 - .022 * k ** 2 + .012 * math.sin(math.pi * k))[0] for k in g]
+        way = [on(pd + .035 + (jd - pd - .035) * k, (jy + off * .5) * k + off * (1 - k), .054 - .018 * k + .004 * math.sin(math.pi * k))[0] for k in g]
         tube(soup, body.spline(way, .04), r * np.linspace(1.15, .8, len(body.spline(way, .04))), "black_plastic", 8)
     box(soup, on(jd, jy, .036)[0], [t, s, n], (.048, .028, .012), "black_plastic", .005)
     # ブレード
@@ -92,17 +96,14 @@ def wiper(sh, soup):
         soup.quads(P + N * .017 + sd * .004 * k, P + N * .002 + sd * .0015 * k, sd * k, None, "rubber")
     for k in (3, 9, 15, 21, 26):
         box(soup, P[k] + N[k] * .021, [e[k], sd[k], N[k]], (.030, .009, .008), "black_plastic", .003)
-    # ブレードの下端へ伸びる補助の腕
-    m = int(np.argmin(np.abs(P[:, 0] - X(4.50))))
-    tube(soup, [on(4.20, -.17, .040)[0], on(4.36, -.30, .036)[0], P[m] + N[m] * .024], .006, "black_plastic", 6)
 
 
 def hook(sh, soup):
-    """窓の上の吊り金具（前を向いた小さな輪）"""
+    """窓の上の吊り金具（ほぼ前後の向きに立つ小さな輪 [P01・P02・P06]）"""
     p, n, t, _ = frame(sh, np.array([[S.HOOK[0], 0.0]]))
-    th = np.linspace(0, 2 * np.pi, 21)
-    lathe(soup, p, n, [(.017, 0), (.016, .008), (.008, .012)], "alu", 16)
-    tube(soup, p + n * .034 + .021 * (np.cos(th)[:, None] * np.array([0, 1.0, 0]) + np.sin(th)[:, None] * n), .0065, "alu", 8, False)
+    lathe(soup, p, n, [(.017, 0), (.016, .008), (.008, .012)], "cover", 20)
+    a = np.linspace(0, 2 * np.pi, 13)
+    lathe(soup, p + n * .034, np.cross(unit(t + [0, .45, 0]), n), list(zip(.023 + .0085 * np.cos(a), .0085 * np.sin(a))), "cover", 28)
 
 
 # ---- 側面 -----------------------------------------------------------------------

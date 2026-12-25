@@ -1,12 +1,12 @@
 """先頭形状の写真計測（numpy / scipy だけで動く。bpy は使わない）。
 
   python3 blender/n700a/photo.py            photos.json の解で、写真ごとの誤差を表示する
-  python3 blender/n700a/photo.py --solve    もう一度解き直して photos.json と shape.json を書き直す（約 1 分）
+  python3 blender/n700a/photo.py --solve    もう一度解き直して photos.json と shape.json を書き直す（約 2 分。--it=回数 で打ち切れる）
   python3 blender/n700a/photo.py --holdout [写真 ...]    一つ抜き検証。写真を 1 枚ずつ外して解き直し、
-                                                        外した写真とのずれと、曲面の動きを表示する（全部で 15〜30 分）
+                                                        外した写真とのずれと、曲面の動きを表示する（全部で約 10 分。4 並列）
 
 9 枚の写真（photos.json。P01〜P12 と、真横の S1）で読み取った点と線（photos.json）に合うように、次の未知数を同時に最小二乗で決める。
-  - hull.py の曲面の係数と、補正の格子点の値
+  - hull.py の曲面の係数（稜線・谷などの頂点、丸めの幅、辺のふくらみ、天蓋）
   - 白と灰色の境の高さ、連結器カバーの継ぎ目 2 本、青帯の上端・下端の高さ
   - 写真ごとのカメラ（焦点距離、向き、位置、樽形の歪み）と、前照灯・窓・扉などの角の位置
 真横の写真 S1 は列車を流し撮りした合成画像で、横は正投影・縦は透視なので、別の式で扱う。
@@ -14,8 +14,9 @@
 座標: d = 先端からの距離（後ろが正）、y = 左、z = レール上面から [m]。カメラの x は -d。
 線の種類:
   S = 輪郭（曲面が視線に接する。box があるときは、その d の範囲だけで接する所を探す）
-  R = 車体に映った空と、その下の暗い景色との境（反射の向きの仰角が、写真ごとに一定）
-      （仰角は 5° ほどしかそろわない。外れ値に強い重みなので、面の向きの目安として効く程度）
+  A / B / C / W / K = 肩の稜線・谷・翼の肩・A と B の間の壁の中央・運転台のふくらみの裾（線を写真に投影して比べる。許容値 2 cm、K は 4 cm）
+  R / Q = 車体に映った明るい空と暗い景色の境／その暗い帯の反対側の縁。反射の向きの仰角が 1 本の線の中で一定、
+      同じ写真の線どうしは 3° の幅でそろう、という条件にする（面の向きと、稜線の丸みの大きさが決まる）
   G = 白と灰色の境   H1 / H2 = 外側・内側の継ぎ目   M = 中心の稜線（y = 0）   BU / BL = 青帯の上端・下端
 """
 import json
@@ -31,7 +32,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 import hull                             # noqa: E402
-from hull import CA, CD, KN, Hull       # noqa: E402
+from hull import KN, Hull               # noqa: E402
 
 FILE = os.path.join(HERE, "photos.json")
 OUT = os.environ.get("N700A_SHAPE_OUT", HERE)     # 書き出し先（試しに解くときに変える）
@@ -43,29 +44,35 @@ START = {k: np.array(v) for k, v in PH["start"].items()}
 CURVES = [(n, c["type"], c["photo"], np.array(c["pts"], float), c.get("box"), c.get("weight", 1.)) for n, c in PH["curves"].items()]
 HALF = 1.68                             # 車体の半幅（公表の全幅 3,360 mm）
 
-# 未知数の並び: 曲面、補正、灰色の境、継ぎ目 2 本、帯、S1、カメラ 8 個ずつ、点
-FIX = {("W", 0), ("Hu", 0), ("Hl", 0), ("cu", 0), ("cl", 0), ("cu", len(KN["cu"]) - 1), ("cl", len(KN["cl"]) - 1)}
-COEF = [(k, i) for k in KN for i in range(len(KN[k])) if (k, i) not in FIX]
-nS, nA, nD, nG = len(COEF), len(CA), len(CD) - 1, len(GK)
-iK = nS
-iG = iK + nD * nA
+RIM = np.array(PH["rim"])               # 前面窓の外周の点 (d, |y|, z)。写真 7 枚の輪郭から三角測量した
+SIDE = {n: c.get("side", 1) for n, c in PH["curves"].items()}      # 稜線・谷の線が車体の左 (1) か右 (-1) か
+TIP = START["zO"][0]                    # 先端の高さ
+
+# 未知数の並び: 曲面、灰色の境、継ぎ目 2 本、帯、反射の境の仰角、S1、カメラ 8 個ずつ、点
+COEF = [(k, i) for k in KN for i in range(len(KN[k])) if i or not (k == "yC" or (k[0] == "z" and k != "zK"))]      # 先端の 1 点は動かさない
+nS, nG = len(COEF), len(GK)
+iG = nS
 iH = iG + nG
 iB = iH + 8
 iR = iB + len(BU) + len(BL)
-RIM = np.array(PH.get("rim", [])).reshape(-1, 3)                 # 前面窓の外周。写真 7 枚の輪郭から三角測量した点
-RP = sorted({c[2] for c in CURVES if c[1] == "R"})                 # 反射の境を読んだ写真
-iL = iR + len(RP)
+RC = [c[0] for c in CURVES if c[1] in "RQ"]                       # 反射の境（R, Q = 同じ写真の中の、仰角の違う 2 本の境）
+iL = iR + len(RC)
 iC = iL + 7
 iP = iC + 8 * len(CAMS)
 iX = iP + 3 * len(NAMES)
-SOFT = ("prior", "eq", "skin", "ctr", "datum", "scale", "rough", "flow", "fair", "rim")   # 写真の線・点ではない条件
+SOFT = ("prior", "rim", "eq", "skin", "ctr", "datum", "scale", "horizon")   # 写真の線・点ではない条件
+RIDGE = np.linspace(.42, 2.98, 130) ** 2        # 稜線・谷の線を写真に投影する範囲
+
+
+def coef(x):
+    c = {k: np.full(len(KN[k]), TIP if k[0] == "z" else 0.) for k in KN}
+    for v, (k, i) in zip(x[:nS], COEF):
+        c[k][i] = v
+    return c
 
 
 def shape(x):
-    c = {k: np.zeros(len(KN[k])) for k in KN}
-    for v, (k, i) in zip(x[:nS], COEF):
-        c[k][i] = v
-    return Hull(c, np.r_[np.zeros((1, nA)), x[iK:iG].reshape(nD, nA)])
+    return Hull(coef(x), grid=(130, 241))
 
 
 def cam(x, k):
@@ -129,6 +136,8 @@ def march(x):
     """視線ごとに、曲面に最も近い点（輪郭）または最初に当たる点を求める"""
     h, st = shape(x), {}
     for n, typ, k, p, box, _ in CURVES:
+        if typ in "ABCWK":
+            continue
         o, r, _ = rays(k, cam(x, k), p)
         lo, hi = (-.4, -1.95, .05), (box or [0, 26.])[1]
         t0, t1 = clip(o, r, (box[0] if box else -.4, *lo[1:]), (hi, 1.95, 3.85))
@@ -181,7 +190,12 @@ def band(x, typ):
 def residual(x, st, only=None):
     """[(名前, 誤差)]。写真の線と点は画素、そのほかは許容値で割った値"""
     h, gr, out = shape(x), grey(x), []
-    use = [c for c in CURVES if only is None or (only != "P" and (only == "shape" or (only == "line" and c[1] not in "SM") or only == c[2]))]
+    use = [c for c in CURVES if only is None or (only != "P" and (only == "shape" or (only == "line" and c[1] not in "SMABCWK") or only == c[2]))]
+    bend = [c for c in use if c[1] in "ABCWK"]
+    use = [c for c in use if c[1] not in "ABCWK"]
+    edge = {t: np.c_[RIDGE, h.feature(t, RIDGE)] for t in {c[1] for c in bend}}
+    for n, typ, k, p, _, wt in bend:
+        out.append((n, off_line(cam(x, k), PH["photos"][k]["size"], edge[typ] * [1, SIDE[n], 1], p) / (.04 if typ == "K" else .02) * wt))
     # 全部の線の視線をつないで、曲面の計算を一度で済ませる
     ray = {k: rays(k, cam(x, k), np.concatenate([c[3] for c in use if c[2] == k])) for k in {c[2] for c in use}}
     pos, B = dict.fromkeys(ray, 0), []
@@ -211,10 +225,10 @@ def residual(x, st, only=None):
             e = Y[:, 1] * ppm
         elif typ == "G":
             e = (Y[:, 2] - gr(np.sqrt(np.clip(Y[:, 0], 0, GK[-1])))) * ppm
-        elif typ == "R":
+        elif typ in "RQ":
             N, v = grad(h, Y), r[i] / L[i, None]
             N = N / np.linalg.norm(N, axis=1)[:, None]
-            e = (np.degrees(np.arcsin(np.clip((v - 2 * (v * N).sum(1)[:, None] * N)[:, 2], -1, 1))) - x[iR + RP.index(k)]) / 1.2
+            e = (np.degrees(np.arcsin(np.clip((v - 2 * (v * N).sum(1)[:, None] * N)[:, 2], -1, 1))) - x[iR + RC.index(n)]) / 1.2
         elif typ in ("BU", "BL"):
             e = (Y[:, 2] - band(x, typ)(Y[:, 0])) * ppm
         else:
@@ -222,6 +236,10 @@ def residual(x, st, only=None):
         if typ != "S":
             e = np.where(ok[i] > 0, e, 0)
         out.append((n, e * PH["photos"][k]["weight"] * wt))
+    if only in (None, "line"):                                                  # 同じ境は、ほぼ同じ仰角に見える（まわりの景色は無限遠ではないので 3 度の幅をみる）
+        for g in sorted({n[:5] for n in RC}):
+            v = np.array([x[iR + i] for i, n in enumerate(RC) if n[:5] == g])
+            out.append(("horizon" + g, (v - v.mean()) / 3))
     if only == "line":
         return out
     # 前照灯・窓・扉などの角
@@ -271,101 +289,81 @@ def residual(x, st, only=None):
     if only == "P":
         return out
     out.append(("prior", prior(h, x)))
-    out.append(("rough", rough(h.C)))
-    out.append(("flow", flow(h)))
-    out.append(("fair", fair(h)))
-    if len(RIM):
-        out.append(("rim", F(h, RIM) / .012))                                 # 前面窓の縁（3 次元）は曲面の上
+    out.append(("rim", F(h, RIM) / .006))                                         # 前面窓の縁（写真 7 枚の三角測量）は曲面の上
     return out
 
 
-def rough(C):
-    """補正は小さく、滑らかに"""
-    u = np.sqrt(CD) * 5
-    a = np.diff(np.diff(C, axis=0) / np.diff(u)[:, None], axis=0)
-    E = np.c_[C[:, 1:2], C, C[:, -2:-1]]
-    s = .07 * np.minimum(CD[1:, None] / 1.0, 1) ** 1.2                           # 先端では小さく
-    return np.concatenate([(C[1:] / s).ravel(), (a / .08).ravel(), (np.diff(E, 2, axis=1)[1:] / s / .6).ravel()])
-
-
-FLOW = .012     # その許容値 [m]
-FD, FZ = np.meshgrid(np.arange(3.5, 10.6, .5), np.array([.5, .7, .9, 1.1, 1.3, 1.5, 1.7, 1.9, 2.1, 2.3, 2.5]), indexing="ij")
-
-
-def flow(h):
-    """側面が前後方向に波打たない（同じ高さで見た半幅の、0.5 m おきの 3 階差分を小さく）。横が開いた所だけ見る"""
-    a, b = np.full(FD.size, .3), np.full(FD.size, 2.)
-    q = h.params(FD.ravel())
-    f = lambda y: h.inside(FD.ravel(), y, FZ.ravel(), q)
-    ok = (f(a) > 0) & (FZ.ravel() < q["zw"] + q["Hu"] - .5 * q["fz"])
-    for _ in range(9):
-        m = .5 * (a + b)
-        s = f(m) > 0
-        a, b = np.where(s, m, a), np.where(s, b, m)
-    for _ in range(2):                                                          # 割線法で仕上げ
-        m = .5 * (a + b)
-        m = m + f(m) * 1e-3 / np.maximum(f(m - 5e-4) - f(m + 5e-4), 1e-4)
-        a = b = m
-    Y, w = m.reshape(FD.shape), ok.reshape(FD.shape)
-    w = w[:-3] & w[1:-2] & w[2:-1] & w[3:]
-    return (np.diff(Y, 3, axis=0) * w / FLOW).ravel()
-
-
-FAIR = (.014, .030)     # 前後方向・まわり方向の許容値 [m]
-RD, RA = np.meshgrid(np.arange(1.0, 10.7, .4), np.radians(np.arange(0, 121, 7.5)), indexing="ij")
-
-
-def radius(h, D, A):
-    """中心 zp(d) から角度 A の向きに測った、曲面までの距離"""
-    d, sy, sz, zc = D.ravel(), np.sin(A).ravel(), np.cos(A).ravel(), h.zp(D.ravel())
-    q = h.params(d)
-    f = lambda r: h.inside(d, r * sy, zc + r * sz, q)
-    a, b = np.full(d.size, .05), np.full(d.size, 2.6)
-    for _ in range(10):
-        m = .5 * (a + b)
-        s = f(m) > 0
-        a, b = np.where(s, m, a), np.where(s, b, m)
-    m = .5 * (a + b)
-    for _ in range(3):
-        m = m + np.clip(f(m) * 1e-3 / np.maximum(f(m - 5e-4) - f(m + 5e-4), 2e-4), -.005, .005)
-    return m.reshape(D.shape)
-
-
-def fair(h):
-    """面が細かく波打たない（中心から測った半径の 3 階差分を、前後方向とまわり方向で小さく）。
-    写真の線が通らない所で、補正がでこぼこを作るのを防ぐ"""
-    R = radius(h, RD, RA)
-    a = np.diff(R, 3, axis=0) / FAIR[0]
-    b = np.diff(np.c_[R[:, 2:0:-1], R], 3, axis=1) / FAIR[1]
-    w = np.clip((9.4 - RD[:, :1]) / 2, 0, 1) * np.clip((RD[:, :1] - 1.6) / 1, 0, 1)      # 箱形の車体と鼻先の稜線には角がある
-    return np.concatenate([a.ravel(), (b * w).ravel()])
+# 節点の値の、折れ線からの曲がりの許容値と、始めの値から離れてよい幅 [m]
+BEND = dict(zO=.05, zE=.05, yA=.03, zA=.045, yB=.03, zB=.045, yC=.02, zC=.03, yD=.05, zD=.05, wO=.08, wE=.10, wA=.03, wB=.03, wC=.08, wD=.08,
+            bO=.025, bA=.02, bB=.03, bC=.02, bD=.02, zK=.07, hK=.05, pK=.5, kK=.08)
+PULL = dict(z=.2, y=.06, w=.12, b=.08, h=.12, p=1., k=.3)
+LOW = dict(wO=.006, wE=.05, wA=[(1, .06), (2, .10), (4, .13)], wB=[(1, .06), (2, .10), (4, .13)], wC=[(2, .16), (6, .20)], wD=.08, kK=.42, hK=.35)   # 下限（d, 値）
+RD, RA = np.arange(1.0, 10.7, .4), np.radians(np.arange(0, 121, 7.5))
 
 
 def prior(h, x):
     """公表寸法（全幅 3.36 m、先頭側の車体高 3.50 m）と、係数が d に対して滑らかに変わる条件"""
     c, e = h.c, np.array([10.6, 13.])
     T = lambda y, z: F(h, np.stack([e, e * 0 + y, e * 0 + z], 1))
-    pr = [*(T(0, 3.5) / .004), *(T(HALF, c["zw"][-1]) / .002), (c["zw"][-1] - 1.55) / .2, (c["ln"][-1] - .06) / .05, (c["cr"][-1] - .12) / .04]
-    lam = dict(W=.03, zw=.04, Hu=.06, Hl=.05, fy=.08, fz=.08, cr=.03, ln=.02, gy=.15, gz=.15, cu=.05, cl=.05, Zc=.08, ac=.3, pc=.4, kv=.08)
+    pr = [*(T(0, 3.5) / .004), *(T(HALF, 1.45) / .002)]
     for k in KN:
-        xk = np.sqrt(KN[k]) if k in hull.SQ else np.array(KN[k], float)
-        pr += list(np.diff(np.diff(c[k]) / np.diff(xk) * (xk[-1] - xk[0]) / len(xk)) / lam[k] * .5)
-    for k, sg in PH["prior_width"].items():
-        pr += list((c[k] - START[k]) / sg)
-    for k in ("fy", "fz", "gy", "gz"):
-        pr += list(np.maximum(.08 - c[k], 0) / .01)
-    for k in ("cu", "cl", "cr"):
-        pr += list(np.maximum(-c[k], 0) / .005)
-    pr += list(np.minimum(np.diff(c["W"]), 0) / .004)                            # 幅は後ろへ向かって狭くならない
-    dd, zz = np.meshgrid([6.5, 7.2, 8., 8.8, 9.6], [.7, .9, 1.1, 1.3, 1.5])
-    pr += list(np.maximum(F(h, np.stack([dd, dd * 0 + HALF + .002, zz], -1).reshape(-1, 3)), 0) / .004)   # 全幅 3.36 m を超えない
+        t = np.sqrt(KN[k])
+        pr += list(np.diff(np.diff(c[k]) / np.diff(t) * (t[-1] - t[0]) / len(t)) / BEND[k])
+        q = np.array(KN[k])                                                           # 線の手がかりが乏しい所は、始めの値から大きく離さない（先端の段、扉の横で消える谷）
+        n = np.where((q < 2) & (k in ("yA", "zA", "yB", "zB")) | (q > 7.4) & (k in ("yB", "zB", "zC")) | (q < 1.5) & (k == "wO"), 5., 1.)
+        pr += list((c[k] - START[k]) / PULL[k[0]] * .5 * n)
+        if k in LOW:
+            pr += list(np.minimum(c[k] - (np.interp(KN[k], *np.transpose(LOW[k])) if isinstance(LOW[k], list) else LOW[k]), 0) / .005)
+    t = np.sqrt(KN["zA"])                                                             # 壁の高さと幅もなめらかに変わる
+    W = h.par("yC", np.array(KN["zA"]))
+    a, b = c["zA"] - c["zB"], (h.par("yB", t * t) - h.par("yA", t * t)) * W
+    for v, sg in ((a, .02), (b, .015)):
+        pr += list(np.diff(np.diff(v) / np.diff(t) * (t[-1] - t[0]) / len(t)) / sg)
+    d = np.array([.03, .12, .3])                                                      # 段は内側の継ぎ目（d ≈ .3）までに消える（写真では、そこの継ぎ目は「へ」の字のまっすぐな線）
+    V = h.polygon(d)[0]
+    m = -np.diff(V[:, :4, 1], axis=1) / np.maximum(np.diff(V[:, :4, 0], axis=1), .01)
+    pr += list((m[:2, 0] - m[2, 0]) / .02)                                            # 中心の稜線の折れは先端まで同じ強さ
+    pr += list((m[:, 1] - .8 * m[:, 0] - .2 * m[:, 2]) * (V[:, 2, 0] - V[:, 1, 0]) / .001)
+    pr += list(np.minimum(b - .07 * np.minimum(t * t / .4, 1), 0)[t < 2.7] / .008)      # 壁が反り返らない・翼の上面がつぶれない
+    e = np.array(KN["zC"])
+    pr += list(np.minimum(h.par("zB", e) - c["zC"] - .16, 0)[e > 2] / .02) + list(np.maximum(h.par("yB", e) - 1.0, 0) / .004)
+    d = np.arange(2.6, 10.7, .5)
+    P = h.feature("A", d)
+    pr += list(np.maximum(h.canopy(d, P[:, :1])[:, 0] - P[:, 1] + .05, 0) / .01)      # 天蓋は肩の稜線の手前で甲板に沈む
+    d = np.array([8.4, 9., 9.8, 10.6])                                                # 後ろの箱形の側面はなめらかな一枚の弧（3 次式からのずれ）
+    zz = np.linspace(.95, 2.75, 19)
+    M = np.vander((zz - 1.8) / .9, 4)
+    M = np.eye(19) - M @ np.linalg.pinv(M)
+    for P, sg in zip(h.curve(d, 240), (.008, .003, .0012, .0008)):
+        i = P[:, 1].argsort()
+        pr += list(M @ np.interp(zz, P[i, 1], P[i, 0]) / sg)
+    e = np.array([.12, .3, .6, 1., 1.6, 2.4, 3.4])                                    # 底は中心から外へ向かって上がる（へこまない）
+    V, _, b, _ = h.polygon(e)
+    pr += list(np.minimum((V[:, 4, 1] - V[:, 5, 1]) / V[:, 4, 0] - 4 * b[:, 4], 0) / .01)
+    dd, zz = np.meshgrid(np.arange(5.6, 10.7, .5), np.arange(.7, 1.75, .1), indexing="ij")
+    pr += list(np.maximum(F(h, np.stack([dd, dd * 0 + HALF + .0005, zz], -1).reshape(-1, 3)), 0) / .0008)   # 全幅 3.36 m を超えない
     pr += list(np.diff(np.diff(x[iG:iG + nG]) / np.diff(np.sqrt(GK))) / .15)
     for k, a in ((BU, x[iB:iB + len(BU)]), (BL, x[iB + len(BU):iR])):
         pr += list(np.diff(np.diff(a) / np.diff(k)) / .15)
     pr += list(x[[iH + 2, iH + 3, iH + 6, iH + 7]] / .1)
-    q = h.params(np.array([4., 6., 8., 10.6]))                                   # 床下（写真の外）の底の高さ
-    pr += list((q["zw"] - q["Hl"] - .22) / .02)
+    d = np.array([4., 6., 8., 10.6])                                                  # 床下（写真の外）の底の高さ
+    pr += list(F(h, np.stack([d, d * 0, d * 0 + .22], 1)) / .02)
     return np.array(pr)
+
+
+def off_line(c, size, X, p):
+    """曲線 X (d, y, z) を写真に写した線から、点 p までの距離 [m]（左右の向きに符号）"""
+    q = project(c, size, X)
+    a, v = q[:-1], np.diff(q, axis=0)
+    L = np.linalg.norm(v, axis=1)
+    w = p[:, None] - a
+    t = np.clip((w * v).sum(2) / np.maximum(L, 1e-9) ** 2, 0, 1)
+    e = np.linalg.norm(w - t[..., None] * v, axis=2)
+    j = e.argmin(1)
+    i = np.arange(len(p))
+    s = np.sign(w[i, j, 0] * v[j, 1] - w[i, j, 1] * v[j, 0])
+    depth = np.linalg.norm(X[j] * [-1, 1, 1] - c[4:7], axis=1)
+    return e[i, j] * s * depth / np.exp(c[0])
 
 
 # ---- 最小二乗（Levenberg–Marquardt、外れ値に強い重み） ------------------------------------
@@ -461,18 +459,18 @@ class Serial:
 
 def holdout(k):
     """写真 k の線と点をすべて外して解き、その曲面のまま k のカメラだけを合わせる。
-    前面窓の縁の三角測量（RIM）は k も使って求めた点なので、検証では使わない。
-    戻り値: k の輪郭・灰色の境・継ぎ目のずれ [画素]、倍率、曲面の動き [mm]（先端から 1〜10 m の中央値、95 %、最大）"""
-    global CURVES, RIM
-    x0, ph, everything = np.array(PH["solution"]), PH["photos"][k], (CURVES, RIM)
-    w0, RIM = ph["weight"], RIM[:0]
+    戻り値: k の輪郭・灰色の境・継ぎ目のずれ [画素]、倍率、曲面の動き [mm]（先端から 1〜10.6 m の中央値、95 %、最大）"""
+    global CURVES
+    x0, ph, everything = np.array(PH["solution"]), PH["photos"][k], CURVES
+    w0 = ph["weight"]
+    CURVES = [c for c in CURVES if c[2] != k or c[1] not in "ABCWKRQ"]
     ph["weight"], ph["points"] = 0., 0.
     keep = sys.stdout
     with open(os.devnull, "w") as sys.stdout:
-        x = solve(x0, Serial, it=14, tol=1e-5)
+        x = solve(x0, Serial, it=40, tol=2e-4)
     sys.stdout = keep
     ph["weight"], ph["points"] = w0, 1.
-    CURVES = [c for c in CURVES if c[2] == k]
+    CURVES = [c for c in everything if c[2] == k]
     seen = {a.split(".")[0] for j, v in PH["points"].items() if j != k for a in v}         # ほかの写真にも写っている点だけを使う
     pts = PH["points"][k]
     PH["points"][k] = {a: v for a, v in pts.items() if a.split(".")[0] in seen}
@@ -509,9 +507,9 @@ def holdout(k):
     rms = lambda ts, f=1.: float(np.sqrt(np.mean(np.concatenate(v) ** 2))) * f / w0 if (v := [R[c[0]] / c[5] for c in CURVES if c[1] in ts]) else float("nan")
     c = cam(x, k)
     ppm = 1 / c[0] if k == "S1" else np.exp(c[0]) / np.linalg.norm(c[4:7] - [-1.5, 0, 1.2])
-    move = abs(radius(shape(x), RD, RA) - radius(shape(x0), RD, RA)) * 1000
+    move = abs(shape(x).radius(RD, RA) - shape(x0).radius(RD, RA)) * 1000
     e = rms("S"), rms("G"), rms(("H1", "H2"), 1 / .7)
-    PH["points"][k], (CURVES, RIM) = pts, everything
+    PH["points"][k], CURVES = pts, everything
     return k, *e, ppm, *np.percentile(move, [50, 95]), float(move.max())
 
 
@@ -543,7 +541,7 @@ def write(x):
     h, r = shape(x), lambda a: [round(float(v), 4) for v in a]
     P = x[iP:iX].reshape(-1, 3)
     json.dump(dict(_comment="photo.py が写真の読み取り点から最小二乗で求めた値。座標は hull.py と同じ（d=先端からの距離, y=左, z=レール上面から, m）",
-                   coef={k: r(v) for k, v in h.c.items()}, corr=[r(v) for v in h.C], grey_d=r(GK), grey_z=r(x[iG:iG + nG]),
+                   coef={k: r(v) for k, v in h.c.items()}, grey_d=r(GK), grey_z=r(x[iG:iG + nG]),
                    seam_outer=r(x[iH:iH + 4]), seam_inner=r(x[iH + 4:iH + 8]), band_top_d=r(BU), band_top=r(x[iB:iB + len(BU)]), band_bottom_d=r(BL), band_bottom=r(x[iB + len(BU):iR]), points={n: r(p) for n, p in zip(NAMES, P)}),
               open(os.path.join(OUT, "shape.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     s = open(FILE, encoding="utf-8").read()
@@ -563,6 +561,6 @@ if __name__ == "__main__":
         sys.exit()
     if "--solve" in sys.argv:
         with mp.Pool(min(4, os.cpu_count() or 1)) as pool:
-            X = solve(X, pool)
+            X = solve(X, pool, *[int(a[5:]) for a in sys.argv if a.startswith("--it=")])
         write(X)
     report(X)
