@@ -9,6 +9,7 @@ import hull
 import spec as S
 
 SMEAN = 6.6                                   # v の全長（後ろの半断面の弧長とほぼ同じ）
+ROWS, TEX_L, TEX_S = 8, 25.8, 7.0             # 汚れの画像: 1 両 1 行、横 = 車長、縦 = 屋根の中心からの弧長
 _NEAR = 1.5                                   # ここまでは sqrt(d) の間隔
 
 
@@ -18,15 +19,23 @@ def unit(v):
 
 
 class Shell:
+    """spec.use() で選ばれている車両の外板。中間車は、先頭車の後ろの断面をそのまま全長に通す"""
+
     def __init__(self, n_near=420, n_far=560, nq=420):
         self.h = hull.load()
-        t = np.concatenate([np.linspace(0, 1, n_near) ** 2 * _NEAR, np.linspace(_NEAR, hull.END, n_far)[1:], [S.D_END + .2]])
+        self.row = S.NO - 1
+        if S.HEAD:
+            t = np.concatenate([np.linspace(0, 1, n_near) ** 2 * _NEAR, np.linspace(_NEAR, hull.END, n_far)[1:], [S.D_END + .2]])
+            sec = hull.section(self.h, np.maximum(t, 1e-6), nq, rays=521)
+        else:
+            t = np.array([S.D0 - .2, S.D_END + .2])
+            sec = np.repeat(hull.section(self.h, [hull.END + 1.0], nq, rays=521), 2, 0)
         self.d = t
-        sec = hull.section(self.h, np.maximum(t, 1e-6), nq, rays=521)
         G = np.empty((len(t), nq, 3))
         G[..., 0] = S.X_TIP - t[:, None]
         G[..., 1:] = sec
-        G[0, :, 1], G[0, :, 2] = 0.0, sec[0, :, 1].mean()
+        if S.HEAD:
+            G[0, :, 1], G[0, :, 2] = 0.0, sec[0, :, 1].mean()
         self.G, self.q = G, np.linspace(0, 1, nq)
         self.N = self._normals(G)
         s = np.concatenate([np.zeros((len(t), 1)), np.cumsum(np.linalg.norm(np.diff(G, axis=1), axis=2), 1)], 1)
@@ -34,18 +43,19 @@ class Shell:
         step = np.linalg.norm(np.diff(G, axis=0), axis=2).mean(1)
         k = SMEAN / np.clip(.5 * (s[1:, -1] + s[:-1, -1]), SMEAN / 5, None)
         self._u = np.concatenate([[0], np.cumsum(step * k)])
-        self.cz = np.interp(t, t, self.h.par("zw", t))
+        self.cz = self.h.par("zw", t if S.HEAD else np.full(len(t), hull.END))
 
     def _normals(self, G):
         e = 5e-4
         d, y, z = S.X_TIP - G[..., 0], G[..., 1], G[..., 2]
-        d = np.maximum(d, 2e-3)
+        d = np.maximum(d, 2e-3) if S.HEAD else np.full(d.shape, hull.END + 1.0)
         g = np.zeros(G.shape)
         for i, off in enumerate(((e, 0, 0), (0, e, 0), (0, 0, e))):
             g[..., i] = self.h.inside(d + off[0], y + off[1], z + off[2]) - self.h.inside(d - off[0], y - off[1], z - off[2])
         n = unit(np.stack([g[..., 0], -g[..., 1], -g[..., 2]], -1))      # x は -d
         n[:, 0, 1] = n[:, -1, 1] = 0.0
-        n[0] = [1, 0, 0]
+        if S.HEAD:
+            n[0] = [1, 0, 0]
         return unit(n)
 
     # ---- 表の補間 -------------------------------------------------------------
@@ -84,7 +94,7 @@ class Shell:
 
     def tex(self, pt):
         """汚れの画像の UV: 横 = 車長、縦 = 屋根の中心からの弧長"""
-        return np.stack([np.asarray(pt)[..., 0] / 25.4, 1 - self.arc(pt) / 7.0], -1)
+        return np.stack([np.asarray(pt)[..., 0] / TEX_L, 1 - (self.row + np.minimum(self.arc(pt) / TEX_S, .995)) / ROWS], -1)
 
     # ---- 3D の点から q を求める ----------------------------------------------------
     def _row(self, d):

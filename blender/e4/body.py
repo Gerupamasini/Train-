@@ -1,7 +1,8 @@
 """車体の外板: 塗り分け、継ぎ目、扉、窓、灯、台車の切り欠き。
 
 曲面 (surf.Shell) の上に、すべての境目を線として引いてから三角形に分ける。塗り分けも
-窓も継ぎ目も三角形の辺になるので、どれだけ近づいてもぼやけない。左半分を作って鏡像を足す。
+窓も継ぎ目も三角形の辺になるので、どれだけ近づいてもぼやけない。片側ずつ左半分の座標で作り、
+右側は鏡像にする。どの車両を作るかは spec.use() で選ぶ。
 """
 import json
 import os
@@ -11,6 +12,7 @@ from scipy.interpolate import CubicSpline
 
 import hull
 import spec as S
+import textures as T
 from mesh import Patch, Soup, inside, resample, round_corners, rrect, unit
 from surf import SMEAN, Shell
 
@@ -21,7 +23,7 @@ _band = [CubicSpline(SHAPE["band_d"], SHAPE[k], bc_type=("natural", (1, 0.0))) f
 
 def band_z(d, k):
     """帯の上端 (k=0)・下端 (k=1) の高さ"""
-    return _band[k](np.clip(d, 0, SHAPE["band_d"][-1]))
+    return _band[k](np.clip(d, 0, SHAPE["band_d"][-1]) if S.HEAD else np.full(np.shape(d), float(SHAPE["band_d"][-1])))
 
 
 def spline(pts, step, closed=False):
@@ -39,24 +41,43 @@ def spline(pts, step, closed=False):
     return out[:-1] if closed else out
 
 
+def side_rows(sh, step, turn):
+    """断面の曲がり具合に合わせた縦の分割: 角度 turn [度] か長さ step ごと"""
+    s, n = sh.s[-1], sh.N[-1]
+    a = np.concatenate([[0], np.cumsum(np.degrees(np.arccos(np.clip(np.einsum("ij,ij->i", n[1:], n[:-1]), -1, 1))))])
+    f = s / step + a / turn
+    m = int(np.ceil(f[-1]))
+    return np.interp(np.linspace(0, f[-1], m + 1), f, sh.q) * SMEAN
+
+
 class Builder:
-    def __init__(self, k=1.0):
-        """k = 曲面の格子の粗さ（1 = 詳細版、2 = 軽量版）。塗り分けや窓の線の細かさは変わらない"""
-        self.sh = Shell()
-        sh = self.sh
-        df = np.concatenate([np.linspace(0, 1, int(25 / k) + 1)[:-1] ** 2 * .6, np.arange(.6, 11.2, .048 * k), np.arange(11.2, S.D_END - .4, .75), [S.D_END]])
+    def __init__(self, side="L", k=1.0, sh=None):
+        """side = 作る側（"L" 左、"R" 右。どちらも左側面の座標で作る）。
+        k = 曲面の格子の粗さ（1 = 詳細版、2 = 軽量版）。塗り分けや窓の線の細かさは変わらない"""
+        self.sh = sh = sh or Shell()
+        self.side, self.k, self.lite = side, k, k > 1          # lite: 溝・枠・額縁を平らな面で済ませる
+        if S.HEAD:
+            df = np.concatenate([np.linspace(0, 1, int(25 / k) + 1)[:-1] ** 2 * .6, np.arange(.6, S.CUT, .048 * k), np.arange(S.CUT, S.D_END - .4, .75), [S.D_END]])
+            vs = np.linspace(0, SMEAN, int(132 / k) + 1)
+        else:
+            df = np.linspace(S.D0, S.D_END, 30)
+            vs = side_rows(sh, .20 * k, 4.0 * k)
         us = np.unique(np.round(sh.uv(np.stack([df, df * 0], 1))[:, 0], 7))
-        vs = np.linspace(0, SMEAN, int(132 / k) + 1)
         self.patch = Patch(us, vs, .010 * k)
-        self.umax = us[-1]
+        self.umin, self.umax = us[0], us[-1]
         self.regions = []
         self.skin, self.glass, self.trim = Soup(), Soup(), Soup()
         self.loops = {}
 
+    def on(self, sides):
+        """この側に付く部品か"""
+        own = S.LEFT if self.side == "L" else "ab".replace(S.LEFT, "")
+        return sides in ("*", self.side, own)
+
     # ---- 下請け -----------------------------------------------------------------
     def clip(self, uv):
         uv = np.array(uv, float)
-        uv[:, 0], uv[:, 1] = np.clip(uv[:, 0], 0, self.umax), np.clip(uv[:, 1], 0, SMEAN)
+        uv[:, 0], uv[:, 1] = np.clip(uv[:, 0], self.umin, self.umax), np.clip(uv[:, 1], 0, SMEAN)
         return uv
 
     def border(self, pt, closed=True):
@@ -82,6 +103,9 @@ class Builder:
             self.region(i, "keep")
         else:
             self.region(np.vstack([a, b[::-1]]), "void")
+        if self.lite:
+            sh.ring(self.skin, a, b, 0, mat, closed)
+            return
         sh.wall(self.skin, a, b, 0, -depth, mat, closed)
         sh.wall(self.skin, b, a, 0, -depth, mat, closed)
         sh.ring(self.skin, a, b, -depth, mat, closed)
@@ -92,7 +116,10 @@ class Builder:
         a, b = loop, sh.shift(loop, frame)
         self.region(a, "void")
         self.border(b)
-        self.regions.append((self.clip(sh.uv(b)), ("mat", gmat, depth)))
+        self.regions.append((self.clip(sh.uv(b)), ("mat", gmat, 0 if self.lite else depth)))
+        if self.lite:
+            sh.ring(self.skin, a, b, 0, fmat)
+            return
         c = sh.shift(loop, frame + .004)
         sh.wall(self.skin, a, b, 0, -lip, fmat)
         sh.ring(self.skin, a, b, -lip, fmat)
@@ -116,12 +143,17 @@ class Builder:
     def paint_lines(self):
         sh = self.sh
         self.band = []
+        if not S.HEAD:
+            for k in (0, 1):
+                d = np.linspace(S.D0, S.D_END, 30)
+                self.band.append(self.border(sh.side(np.stack([d, band_z(d, k)], 1)), False))
+            return
         for k in (0, 1):
             t = np.linspace(0, 1, 4000)
             d = t ** 2 * .5
             top = np.interp(d, sh.d, sh.G[:, 0, 2])
             d0 = d[np.argmax(top >= band_z(d, k))]          # 中心線でこの高さになるところ
-            g = np.concatenate([d0 + np.linspace(0, 1, 30) ** 2 * .30, np.arange(d0 + .33, 1.2, .035), np.arange(1.2, 11.2, .06), np.arange(11.2, S.D_END - .2, .75), [S.D_END]])
+            g = np.concatenate([d0 + np.linspace(0, 1, 30) ** 2 * .30, np.arange(d0 + .33, 1.2, .035), np.arange(1.2, S.CUT, .06), np.arange(S.CUT, S.D_END - .2, .75), [S.D_END]])
             p = sh.side(np.stack([g, band_z(g, k)], 1))
             p[0, 1] = 0.0
             self.band.append(self.border(p, False))
@@ -205,9 +237,9 @@ class Builder:
         sh.ring(self.skin, out, g, -.012, "gasket", False)
         # 黒い柱と中央の継ぎ目
         for y0, y1 in (S.SCREEN_BAR, (0.0, S.SCREEN_MID)):
-            d = np.linspace(3.60, 5.2, 34)
+            d = np.linspace(3.637, 5.256, 34)
             # 柱は写真では上へ行くほどわずかに中央へ寄る
-            k = (lambda y: y - (.028 if y > .1 else 0) * (d - 4.03) / .8)
+            k = (lambda y: y - (.028 if y > .1 else 0) * (d - 4.072) / .81)
             A, B = sh.top(np.stack([d, k(y0)], 1)), sh.top(np.stack([d, k(y1)], 1))
             poly = self.sh.uv(np.vstack([A, B[::-1]]))
             fuv = self.clip(sh.uv(fr))
@@ -218,9 +250,7 @@ class Builder:
             self.regions.append((poly, ("within", fuv, "frit", .002)))
         # 窓の上下の押さえ金（細い継ぎ目とねじ）
         self.screws = []
-        lo = [(3.797, 0.0), (3.812, .20), (3.840, .35), (3.900, .47), (3.985, .575), (4.02, .612)]
-        up = [(4.665, 0.0), (4.690, .25), (4.745, .40), (4.850, .53), (4.945, .592)]
-        for ln in (lo, up):
+        for ln in (S.SCREEN_LO, S.SCREEN_UP):
             p = sh.top(spline(ln, .04))
             p[0, 1] = 0.0
             self.groove(p, .0045, .005, ends=(0.0, None))
@@ -253,6 +283,8 @@ class Builder:
 
     # ---- 側面 ----------------------------------------------------------------------
     def rr(self, x0, x1, z0, z1, r, n=6, step=.10):
+        if self.lite:
+            n, step = min(n, 3), max(step, .5)
         return self.sh.side(resample(rrect(x0, x1, z0, z1, r, n), step, True))
 
     def door(self, box, win, frame=.045, leaf=.016):
@@ -266,7 +298,7 @@ class Builder:
         # 額縁の丸み（3 段）
         P0, P1, N0 = sh.pos(o), sh.pos(a), sh.nor(o)
         inw = unit(P1 - P0)
-        ks = np.linspace(0, 1, 5)
+        ks = np.linspace(0, 1, 3 if self.lite else 5)
         prof = lambda k: P0 + (P1 - P0) * k - N0 * leaf * (3 * k * k - 2 * k ** 3)
         slope = lambda k: unit(N0 + inw * (leaf / (frame - .012)) * 6 * k * (1 - k))
         ouv = self.clip(sh.uv(o))
@@ -279,9 +311,12 @@ class Builder:
             self.skin.add(np.stack([A[i], B[j], B[i]], 1), np.stack([na[i], nb[j], nb[i]], 1), np.stack([tx[i], tx[j], tx[i]], 1), paint)
         self.border(b)
         self.regions.append((self.clip(sh.uv(b)), ("paint", leaf - .002)))
-        sh.wall(self.skin, a, b, -leaf, -leaf - .03, "gap")
-        sh.wall(self.skin, b, a, -leaf + .002, -leaf - .03, "gap")
-        sh.ring(self.skin, a, b, -leaf - .03, "gap")
+        if self.lite:
+            sh.ring(self.skin, a, b, -leaf, "gap")
+        else:
+            sh.wall(self.skin, a, b, -leaf, -leaf - .03, "gap")
+            sh.wall(self.skin, b, a, -leaf + .002, -leaf - .03, "gap")
+            sh.ring(self.skin, a, b, -leaf - .03, "gap")
         # 下の敷居（ステンレス）
         zs = z0 - frame * .55
         self.trim.quads(sh.pos(sh.side([(x0 + r * .6, zs - .009), (x1 - r * .6, zs - .009)]), -.001),
@@ -295,44 +330,70 @@ class Builder:
         self.regions.append((self.clip(sh.uv(c)), ("mat", "glass_side", leaf + .008)))
         sh.wall(self.skin, w, c, -leaf + .002, -leaf - .001, "gasket")
         sh.ring(self.skin, w, c, -leaf - .001, "gasket")
-        sh.wall(self.skin, c, sh.shift(w, f + .004), -leaf - .001, -leaf - .06, "gasket")
+        if not self.lite:
+            sh.wall(self.skin, c, sh.shift(w, f + .004), -leaf - .001, -leaf - .06, "gasket")
         return b
 
     def side_parts(self):
         sh = self.sh
-        self.leafs = [self.door(S.CREW_DOOR, S.CREW_WIN, .032), self.door(S.DOOR_F, S.DOOR_F_WIN), self.door(S.DOOR_R, S.DOOR_R_WIN)]
-        for row, z in ((S.WINDOWS_UP, S.WIN_UP_Z), (S.WINDOWS_LOW, S.WIN_LOW_Z)):
-            for x0, x1 in row:
-                self.pane(self.rr(x0, x1, z[0], z[1], S.WIN_R, 8, .12), "glass_side", .022, .008)
+        for box, win in S.DOORS:
+            self.door(box, win, .032 if box == S.CREW_DOOR else .045)
+        # 機器室の大扉: 黒いゴムの縁、中央の 2 本の縦線、通風口
+        for (x0, x1, z0, z1, r), post, sides in S.BIG:
+            if self.on(sides):
+                self.groove(self.rr(x0, x1, z0, z1, r, 6, .25), .030, .006, "gasket", closed=True)
+                for d in post:
+                    self.groove(sh.side(resample(np.array([(d, z1 - .010), (d, z0 + .010)]), .12)), .024, .006, "gasket")
+        for (x0, x1, z0, z1), sides in S.VENTS:
+            if self.on(sides):
+                self.box_hole(self.split(self.rr(x0, x1, z0, z1, .012, 2, .12)), .050, "under_dark")
+        for (x0, x1, z0, z1), sides in S.BLACK:
+            if self.on(sides):
+                self.pane(self.rr(x0, x1, z0, z1, .012, 3), "frit", .014, .010, reveal=0)
+        for x0, x1, z0, z1, r, _m, sides in S.WINDOWS:
+            if self.on(sides):
+                self.pane(self.split(self.rr(x0, x1, z0, z1, r, 8, .12)), "glass_side", .022, .008)
         # 表示器（黒い枠と画面）
-        for (x0, x1, z0, z1, r), m, f in [(S.DEST, "led", .016), (S.SEAT_LED, "led_small", .008)] + [(b, "led_car", .013) for b in S.CAR_LED]:
+        for x0, x1, z0, z1, r, m, f in S.LEDS:
             self.pane(self.rr(x0 - f, x1 + f, z0 - f, z1 + f, r + f, 5), m, f, .004, reveal=0)
         # 手すりの溝
-        for d in S.RAILS[:2]:
+        for d in S.RAILS[:2] if S.HEAD else ():
             self.box_hole(self.rr(d - .021, d + .021, S.RAILS[2] - .02, S.RAILS[3] + .02, .02, 4), .060, "gasket")
         # 床下カバーの継ぎ目、点検ふた、穴
         for ln in S.SEAMS:
             self.groove(sh.side(resample(np.array(ln), .25)), .005, .008)
-        self.groove(sh.side(resample(round_corners(S.HATCH, .06, 5), .2, True)), .006, .010, closed=True)
-        for x0, x1, z in S.HATCH_SLOTS:
-            self.box_hole(self.rr(x0, x1, z - .012, z + .012, .011, 4), .03)
+        for poly, slots, ln, sides in S.HATCHES:
+            if self.on(sides):
+                self.groove(sh.side(resample(np.array(ln), .25)), .005, .008)
+                self.groove(sh.side(resample(round_corners(poly, .085, 6), .2, True)), .011, .014, closed=True)
+                for x0, x1, z in slots:
+                    self.box_hole(self.rr(x0, x1, z - .012, z + .012, .011, 4), .03)
+        for q, sides, _lat in S.PANELS:
+            if self.on(sides):
+                self.groove(self.rr(*q, 6, .2), .006, .008, closed=True)
         for x0, x1, z0, z1, r in S.SLOTS + S.SQUARES:
             self.box_hole(self.rr(x0, x1, z0, z1, r, 4), .06)
-        for x0, x1, z1, z0 in S.STEPS:
+        for x0, x1, z1, z0 in S.STEPS if S.HEAD else ():
             q = round_corners([(x0, z1), (x1, z1), (x1 - .13, z0), (x0 + .13, z0)], .015, 3)
             self.box_hole(sh.side(q), .11, "alu", "under_dark")
+        # 側面を全長に通る細い横線（先頭車では、屋根のふくらみに消えるところまで）
+        for z, start in S.LINES:
+            d = np.linspace(start if S.HEAD else S.D0 + .01, S.D_END - .01, 60 if S.HEAD else 26)
+            self.groove(sh.side(np.stack([d, d * 0 + z], 1)), .0045, .003, "seam")
         # 屋根肩のボルト止めの継ぎ目（冷房の区画）
-        zb = 4.085
-        self.groove(sh.side(resample(np.array([(20.78, zb), (25.17, zb)]), .4)), .005, .006)
-        for d in (20.78, 23.087, 24.553):
-            a, b = sh.top([(d, S.ROOF_PANEL_Y)])[0, 1], sh.side([(d, zb - .001)])[0, 1]
-            self.groove(np.stack([np.full(9, d), np.linspace(a, b - .001, 9)], 1), .005, .006)
+        zb = S.E_SHOULDER[3]
+        for d0, d1, d2, de in S.SHOULDERS:
+            self.groove(sh.side(resample(np.array([(d0, zb), (de, zb)]), .4)), .005, .006)
+            for d in (d0, d1, d2):
+                if d is not None:
+                    a, b = sh.top([(d, S.ROOF_PANEL_Y)])[0, 1], sh.side([(d, zb - .001)])[0, 1]
+                    self.groove(np.stack([np.full(9, d), np.linspace(a, b - .001, 9)], 1), .005, .006)
 
     def arches(self):
         """台車の切り欠き: 側面の曲線から床の中心線まで抜く"""
         sh = self.sh
         self.wells = []
-        for a in (S.ARCH_F, S.ARCH_R):
+        for a in S.ARCHES:
             c = sh.side(resample(spline(a[1:-1], .07), .5))
             ends = sh.near([(a[0][0], 1.40, .262), (a[-1][0], 1.40, .262)])
             c = np.vstack([ends[:1], c, ends[1:]])
@@ -348,35 +409,50 @@ class Builder:
     def floor(self):
         """床下: 平らな底を床下の色にし、連結面の下は開ける"""
         sh = self.sh
-        for d0, d1, what in ((2.60, 24.30, ("mat", "under", 0.0)), (24.30, S.D_END, "void")):
+        e = S.D_END - .916
+        rows = [(2.625, e, ("mat", "under", 0.0))] if S.HEAD else [(S.D0, S.D0 + .916, "void"), (S.D0 + .916, e, ("mat", "under", 0.0))]
+        for d0, d1, what in rows + [(e, S.D_END, "void")]:
             g = np.linspace(d0, d1, 12)
             q = sh.side([(d, .300) for d in g])               # ここから下は裏側へ回り込む
             self.region(np.vstack([q, [(d1, 1.0), (d0, 1.0)]]), what)
 
     def roof(self):
-        """屋根: 中央のカバーの縁の線、灰色の波板の区画、冷房の開口"""
+        """屋根: 中央のカバーの縁の線、灰色の波板の区画、冷房の開口、パンタグラフの落とし込み"""
         sh = self.sh
         dg = lambda a, b, s=.5: np.linspace(a, b, max(3, int((b - a) / s) + 1))
         y = S.ROOF_Y
-        self.groove(sh.top(np.stack([dg(S.ROOF_LINE, S.ROOF_GRID[1][1] + .06), dg(S.ROOF_LINE, S.ROOF_GRID[1][1] + .06) * 0 + y], 1)), .008, .012)
+        d = dg(*S.ROOF_EDGE)
+        self.groove(sh.top(np.stack([d, d * 0 + y], 1)), .008, .012)
         # 中央の浅い溝
-        d = dg(S.ROOF_GRID[0][1] + .02, S.ROOF_GRID[1][0] - .02)
-        self.channel(d, .10, .016, "roof_grey")
-        for a, b in S.ROOF_GRID:
+        self.channel(dg(*S.ROOF_GROOVE), .10, .016, "roof_grey")
+        for a, b in S.GRIDS:
             p = sh.top([(a, 0), (a, .6), (a, y - .012), (b, y - .012), (b, .6), (b, 0)])
             self.region(p, ("mat", "roof_grey", .012), False)
             for u, v in ((p[:3], p[3:][::-1]), (p[3:], p[:3][::-1])):
                 sh.wall(self.skin, u, v, 0, -.012, "roof_grey", False)
-        a0, a1, a2 = S.ROOF_AC
-        for (d0, d1), what in (((a0, a1), "paint"), ((a1 + .02, a2), "void")):
-            yp = S.ROOF_PANEL_Y - .02
-            p = sh.top([(d0, 0), (d0, .45), (d0, .9), (d0, yp), (d1, yp), (d1, .9), (d1, .45), (d1, 0)])
-            if what == "paint":
-                self.groove(p, .010, .015, ends=(0.0, 0.0))
-            else:
-                self.region(p, "void", False)
-                self.skin.quads(sh.pos(p), sh.pos(p, -.16), unit(np.array([sh.pos(p[[1, 2, 5, 6]]).mean(0)]) - sh.pos(p)) * [1, 1, 0], None, "roof_grey")
-                self.ac = p
+        for a0, a1, a2 in S.ACS:
+            g = .02 if a1 > a0 else -.02
+            for (d0, d1), what in (((a0, a1), "paint"), ((a1 + g, a2), "void")):
+                yp = S.ROOF_PANEL_Y - .02
+                p = sh.top([(d0, 0), (d0, .45), (d0, .9), (d0, yp), (d1, yp), (d1, .9), (d1, .45), (d1, 0)])
+                if what == "paint":
+                    self.groove(p, .010, .015, ends=(0.0, 0.0))
+                else:
+                    self.region(p, "void", False)
+                    q = sh.pos(p, -.16)
+                    self.skin.quads(sh.pos(p), q, unit(np.array([sh.pos(p[[1, 2, 5, 6]]).mean(0)]) - sh.pos(p)) * [1, 1, 0], None, "roof_grey")
+                    self.skin.quads(q[:4], q[:3:-1], [0, 0, 1], None, "roof_grey")       # 底
+        for d0, d1, s in S.PITS:
+            _b, yp, zf = S.E_PIT
+            g = np.linspace(0, yp, 6)
+            in_, out = sh.top(np.stack([g * 0 + d0, g], 1)), sh.top(np.stack([g * 0 + d1, g], 1))
+            self.region(np.vstack([in_, out[::-1]]), "void", False)
+            e = sh.top(np.stack([np.linspace(d0, d1, 5), np.full(5, yp)], 1))
+            low = lambda P: np.c_[P[:, :2], np.full(len(P), zf)]
+            self.skin.quads(sh.pos(e), low(sh.pos(e)), [0, -1, 0], None, "end_white")
+            self.skin.quads(sh.pos(in_), low(sh.pos(in_)), [-s, 0, 0], None, "end_white")
+            x0, x1 = S.X_TIP - d0, S.X_TIP - d1
+            self.skin.quads(np.array([(x0, 0, zf), (x0, yp, zf)]), np.array([(x1, 0, zf), (x1, yp, zf)]), [0, 0, 1], None, "roof_grey")
 
     def channel(self, d, y, depth, mat):
         sh = self.sh
@@ -402,10 +478,13 @@ class Builder:
         self.arches()
         self.side_parts()
         self.roof()
-        self.windscreen()
-        self.headlight()
-        self.cover_seam()
-        uv, tri = self.patch.triangulate()
+        if S.HEAD:
+            self.windscreen()
+            self.headlight()
+            self.cover_seam()
+            q = self.patch.vs / SMEAN                        # 先頭部と後ろを分ける線
+            self.border(np.stack([q * 0 + S.CUT, q], 1), False)
+        uv, tri = self.patch.triangulate(lambda q: sh.pos(sh.pt(self.clip(q))), .0018 * self.k ** 2)
         uv = self.clip(uv)
         c = uv[tri].mean(1)
         mat = self.paint(c)
@@ -427,17 +506,19 @@ class Builder:
                 mat[k], depth[k] = what[2], what[3]
         tri, mat, depth = tri[keep], mat[keep], depth[keep]
         pt = sh.pt(uv)
-        P, N, T = sh.pos(pt), sh.nor(pt), sh.tex(pt)
+        P, N, TX = sh.pos(pt), sh.nor(pt), sh.tex(pt)
         P[np.abs(P[:, 1]) < 1e-5, 1] = 0.0
         pos = P[tri] - N[tri] * depth[:, None, None]
-        tx = T[tri]
-        gl = np.isin(mat, ["glass_side", "glass_cab", "glass_lamp", "led", "led_small", "led_car"])
-        # 表示器の画面は画像全体を貼る
-        for m, boxes in (("led", [S.DEST]), ("led_small", [S.SEAT_LED]), ("led_car", S.CAR_LED)):
-            for x0, x1, z0, z1, _ in boxes:
-                dd = S.X_TIP - pos[..., 0]
-                k = (mat == m) & (dd.mean(1) > x0 - .05) & (dd.mean(1) < x1 + .05)
-                tx[k] = np.stack([(dd[k] - x0) / (x1 - x0), (pos[k][..., 2] - z0) / (z1 - z0)], -1)
+        tx = TX[tri]
+        # 表示器の画面は、表示の画像の中の 1 区画を貼る
+        dd = S.X_TIP - pos[..., 0]
+        for x0, x1, z0, z1, _r, m, _f in S.LEDS:
+            k = (mat == m) & (dd.mean(1) > x0 - .05) & (dd.mean(1) < x1 + .05)
+            a = (dd[k] - x0) / (x1 - x0)                     # 右側面でも読める向きにする
+            r = T.led_rect(m, S.NO)
+            tx[k] = np.stack([r[0] + (r[2] - r[0]) * (a if self.side == "L" else 1 - a), r[1] + (r[3] - r[1]) * (pos[k][..., 2] - z0) / (z1 - z0)], -1)
+            mat[k] = "led"
+        gl = np.isin(mat, ["glass_side", "glass_cab", "glass_lamp", "led"])
         self.skin.add(pos[~gl], N[tri][~gl], tx[~gl], mat[~gl])
         self.glass.add(pos[gl], N[tri][gl], tx[gl], mat[gl])
         return self

@@ -93,6 +93,31 @@ class Soup:
             o.M.append(m)
         return o
 
+    def pick(self, ok):
+        """材質名が ok(名前) を満たす三角形だけの写し"""
+        s = Soup()
+        for p, n, t, m in zip(self.P, self.N, self.T, self.M):
+            k = np.array([ok(a) for a in m], bool)
+            if k.any():
+                s.P.append(p[k]), s.N.append(n[k]), s.T.append(t[k]), s.M.append(m[k])
+        return s
+
+    def moved(self, v):
+        """Copy shifted by v."""
+        o = Soup()
+        o.P, o.N, o.T, o.M = [p + np.asarray(v, float) for p in self.P], list(self.N), list(self.T), list(self.M)
+        return o
+
+    def cut_x(self, x):
+        """Split by triangle centroid: (part with x > x0, the rest)."""
+        a, b = Soup(), Soup()
+        for p, n, t, m in zip(self.P, self.N, self.T, self.M):
+            k = p[..., 0].mean(1) > x
+            for o, q in ((a, k), (b, ~k)):
+                if q.any():
+                    o.P.append(p[q]); o.N.append(n[q]); o.T.append(t[q]); o.M.append(m[q])
+        return a, b
+
     def count(self):
         return sum(len(p) for p in self.P)
 
@@ -216,7 +241,22 @@ class Patch:
         self.lines.append((np.asarray(uv, float), closed))
         return self
 
-    def triangulate(self):
+    def triangulate(self, pos=None, tol=.003):
+        """(points, triangles). With pos (surface point of uv), edges that stray more than tol from the
+        surface are split at their middle until none is left (at most 9 rounds)."""
+        self.extra = np.zeros((0, 2))
+        uv, tri = self._cdt()
+        for _ in range(9 if pos else 0):
+            e = np.unique(np.sort(np.vstack([tri[:, [0, 1]], tri[:, [1, 2]], tri[:, [2, 0]]]), 1), axis=0)
+            P, m = pos(uv), .5 * (uv[e[:, 0]] + uv[e[:, 1]])
+            k = np.linalg.norm(pos(m) - .5 * (P[e[:, 0]] + P[e[:, 1]]), axis=1) > tol
+            if not k.any():
+                break
+            self.extra = np.vstack([self.extra, m[k]])
+            uv, tri = self._cdt()
+        return uv, tri
+
+    def _cdt(self):
         us, vs, gap = self.us, self.vs, self.gap
         V, E = [], []
 
@@ -251,6 +291,7 @@ class Patch:
                 near[k[np.linalg.norm(g[k] - a - s[:, None] * d, axis=1) < gap]] = True
             g = g[edge | ~near]
         V.extend(map(tuple, g))
+        V.extend(map(tuple, self.extra))
         r = delaunay_2d_cdt([Vector(v) for v in V], E, [], 0, 1e-6, False)
         uv = np.array([tuple(v) for v in r[0]])
         tri = np.array([f for f in r[2]])
