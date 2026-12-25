@@ -12,6 +12,7 @@ P = {   # 役割: (sRGB の色, 粗さ, 金属, その他)
     "blue": (S.BLUE, 0.20, 0.0, dict(coat=1.0, tex=True)),
     "red": (S.RED, 0.20, 0.0, dict(coat=1.0, tex=True)),
     "pink": (S.PINK, 0.20, 0.0, dict(coat=1.0, tex=True)),
+    "blue_dull": (S.BLUE, 0.42, 0.0, dict(coat=0.25, coat_rough=0.3, tex=True)),   # 排障器。写真ではつやが無い [P02・P04]
     "end_white": ((206, 207, 203), 0.5, 0.0, dict(coat=0.2)),
     # すき間、ゴム、金具
     "gap": ((12, 12, 13), 0.85, 0.0, {}),
@@ -28,7 +29,7 @@ P = {   # 役割: (sRGB の色, 粗さ, 金属, その他)
     "glass_side": ((20, 24, 26), 0.03, 0.0, dict(alpha=0.55, coat=1.0)),
     "glass_cab": ((24, 28, 32), 0.02, 0.0, dict(alpha=0.50, coat=1.0)),
     # 灯
-    "lamp_house": ((126, 124, 130), 0.5, 0.0, dict(emit=(200, 190, 190), power=0.05)),
+    "lamp_house": ((172, 168, 180), 0.5, 0.0, dict(emit=(200, 190, 200), power=0.10)),
     "lamp_bezel": ((96, 98, 102), 0.3, 0.8, {}),
     "reflector": ((150, 153, 158), 0.14, 1.0, {}),
     "lens": ((246, 248, 250), 0.03, 0.0, dict(coat=1.0, emit=(255, 232, 196), power=3.4)),
@@ -106,7 +107,7 @@ def build(tex=None):
         m = bl.principled("E2_" + role, col, rough, metal, srgb=True, alpha=o.get("alpha", 1.0), coat=o.get("coat", 0.0))
         nt = m.node_tree
         b = nt.nodes["Principled BSDF"]
-        b.inputs["Coat Roughness"].default_value = 0.03
+        b.inputs["Coat Roughness"].default_value = o.get("coat_rough", 0.03)
         if "emit" in o:
             b.inputs["Emission Color"].default_value = (*bl.srgb_to_lin(o["emit"]), 1)
             b.inputs["Emission Strength"].default_value = o["power"]

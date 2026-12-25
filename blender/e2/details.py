@@ -53,7 +53,7 @@ def lamps(b, soup):
     n = unit(sh.nor(sh.front([(.2, S.LAMP_Z)]))[0])
     grid(soup, G, "lamp_house", n)
     A, B = sh.pos(w, -.006), sh.pos(w, -S.LAMP_BACK - .001)
-    soup.quads(A, B, unit((P.mean(0) * [1, 0, 1] - P) * [0, 1, 1]), None, "pillar")
+    soup.quads(A, B, unit((P.mean(0) * [1, 0, 1] - P) * [0, 1, 1]), None, "lamp_house")
 
     def plate(y, z, w, t, r, o, mat, cone=0.0):
         """板から o だけ浮いた角丸の面"""
@@ -150,12 +150,12 @@ def plow(b, soup):
     N = unit(np.cross(np.gradient(P, axis=1), np.gradient(P, axis=0)))
     N *= np.sign(N[..., :1].mean())
     i, j = [a.ravel() for a in np.mgrid[0:P.shape[0] - 1, 0:P.shape[1] - 1]]
-    for off, s, mat in ((0.0, 1, "blue"), (.014, -1, "under_dark")):
+    for off, s, mat in ((0.0, 1, "blue_dull"), (.014, -1, "under_dark")):
         R = P - N * off
         for tri in ([(0, 0), (1, 0), (1, 1)], [(0, 0), (1, 1), (0, 1)]):
             soup.add(np.stack([R[i + u, j + w] for u, w in tri], 1), s * np.stack([N[i + u, j + w] for u, w in tri], 1), np.zeros((len(i), 3, 2)) + [.5 / 25.8, .5], mat)
     R = P - N * .014
-    soup.quads(P[:, -1], R[:, -1], -UP, None, "blue")
+    soup.quads(P[:, -1], R[:, -1], -UP, None, "blue_dull")
     # 中央の合わせ目
     tube(soup, P[0] * [1, 0, 1] + [.001, 0, 0], .0035, "gap", 6)
     # ボルト板と、その下の鋼の板。板の面を (|y|, z) で引く
@@ -170,15 +170,15 @@ def plow(b, soup):
     (ya, za), (yb, zb), (yc, zc), (yd, zd) = S.PLOW_PLATE
     zl = .206
     q = np.linspace(0, 1, 9)
-    for o0, o1, z0, z1, mat in ((.0, .010, zl, za, "blue"),):
+    for o0, o1, z0, z1, mat in ((.0, .007, zl, za, "blue_dull"),):
         F = np.array([[on(ya + (yb - ya) * u, z0 + (z1 - z0) * w, o1)[0] for w in q] for u in q])
         grid(soup, F, mat, N[m // 2, 6])
         Bk = np.array([[on(ya + (yb - ya) * u, z0 + (z1 - z0) * w, o0 - .001)[0] for w in q] for u in q])
         for a, c, d in ((F[0], Bk[0], [0, -1, 0]), (F[-1], Bk[-1], [0, 1, 0]), (F[:, 0], Bk[:, 0], -UP), (F[:, -1], Bk[:, -1], UP)):
-            soup.quads(a, c, d, None, "gap")
+            soup.quads(a, c, d, None, "blue_dull")
     for u in (.14, .38, .62, .86):
-        p, n = on(ya + (yb - ya) * u, S.PLOW_BOLT_Z, .010)
-        disc(soup, p, n, .024, "blue", 16, .008, .007)
+        p, n = on(ya + (yb - ya) * u, S.PLOW_BOLT_Z, .007)
+        disc(soup, p, n, .024, "blue_dull", 16, .008, .007)
         disc(soup, p, n, .013, "bolt", 6, .019)
     A = np.array([on(ya + .075 + (yd - yc) * u, zl + .012, -.012)[0] for u in q])
     n = unit(np.cross(A[-1] - A[0], UP))
@@ -193,9 +193,13 @@ def plow(b, soup):
     # 板とスカートの内側をふさぐ暗い面（下からのぞいたとき、車内が見えないように）
     d = np.concatenate([S.X_TIP - P[::3, 9, 0], np.linspace(2.12, 2.69, 6)])
     y = np.interp(d, S.X_TIP - P[:, 9, 0], P[:, 9, 1]) - .01
-    k = d > 1.9
-    y[k] = sh.pos(sh.side(np.stack([d[k], d[k] * 0 + .34], 1)))[:, 1] - .03
-    E = np.stack([X(d), y, np.interp(d, S.X_TIP - P[:, 9, 0], P[:, 9, 2])], 1)
+    z = np.interp(d, S.X_TIP - P[:, 9, 0], P[:, 9, 2])
+    k = d > 1.8
+    z[k] = np.maximum(z[k], .34)
+    y[k] = np.minimum(y[k], sh.pos(sh.side(np.stack([d[k], z[k]], 1)))[:, 1] - .04)
+    k = d > 2.05
+    y[k] = sh.pos(sh.side(np.stack([d[k], z[k]], 1)))[:, 1] - .04
+    E = np.stack([X(d), y, z], 1)
     soup.quads(E * [1, 0, 1], E, -UP, None, "under_dark")
 
 

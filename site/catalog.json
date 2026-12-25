@@ -42,6 +42,30 @@
       ]
     },
     {
+      "id": "e2",
+      "name": "E2 系新幹線 0 番台",
+      "subtitle": "JR 東日本・1 号車 E223 形先頭車",
+      "kind": "新幹線",
+      "description": "長野・東北新幹線の先頭車。先頭形状は、11 枚の写真からカメラの位置と曲面を同時に解いて求めました（輪郭のずれは写真の上で 1〜3 画素、1 枚だけ 6 画素）。前面窓・カバーの継ぎ目・帯・排障器・窓や扉の位置も写真で測っています。3+2 列の客室・運転台・台車つき。室内の寸法と台車の細部は推定です。",
+      "variants": [
+        { "key": "n", "name": "真紅レッドの帯「そよ風」（N 編成・あさま）", "note": "実車・E223-9" },
+        { "key": "j", "name": "つつじピンクの帯「りんご」（J 編成・やまびこ）", "note": "実車・E223-3" }
+      ],
+      "views": [
+        { "name": "斜め前", "orbit": "56deg 80deg 72%" },
+        { "name": "先頭部", "orbit": "50deg 78deg 10m", "target": "9.8m 1.6m 0m", "fov": "38deg" },
+        { "name": "側面", "orbit": "0deg 90deg auto" },
+        { "name": "正面", "orbit": "90deg 86deg 52%" },
+        { "name": "斜め後", "orbit": "-138deg 77deg 90%" },
+        { "name": "真上", "orbit": "0deg 3deg auto" },
+        { "name": "前面窓", "orbit": "72deg 78deg 5.5m", "target": "9.9m 2.95m 0m", "fov": "38deg" },
+        { "name": "排障器", "orbit": "56deg 90deg 5.5m", "target": "11.6m 0.6m 0m", "fov": "38deg" },
+        { "name": "エンブレム", "orbit": "0deg 88deg 7m", "target": "-9.6m 2.2m 1.6m", "fov": "38deg" },
+        { "name": "客室", "orbit": "-90deg 83deg 3m", "target": "-4.3m 2.36m 0m", "fov": "72deg", "interior": true },
+        { "name": "運転台", "orbit": "-90deg 73deg 2m", "target": "8.9m 2.34m 0m", "fov": "78deg", "interior": true }
+      ]
+    },
+    {
       "id": "n700a",
       "name": "N700 系新幹線「N700A」",
       "subtitle": "JR 東海・1 号車 783 形先頭車",

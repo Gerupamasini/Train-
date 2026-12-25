@@ -426,7 +426,7 @@ def prior(h, x):
     """公表寸法（全幅 3.38 m、全高 3.70 m）と、係数が d に対して滑らかに変わる条件"""
     c, e = h.c, np.array([END, 13.])
     T = lambda y, z: F(h, np.stack([e, e * 0 + y, e * 0 + z], 1))
-    pr = [*(T(0, TOP) / .003), *(T(HALF, c["zw"][-1]) / .002), (c["zw"][-1] - 1.35) / .25, (c["ln"][-1] - .08) / .06, (c["cr"][-1] - .12) / .06]
+    pr = [*(T(0, TOP) / .003), *(T(HALF, c["zw"][-1]) / .0005), (c["zw"][-1] - 1.35) / .25, (c["ln"][-1] - .08) / .06, (c["cr"][-1] - .12) / .06]
     lam = dict(W=.05, zw=.05, Hu=.06, Hl=.05, fy=.08, fz=.08, cr=.03, ln=.02, gy=.12, gz=.12, Zc=.08, ac=.3, pc=.4, kv=.08)
     for k in KN:
         xk = np.sqrt(KN[k]) if k in hull.SQ else np.array(KN[k], float)
@@ -439,8 +439,8 @@ def prior(h, x):
     pr += [(c["zw"][0] - c["zw"][1]) / .05]
     pr += list(np.minimum(np.r_[np.diff(c["Hu"][:10]), np.diff(c["Hl"])], 0) / .01)
     pr += list(np.minimum(np.diff(c["W"]), 0) / .004)                            # 幅は後ろへ向かって狭くならない
-    dd, zz = np.meshgrid([4.6, 5.3, 6.0, 6.8, 7.6, 8.4], [.6, .8, 1.0, 1.2, 1.4, 1.6])
-    pr += list(np.maximum(F(h, np.stack([dd, dd * 0 + HALF + .002, zz], -1).reshape(-1, 3)), 0) / .004)   # 全幅 3.38 m を超えない
+    dd, zz = np.meshgrid([4.0, 4.3, 4.6, 4.9, 5.3, 6.0, 6.8, 7.6, 8.4], [.6, .8, .9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.6])
+    pr += list(np.maximum(F(h, np.stack([dd, dd * 0 + HALF, zz], -1).reshape(-1, 3)), 0) / .001)   # 全幅 3.38 m を超えない
     dd, zt = np.array([.05, .08, .12, .16, .21, .27, .33, .4, .48, .57, .67, .78, .9]), 1.5
     q = h.params(dd)
     for _ in range(2):

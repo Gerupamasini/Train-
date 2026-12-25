@@ -17,7 +17,7 @@ import build as B   # noqa: E402
 import scene        # noqa: E402
 import spec as S    # noqa: E402
 
-EXPOSURE = {"saloon": 0.6, "cab": 2.0, "bogie": 0.1, "bogie_front": 0.1}      # 段数。ほかは -0.4
+EXPOSURE = {"saloon": 0.2, "cab": 1.2, "bogie": -0.2, "bogie_front": -0.2, "plow": 0.2}      # 段数。ほかは -0.4
 SIZE = {"side": (1600, 460), "front": (900, 900)}
 
 
