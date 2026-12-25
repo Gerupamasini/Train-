@@ -41,7 +41,7 @@ PH = json.load(open(FILE, encoding="utf-8"))
 CAMS = list(PH["photos"])
 BOGIE = 25.7 - 17.5 - 3.75               # 先端から台車中心（全長 25,700、台車中心間 17,500、連結面から台車中心 3,750 mm）
 HALF, TOP = 1.69, 3.70                  # 車体の半幅・屋根の高さ（公表の全幅 3,380 mm、全高 3,700 mm）
-BK = np.array([0, .04, .15, .4, .75, 1.2, 1.7, 2.3, 3.0, 3.9, 4.8, 5.8, 7.0, 8.6])   # 帯の高さの節点 d。sqrt(d) で補間
+BK = np.array([0, .04, .15, .4, .75, 1.2, 1.7, 2.3, 3.0, 3.9, 4.8, 5.8, 7.2, 9.2])   # 帯の高さの節点 d。sqrt(d) で補間
 HK = np.radians([0, 20, 40, 58, 72, 84, 96, 108, 122, 140, 160, 180])               # 継ぎ目の角度の節点（真上から）
 WK = np.radians([0, 18, 34, 48, 60, 72, 84, 94, 104, 114, 124, 134, 146, 162, 180])   # 前面窓の角度の節点（真上から）
 HG = ["H1", "H2", "H3"]                  # 継ぎ目の群
@@ -52,6 +52,7 @@ CURVES = [(f"{c['type']}{i}", c["type"], c["photo"], np.array(c["pts"], float), 
 NAMES = sorted({a.split(".")[0] for v in PH["points"].values() for a in v})
 CTR, OFF = {"JT", "JB"}, {"WP", "JT", "JB"}                                 # 中心線の点、外板から離れた点
 EDGE = np.array(PH["skirt_edge"])          # 台車の開口の前縁（P02 と P03 の左右で三角測量した点。左右の差は 1〜3 cm）
+UPRIGHT = [("CF", "GFt", "GFb"), ("CR", "GRt", "GRb"), ("PF", "PFt", "PFb"), ("PR", "PRt", "PRb")]      # 乗務員扉の握り棒の溝と客用扉の縁は鉛直（d が同じ）
 ONBAND = {"CF": "BU", "CR": "BU", "PF": "BU", "PR": "BU", "EE": "BU"}  # 帯の線の上にある点
 
 # 未知数の並び: 曲面、補正、帯 2 本、継ぎ目、前面窓、前後位置、カメラ 10 個ずつ、点
@@ -337,13 +338,14 @@ def rails(x, k):
 
 
 def points_eq(h, x):
-    """点どうしの条件: 中心線の上、帯・継ぎ目・窓の外周の上"""
+    """点どうしの条件: 中心線の上、帯の上、扉の縁が鉛直"""
     P, e = dict(zip(NAMES, x[iP:iX].reshape(-1, 3))), []
     for n, p in P.items():
         if n in CTR:
             e.append(p[1] / .003)
         if n in ONBAND:
             e.append((p[2] - band(x, ONBAND[n])(p[0])) / .003)
+    e += [(P[b][0] - P[g[0]][0]) / .005 for g in UPRIGHT for b in g[1:]]
     D = dict(zip(DN, x[iD:iC]))
     e.append(F(h, np.array([15., D["ywin"], 2.35])) / .003)
     e.append((D["bogie"] - BOGIE) / .008)
@@ -368,7 +370,7 @@ def rough(C):
 
 
 FLOW = .010     # その許容値 [m]
-FD, FZ = np.meshgrid(np.arange(2.4, 9.0, .5), np.arange(.5, 2.8, .2), indexing="ij")
+FD, FZ = np.meshgrid(np.arange(2.4, 9.6, .5), np.arange(.5, 2.8, .2), indexing="ij")
 
 
 def flow(h):
@@ -391,7 +393,7 @@ def flow(h):
 
 
 FAIR = (.010, .024)     # 前後方向・まわり方向の許容値 [m]
-RD, RA = np.meshgrid(np.arange(.6, 8.8, .4), np.radians(np.arange(0, 121, 7.5)), indexing="ij")
+RD, RA = np.meshgrid(np.arange(.6, 9.4, .4), np.radians(np.arange(0, 121, 7.5)), indexing="ij")
 
 
 def radius(h, D, A):
@@ -439,7 +441,12 @@ def prior(h, x):
     pr += list(np.minimum(np.diff(c["W"]), 0) / .004)                            # 幅は後ろへ向かって狭くならない
     dd, zz = np.meshgrid([4.6, 5.3, 6.0, 6.8, 7.6, 8.4], [.6, .8, 1.0, 1.2, 1.4, 1.6])
     pr += list(np.maximum(F(h, np.stack([dd, dd * 0 + HALF + .002, zz], -1).reshape(-1, 3)), 0) / .004)   # 全幅 3.38 m を超えない
-    q = h.params(np.array([2.1, 2.7, 3.8, 5.6, 8.6]))                                # 床下（写真の外）の底の高さ
+    dd, zt = np.array([.05, .08, .12, .16, .21, .27, .33, .4, .48, .57, .67, .78, .9]), 1.5
+    q = h.params(dd)
+    for _ in range(2):
+        zt = h.top(q, 0 * dd) + h.corr(dd, 0 * dd, zt)
+    pr += list(np.maximum(np.diff(np.diff(zt) / np.diff(dd)), 0) / .05)               # 鼻先の上面の縦断面はへこまない
+    q = h.params(np.array([2.1, 2.7, 3.8, 5.6, 9.2]))                                # 床下（写真の外）の底の高さ
     pr += list((q["zw"] - q["Hl"] - [-.05, -.02, .10, .20, .20]) / [.04, .04, .06, .05, .05])      # 前の 3 点は、スカートの縁（z = .19）で切る
     return np.array(pr)
 
@@ -609,11 +616,49 @@ def report(x):
     return out
 
 
+def meet(h, k, x, uv):
+    """画素の視線が最初に曲面に当たる点 (d, y, z)"""
+    o, r, _ = rays(k, cam(x, k), np.asarray(uv, float))
+    t0, t1 = clip(o, r, (-.4, -1.95, -.3), (26., 1.95, 3.95))
+    T = t0[:, None] + (t1 - t0)[:, None] * np.linspace(0, 1, 1200)[None]
+    V = F(h, o[:, None] + r[:, None] * T[..., None])
+    j, i = np.maximum((V > 0).argmax(1), 1), np.arange(len(o))
+    X = o + r * (T[i, j - 1] - _root(lambda u: -F(h, o + r * (T[i, j - 1] + u * (T[i, j] - T[i, j - 1]))[:, None]), 0 * t0, 0 * t0 + 1) * (T[i, j - 1] - T[i, j]))[:, None]
+    return X[(V > 0).any(1)]
+
+
+def own_band(x):
+    """E223 形だけの帯の高さ。先端の 2 m では塗り分けが車によって 1〜3 cm 違う（E223 形は E224 形より平らに回り込む）
+    ので、共通の解からの差を、E223 形の写真だけから求める。写真ごとの重みは同じにする"""
+    h, out, n = shape(x), [], int(np.searchsorted(BK, 2.3)) + 1
+    s = np.sqrt(BK[:n])
+    for typ in ("BU", "BL"):
+        A, b = [], []
+        for k in CAMS:
+            q = [c[3] for c in CURVES if c[1] == typ and c[2] == k]
+            if not q or not PH["photos"][k]["car"].startswith("E223"):
+                continue
+            X = meet(h, k, x, np.concatenate(q))
+            X = X[X[:, 0] < BK[n - 1]]
+            e = X[:, 2] - band(x, typ)(X[:, 0])
+            M = np.stack([np.interp(np.sqrt(np.maximum(X[:, 0], 0)), s, v) for v in np.eye(n)], 1)
+            w = 1 / np.sqrt(len(e)) / np.maximum(np.abs(e) / .02, 1) ** .5
+            A.append(M * w[:, None])
+            b.append(e * w)
+        D = np.diff(np.diff(np.eye(n), axis=0) / np.diff(s)[:, None], axis=0) * .12                # 滑らかに
+        A += [D, np.eye(n)[-1:] * 100, np.eye(n) * .1]                                            # 2.3 m で共通の解につなぐ
+        v = np.linalg.lstsq(np.vstack(A), np.concatenate([*b, np.zeros(len(D) + 1 + n)]), rcond=None)[0]
+        i = iB + nB * (typ == "BL")
+        out.append(x[i:i + nB] + np.r_[v, np.zeros(nB - n)])
+    return out
+
+
 def write(x):
+    own = own_band(x)
     h, r = shape(x), lambda a: [round(float(v), 4) for v in a]
     P = x[iP:iX].reshape(-1, 3)
     json.dump(dict(_comment="photo.py が写真の読み取り点から最小二乗で求めた値。座標は hull.py と同じ（d=先端からの距離, y=左, z=レール上面から, m）",
-                   coef={k: r(v) for k, v in h.c.items()}, corr=[r(v) for v in h.C], band_d=r(BK), band_top=r(x[iB:iB + nB]), band_bottom=r(x[iB + nB:iH]),
+                   coef={k: r(v) for k, v in h.c.items()}, corr=[r(v) for v in h.C], band_d=r(BK), band_top=r(x[iB:iB + nB]), band_bottom=r(x[iB + nB:iH]), band_top_e223=r(own[0]), band_bottom_e223=r(own[1]),
                    cover_centre=HC, cover_angle=r(HK), cover_radius=r(x[iH:iH + len(HK)]), cover_radius_split=r(x[iH + len(HK):iH + 2 * len(HK)]), cover_radius_n=r(x[iH + 2 * len(HK):iW]), window_centre=WC, window_angle=r(WK), window_radius=r(x[iW:iD]),
                    along=dict(zip(DN, r(x[iD:iC]))), points={n: r(p) for n, p in zip(NAMES, P)}),
               open(os.path.join(OUT, "shape.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
