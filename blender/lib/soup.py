@@ -205,9 +205,35 @@ def offset_loop(pts, d):
 class Patch:
     """Constrained triangulation of the rectangle [u0, u1] x [v0, v1]."""
 
-    def __init__(self, us, vs, gap=0.012):
-        self.us, self.vs, self.gap = np.asarray(us, float), np.asarray(vs, float), gap
+    def __init__(self, us, vs, gap=0.012, rows_from=None):
+        """rows_from: from this u on, keep the grid rows (constant v) as edges, so that
+        triangles next to a border never reach across a bend between two rows."""
+        self.us, self.vs, self.gap, self.rows_from = np.asarray(us, float), np.asarray(vs, float), gap, rows_from
         self.lines = []
+
+    def _row_edges(self, g, A, B, first):
+        """Edges between neighbouring grid points of a row that no border line crosses."""
+        o = np.lexsort((g[:, 0], np.round(g[:, 1], 9)))
+        i, j = o[:-1], o[1:]
+        k = np.searchsorted(self.us, g[:, 0] - 1e-9)
+        ok = (np.abs(g[i, 1] - g[j, 1]) < 1e-9) & (k[j] - k[i] == 1) & (g[i, 0] >= self.rows_from - 1e-9)
+        i, j = i[ok], j[ok]
+        if len(A):
+            lo, hi = np.minimum(A[:, 1], B[:, 1]) - 1e-6, np.maximum(A[:, 1], B[:, 1]) + 1e-6
+            free = np.ones(len(i), bool)
+            for v in np.unique(g[i, 1]):
+                s = (lo <= v) & (hi >= v)
+                if not s.any():
+                    continue
+                a, b = A[s], B[s]
+                dv = b[:, 1] - a[:, 1]
+                flat = np.abs(dv) < 1e-9
+                x = np.where(flat, a[:, 0], a[:, 0] + (b[:, 0] - a[:, 0]) * np.clip((v - a[:, 1]) / np.where(flat, 1, dv), 0, 1))
+                x = np.concatenate([x, b[flat, 0]])
+                r = np.where(np.abs(g[i, 1] - v) < 1e-9)[0]
+                free[r] = ~((x[None] > g[i[r], 0][:, None] - 1e-6) & (x[None] < g[j[r], 0][:, None] + 1e-6)).any(1)
+            i, j = i[free], j[free]
+        return [(first + a, first + b) for a, b in zip(i.tolist(), j.tolist())]
 
     def line(self, uv, closed=False):
         self.lines.append((np.asarray(uv, float), closed))
@@ -247,6 +273,8 @@ class Patch:
                 s = np.clip(((g[k] - a) @ d) / max(d @ d, 1e-18), 0, 1)
                 near[k[np.linalg.norm(g[k] - a - s[:, None] * d, axis=1) < gap]] = True
             g = g[edge | ~near]
+        if self.rows_from is not None:
+            E.extend(self._row_edges(g, *((A, B) if seg_a else (g[:0], g[:0])), len(V)))
         V.extend(map(tuple, g))
         r = delaunay_2d_cdt([Vector(v) for v in V], E, [], 0, 1e-6, False)
         uv = np.array([tuple(v) for v in r[0]])

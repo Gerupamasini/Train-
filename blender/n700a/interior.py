@@ -11,6 +11,7 @@ import spec as S
 from lib import parts
 from lib.shapes import EYE, UP, box, disc, extrude, lathe, pad, tube
 from lib.soup import Patch, Soup, inside, offset_loop, rrect, unit
+from body import grid_q
 from surf import SMEAN
 
 WALL, WALL_CAB = .090, .055                     # 外板から内張りまで
@@ -37,8 +38,8 @@ def floor_z(d):
 def lining(b, soup):
     """窓と扉の開口がある内張り。面は室内を向く"""
     sh = b.sh
-    ds = np.concatenate([np.arange(D_FRONT, 10.6, .13), np.arange(10.6, 21.8, .9), np.linspace(21.9, 23.5, 9), [24.4, 25.4, D_BACK]])
-    us, vs = sh.uv(np.stack([ds, ds * 0], 1))[:, 0], np.linspace(0, SMEAN * .80, 50)
+    ds = np.concatenate([np.arange(D_FRONT - .12, 8.0, .10), np.arange(8.0, 10.6, .16), np.arange(10.6, 21.8, .9), np.linspace(21.9, 23.5, 9), [24.4, 25.4, D_BACK]])
+    us, vs = sh.uv(np.stack([ds, ds * 0], 1))[:, 0], SMEAN * (g := grid_q(sh, 1.7))[g < .81]      # 外板の谷を弦で横切らない細かさ
     patch, holes = Patch(us, vs, .02), []
 
     def cut(loop, closed=True):
@@ -279,9 +280,11 @@ def cab(sh, s):
     for t in ([(0, 0), (1, 0), (1, 1)], [(0, 0), (1, 1), (0, 1)]):
         s.add(np.stack([P[i + u, j + v] for u, v in t], 1), np.stack([N[i + u, j + v] for u, v in t], 1), None, "desk_dark")
     edge = [np.array([(X(e), g * (half_width(sh, e, z, .06) - .01), z) for g in (-1, 1)])
-            for e, z in ((4.72, 2.330), (4.86, 2.115), (5.26, 2.085), (5.26, 2.035), (5.14, 2.01), (5.04, Z_CAB))]
-    A, B, C, D, E, F = edge
-    for a, b, n, m in ((A, B, (-.87, 0, .48), "desk"), (B, C, (0, 0, 1), "desk"), (C, D, (-1, 0, 0), "desk_dark"), (D, E, (0, 0, -1), "desk_dark"), (E, F, (-1, 0, .1), "desk")):
+            for e, z in ((4.72, 2.330), (4.86, 2.115), (5.26, 2.085), (5.26, 2.035), (5.14, 2.01))]
+    A, B, C, D, E = edge
+    low = [np.array([(X(5.14 - .10 * k), g * (half_width(sh, 5.14 - .10 * k, 2.01 + (Z_CAB - 2.01) * k, .06) - .01), 2.01 + (Z_CAB - 2.01) * k) for g in (-1, 1)]) for k in np.linspace(0, 1, 11)]
+    for a, b, n, m in [(A, B, (-.87, 0, .48), "desk"), (B, C, (0, 0, 1), "desk"), (C, D, (-1, 0, 0), "desk_dark"), (D, E, (0, 0, -1), "desk_dark")] + [
+            (a, b, (-1, 0, .1), "desk") for a, b in zip(low[:-1], low[1:])]:                     # 足元の板は、外板の谷に沿って段々に広がる
         s.quads(a, b, n, None, m)
     pn = unit([-.84, 0, .545])
     pa = np.array([pn, [0, 1.0, 0], unit(np.cross(pn, [0, 1.0, 0]))])

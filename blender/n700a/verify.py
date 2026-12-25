@@ -5,8 +5,9 @@
 1. 書き出した GLB: 数値の異常、法線の長さ、裏返った面の割合
 2. 寸法: 公表値との差
 3. 外板: GLB の塗装面が、写真計測で決めた曲面 (hull.py) からどれだけ離れているか
-4. 室内: 内装と座席が、外板の外や台車の空間へはみ出していないか
-5. 写真: 曲面・カメラと、写真で読み取った点との差（photo.py）
+4. 面の質: 先頭部の法線と、隣り合う三角形の折れ角
+5. 室内: 内装と座席が、外板の外や台車の空間へはみ出していないか
+6. 写真: 曲面・カメラと、写真で読み取った点との差（photo.py）
 問題があれば終了コード 1 を返す。
 """
 import json
@@ -128,6 +129,38 @@ def check_skin(g):
     return p99 > 2
 
 
+def check_smooth(g):
+    """先頭部の面の質。塗装面の頂点の法線を曲面の式の法線と比べ、隣り合う三角形の折れ角が、曲面の曲がり方から外れていないかを見る"""
+    h, ang, fold = hull.load(), [], []
+    for _, name, mat, P, N, I in g.prims():
+        if not name.startswith("Body") or mat not in PAINT:
+            continue
+        d = S.X_TIP - P[:, 0]
+        X = np.stack([d, abs(P[:, 1]), P[:, 2]], 1)
+        k = (d > .05) & (d < 9.0) & (X[:, 1] > .06)
+        k[k] = abs(h.inside(*X[k].T)) < .003
+        e = 5e-4
+        G = np.stack([h.inside(*(X[k] + v * e).T) - h.inside(*(X[k] - v * e).T) for v in np.eye(3)], 1)
+        n = np.stack([G[:, 0], -G[:, 1] * np.sign(P[k, 1]), -G[:, 2]], 1)
+        n /= np.linalg.norm(n, axis=1)[:, None]
+        ang.append(np.degrees(np.arccos(np.clip((n * N[k]).sum(1), -1, 1))))
+        # 辺をはさむ 2 つの三角形の折れ角
+        Q = np.unique(np.round(P, 5), axis=0, return_inverse=True)[1].ravel()[I]
+        c = np.cross(P[I[:, 1]] - P[I[:, 0]], P[I[:, 2]] - P[I[:, 0]])
+        a = np.linalg.norm(c, axis=1)
+        ok = (a > 2e-5) & k[I].all(1)
+        c, Q = c[ok] / a[ok, None], Q[ok]
+        E = np.sort(np.concatenate([Q[:, [0, 1]], Q[:, [1, 2]], Q[:, [2, 0]]]), axis=1)
+        t = np.tile(np.arange(len(Q)), 3)
+        o = np.lexsort((E[:, 1], E[:, 0]))
+        E, t = E[o], t[o]
+        s = (E[1:] == E[:-1]).all(1)
+        fold.append(np.degrees(np.arccos(np.clip((c[t[1:][s]] * c[t[:-1][s]]).sum(1), -1, 1))))
+    a, f = np.concatenate(ang), np.concatenate(fold)
+    print(f"  先頭部: 法線と曲面の式の差 99 % が {np.percentile(a, 99):.2f}° 以内（{len(a)} 点）、隣の三角形との折れ角 中央値 {np.median(f):.2f}°、99 % が {np.percentile(f, 99):.2f}° 以内")
+    return np.percentile(a, 99) > .5 or np.percentile(f, 99) > 9                # 9° = 半径 10 cm の谷で、面と曲面の差が 0.3 mm になる角度
+
+
 def check_interior(g):
     """内装と座席の三角形を細かく刻んだ点が、外板の内側で、台車の空間の外にあるか"""
     h, pts, prims = hull.load(skirt=False), [], {}
@@ -164,6 +197,8 @@ if __name__ == "__main__":
         fail += check_size(G[v])
         print("外板と計測した曲面", v)
         fail += check_skin(G[v])
+        print("面の質", v)
+        fail += check_smooth(G[v])
         print("室内", v)
         fail += check_interior(G[v])
     print("計測した曲面と写真")
