@@ -7,7 +7,7 @@ Blender の座標は x = X_TIP - d、y = 左が正、z = レール上面から�
 編成では +X が新潟方。1 号車 E453 だけは 180 度回して置く。
 
   [公]   公表値（全長・全幅・全高・定員など）
-  [写真] 写真から復元した位置（photo.py。先頭部は斜め・正面・真横の 11 枚。扉・窓・床下は P12 編成の
+  [写真] 写真から復元した位置（photo.py。先頭部は斜め・正面・上・真横の 14 枚。扉・窓・床下は P12 編成の
          真横写真で、車輪の間隔と窓の等間隔を物差しにした。誤差は 2〜5 cm）
   [推]   資料がなく推定した値
 出典は models/e4/REFERENCES.md。
@@ -36,19 +36,18 @@ WHITE = (233, 235, 236)           # 飛雲ホワイト
 BLUE = (36, 54, 122)              # 紫苑ブルー [写真 34 枚で、白との比が (62, 81, 143) 前後に見えるように]
 
 # ==== 先頭部（E444 と E453 で共通）==================================================
-# ---- 前面窓（d, |y|）[写真 5 枚の平均] ---------------------------------------
-WINDSCREEN = [(3.869, 0.0), (3.885, .20), (3.915, .35), (3.981, .47), (4.102, .62), (4.244, .73), (4.416, .82), (4.649, .90),
-              (4.932, .955), (5.185, .970), (5.398, .957), (5.519, .925), (5.585, .875), (5.608, .820), (5.605, .768), (5.544, .748),
-              (5.357, .712), (5.124, .652), (4.952, .595), (4.831, .525), (4.730, .40), (4.674, .25), (4.649, 0.0)]
+# 前面窓と前照灯の輪郭は、曲面といっしょに写真計測で求めた (d, |y|, z)（photo.py → shape.json の screen・lamp）
 SCREEN_BAR = (0.565, 0.645)       # 前と横のガラスの間の黒い柱（|y| の範囲）
 SCREEN_MID = 0.011                # 中央の継ぎ目の半幅
 SCREEN_LO = [(3.836, 0.0), (3.851, .20), (3.880, .35), (3.940, .47), (4.026, .575), (4.062, .612)]     # 窓の下の押さえ金の線
 SCREEN_UP = [(4.714, 0.0), (4.740, .25), (4.795, .40), (4.902, .53), (4.998, .592)]                    # 窓の上の押さえ金の線
 
-# ---- 前照灯（d, |y|）[写真] ---------------------------------------------------
-HEADLIGHT = [(2.524, 1.105), (2.524, 1.195), (2.579, 1.290), (2.716, 1.362), (2.873, 1.407), (3.024, 1.427), (3.141, 1.420), (3.197, 1.388),
-             (3.171, 1.330), (3.085, 1.262), (2.994, 1.180), (2.944, 1.085), (2.888, 1.005), (2.802, .966), (2.706, .958), (2.610, .982), (2.552, 1.035)]
-LAMPS = [(2.908, 1.335, .080), (2.827, 1.105, .060)]      # 灯の中心 (d, |y|) と半径。外側が大きい
+SCREEN_NO = [(4.483, -.469), (4.392, -.237), (4.544, -.227), (4.639, -.459)]     # 編成番号 (d, y)。前から見て左下から反時計回り [写真 P13]
+
+# ---- 前照灯 [写真] --------------------------------------------------------------
+LAMPS = [((3.100, 1.320, 2.131), .074), ((3.050, 1.121, 2.129), .050)]     # 灯の中心 (d, |y|, z) と半径。写真 5 枚の視線の交わり（ずれ 2 cm 以内）。外側が大きい
+LAMP_BACK = 3.260                                         # 灯室の奥の壁の d
+TAIL_Y = (1.030, 1.215)                                   # 後部標識灯（赤い LED 7 個 × 2 段）の |y| の範囲。カバーの後ろの縁のすぐ下
 
 # ---- 連結器カバー --------------------------------------------------------------
 COVER_LOW = [(.606, .975, .915), (.620, .872, .804), (.593, .721, .736), (.525, .532, .708), (.414, .253, .697), (.383, 0.0, .695)]   # 下側 (d, |y|, z)
@@ -90,7 +89,7 @@ E_HATCH_SLOTS = [(-2.789, -2.060, .872)]                   # ふたの上の細�
 E_HATCH_GRILLE = (-2.765, -2.345, .425, .600)              # ふたの下の格子
 E_SLOT, E_SQUARE = (-.120, .184, .990, 1.036, .022), (-.601, -.492, .890, 1.030, .030)
 E_MARKS = [(-2.516, -2.206, 1.337, 1.607), (-2.012, -1.677, 1.337, 1.607)]               # 扉のわきの破線の四角
-E_GRID, E_AC = (-1.383, -.999), (-.786, .084, 1.319)       # 屋根の灰色の波板、冷房（平らなふたの端、格子の端 2 つ）
+E_AC = (-.786, .084, 1.319)                                # 冷房（平らなふたの端、格子の端 2 つ）
 E_SHOULDER = (-.928, 1.407, 2.890, 4.085)                  # 屋根肩のボルト止めパネルの継ぎ目 3 本と下縁の高さ
 E_FLAT = [(.424, 1.038), (1.406, 2.014), (2.382, 2.997)]   # 平屋の窓
 E_FLAT_Z = (2.124, 2.753)
@@ -104,7 +103,25 @@ E_SKIRT_VENT = (2.287, 3.130, .448, .869)                  # 大扉の下の床�
 E_BLACK = (1.670, 1.890, 3.752, 3.978)                     # 黒い四角窓
 E_PIT = (1.390, 1.250, 3.970)                              # パンタグラフの落とし込み: 始まり、半幅、床の高さ [床は推]
 E_PANTA = 2.340                                            # パンタグラフの中心
-E_LID = (1.440, 2.800)                                     # 変圧器車の屋根の四角いふた
+E_WELL = (3.500, .570, .400, 3.230)                        # ケーブルの頭のくぼみ: 中心 b、上と底の半径、碍子の b。床は E_PIT と同じ高さ [推]
+E_LID = (1.375, 2.790, .820)                               # 3・7 号車の屋根の四角いふた: b の範囲、半幅
+E_PLATE = (2.790, .415)                                    # 屋根板の継ぎ目: 横の線の b、前後の線の |y|
+H_LIDS = [(1.490, 2.370, .455), (2.370, 3.535, .515)]      # 先頭車の後ろのふた 2 枚: b の範囲、半幅
+H_ANT = (2.805, 3.405, .135)                               # 検電アンテナのくぼみ: b の範囲、半幅
+
+# ---- 屋根のすべり止め塗装 [写真] ---------------------------------------------------
+# 上から写した実車の写真 3 枚で、冷房の角と車端の線からカメラを求め、塗装の縁を屋根の面に戻した（読みの散らばり 3〜5 cm）。
+# 前後の位置は真横の写真とも合う。b と |y| の範囲で書く
+STRIPE = (.250, .650)                                      # 全長に通る 2 本の帯 |y|
+E_BAR = (-1.390, -1.020)                                   # 冷房の内側の横帯 b
+E_TAB = (.700, .950)                                       # 横帯の外側の端から冷房のふたへ延びる短い帯 |y|
+E_WALK, E_YELLOW = (.660, .960), 3.130                     # 車端部の帯 |y|、黄色になる b
+H_WALK, H_YELLOW = (.745, .985), 3.230                     # 先頭車の後ろ
+L_WALK, L_TURN = (.870, 1.140), 2.950                      # 四角いふたのある車端は外側を通り、この b で内側（E_WALK の内側の端）へ曲がる
+ROOF_SOIL = (.50, 1.42, 1.56)                              # 使い込まれた屋根の汚れ: 濃さ、弱まり始める |y|、消える |y|。先頭車では横帯の前の縁から後ろ
+NOSE_BAR = (11.530, 11.894, 1.190)                         # 先頭部の後ろの横帯 d、外側の端 |y|
+NOSE_DUCT = [(10.860, 11.505, .900, 1.205),                # 先頭部の後ろの小さなダクト: 枠 (d0, d1, |y| の範囲)
+             (11.330, 11.500, .960, 1.165, 6), (11.095, 11.290, 1.030, 1.185, 5), (10.870, 11.050, 1.110, 1.195, 3)]     # 細い穴の列 3 段 (…, 本数)
 
 # ---- 窓 -------------------------------------------------------------------------
 WIN_UP_Z, WIN_LOW_Z, WIN_R = (3.128, 3.772), (1.311, 1.851), .115
@@ -113,8 +130,9 @@ _WG = [(7.506, 8.203, 0)] + [(8.676 + 2.328 * i, 10.535 + 2.328 * i, 1) for i in
 _WT = [(17.814, 18.423, 0), (15.849, 17.446, 1), (13.882, 15.479, 1), (11.910, 13.507, 1)]   # E453
 
 # ---- 屋根 -----------------------------------------------------------------------
-ROOF_Y, ROOF_PANEL_Y = 1.25, 1.30                          # 中央のカバーの半幅、屋根肩のパネルの上端
-LINES = [(3.862, 5.90), (4.213, 7.30)]                     # 側面を全長に通る細い横線 z と、先頭車で始まる d
+ROOF_Y, ROOF_PANEL_Y = 1.23, 1.28                          # 中央のカバーの縁の溝、屋根肩のパネルの上端
+ROOF_GUTTER = .020                                         # 縁の溝の幅
+LINES = [(3.862, 10.30), (4.213, 10.82)]                   # 側面を全長に通る細い横線 z と、先頭車で始まる d（斜面には無い [写真 P1・P2・P3・P13]）
 
 # ---- 室内 [推] --------------------------------------------------------------------
 Z_FLOOR_ENT = 1.28                                         # 出入り台・平屋の床
@@ -125,22 +143,22 @@ Z_FLOOR_UP, Z_FLOOR_LOW = 2.42, .56                        # 2 階・1 階の床
 #   eq 機器室・便所など  big 機器室の大扉（both 両側 / b 側だけの車端は a 側に通風口つき）
 #   flat3 平屋客室       flat1 窓 1 枚の部屋   panta パンタグラフ
 #   skirt 裾の小さなふた（key 鍵穴つき / low 低いふた）
-#   cable 特高圧ケーブルの頭 (0 なし / 長さ)
+#   cable 特高圧ケーブルの頭（円いくぼみの中。パンタグラフのある車端では落とし込みの中）
 # seats = (2 階, 1 階, 平屋) の列の並び。定員 [公]
 CARS = {
     1: dict(form="E453", head=True, num="E453-1{:02d}", seats=40 + 35, power=False, tyo=dict(skirt="low")),
     2: dict(form="E455-100", num="E455-1{:02d}", seats=64 + 14 + 55, power=True,
-            nii=dict(big="*", cable=0), tyo=dict(flat=3, cable=0)),
+            nii=dict(big="*"), tyo=dict(flat=3)),
     3: dict(form="E456-100", num="E456-1{:02d}", seats=64 + 55, power=True, cover=True,
-            nii=dict(big="*", cable=1.70), tyo=dict(vent="a", lid=True, cable=0)),
+            nii=dict(big="*", cable=True), tyo=dict(vent="a", lid=True)),
     4: dict(form="E458", num="E458-{:d}", seats=55 + 14 + 55, power=False, cover=True,
-            nii=dict(flat=3, cable=.60, skirt="key"), tyo=dict(panta=True, black="a", cable=.60, skirt="low")),
+            nii=dict(flat=3, cable=True, skirt="key"), tyo=dict(panta=True, black="a", cable=True, skirt="low")),
     5: dict(form="E459-200", num="E459-2{:02d}", seats=55 + 55, power=False, cover=True,
-            nii=dict(cable=1.70, skirt="low"), tyo=dict(flat=1, cable=.60, skirt="key")),
+            nii=dict(cable=True, skirt="low"), tyo=dict(flat=1, cable=True, skirt="key")),
     6: dict(form="E455", num="E455-{:d}", seats=55 + 12 + 55, power=True, cover=True,
-            nii=dict(big="*", cable=.60), tyo=dict(flat=3, panta=True, black="a", cable=.60)),
+            nii=dict(big="*", cable=True), tyo=dict(flat=3, panta=True, black="a", cable=True)),
     7: dict(form="E446", num="E446-{:d}", seats=36 + 55, power=True, green=True,
-            nii=dict(big="*", cable=0), tyo=dict(vent="a", lid=True, cable=.60)),
+            nii=dict(big="*"), tyo=dict(vent="a", lid=True, cable=True)),
     8: dict(form="E444", head=True, num="E444-{:d}", seats=18 + 25, power=False, green=True, tyo=dict(skirt="low", skirt_side="b")),
 }
 FREE = (1, 2, 3, 4)                                        # [推] 表示器に「自由席」と出す号車
@@ -175,8 +193,9 @@ def use(no):
     box = lambda f, q: (*_iv(f(q[0]), f(q[1])), *q[2:])
 
     win, doors, drips, leds, nosmoke, seams, hatches = [], [], [], [], [], [], []
-    slots, squares, marks, numbers, arches, grids, acs, shoulders = [], [], [], [], [], [], [], []
+    slots, squares, marks, numbers, arches, acs, shoulders = [], [], [], [], [], [], []
     big, vents, skirt, black, pits, panels = [], [], [], [], [], []
+    wells, walks, lids, bars = [], [], [], []              # ケーブルの頭のくぼみ、車端部のすべり止め（形, 色）、ふた、横帯
     for f, e, s in ends:
         doors.append((box(f, E_DOOR), box(f, E_DOOR_WIN)))
         drips.append(box(f, E_DRIP))
@@ -188,7 +207,7 @@ def use(no):
         squares.append(box(f, E_SQUARE))
         marks += [box(f, q) for q in E_MARKS]
         arches.append([(f(b), z) for b, z in E_ARCH][::s])
-        grids.append(_iv(f(E_GRID[0]), f(E_GRID[1])))
+        bars.append((f(E_BAR[0]), f(E_BAR[1]), f(E_AC[0] - .012)))
         acs.append(tuple(f(b) for b in E_AC))
         shoulders.append((f(E_SHOULDER[0]), f(E_SHOULDER[1]), None if e.get("panta") else f(E_SHOULDER[2]), f(B_END - .035)))
         n = e.get("flat", 0)
@@ -214,13 +233,23 @@ def use(no):
             black.append((box(f, E_BLACK), e["black"]))
         if e.get("panta"):
             pits.append((f(E_PIT[0]), f(B_END), s))
+        else:
+            b0, (y0, y1), by = E_AC[2] + .016, H_WALK if head else L_WALK if e.get("lid") else E_WALK, H_YELLOW if head else E_YELLOW
+            yy, end = E_WALK[0] if e.get("lid") else y0, B_END + .01
+            grey = [(b0, y0), (b0, y1), (by, y1), (by, yy)] + ([(L_TURN, yy), (L_TURN, y0)] if e.get("lid") else [])
+            walks += [([(f(b), y) for b, y in grey], "antislip"), ([(f(b), y) for b, y in ((by, yy), (by, y1), (end, y1), (end, yy))], "yellow_roof")]
+            if e.get("cable"):
+                wells.append((f, s))
+        if head:
+            lids += [(*_iv(f(a), f(b)), y, "seal_red") for a, b, y in H_LIDS]
+        elif e.get("lid"):
+            lids.append((*_iv(f(E_LID[0]), f(E_LID[1])), E_LID[2], "gap"))
     if head:
         doors[:0] = [(CREW_DOOR, CREW_WIN), (DOOR_F, DOOR_F_WIN)]
         drips[:0] = [(7.874, 8.492, 3.205), (9.074, 10.002, 3.262)]
         leds.insert(0, (8.688, 8.827, 3.024, 3.136, .012, "led_car", .013))
         nosmoke.insert(0, (8.934, 3.080))
         arches.insert(0, ARCH_F)
-        grids.insert(0, (11.530, 11.894))
         slots.insert(0, (4.257, 4.527, .985, 1.060, .034))
         squares.insert(0, (4.914, 5.027, .890, 1.030, .030))
         marks.insert(0, (10.170, 10.597, 1.330, 1.620))
@@ -243,9 +272,20 @@ def use(no):
         panels += [((17.095, 17.872, .335, 1.040, .020), "b", .60), ((17.900, 18.965, .335, 1.040, .020), "b", .60)]
     if no == 1:                                            # 1 階の窓の下の丸い点検ふた 4 枚 [写真]
         panels += [((a - (.06 if m else -.0), b + (.06 if m else .0), .390, 1.085, .130), "*", "screw") for a, b, m in _WT]
-    d = {0: grids[0][1], 1: grids[-1][0]}
-    g["ROOF_EDGE"] = (ROOF_LINE if head else grids[0][0] - .06, grids[-1][1] + .06)
-    g["ROOF_GROOVE"] = (d[0] + .02, d[1] - .02)
+    # 屋根の中央: 縁の溝は冷房のふたまで。すべり止めは横帯と 2 本の縦帯をつないだ 1 つの形（左半分。y = 0 は中心線）
+    a1, a2 = (None if head else bars[0][2]), bars[-1][2]
+    g["ROOF_EDGE"] = (ROOF_LINE if head else a1, a2)
+    (s0, s1), (t0, t1) = STRIPE, E_TAB
+    p0, p1, _ = bars[-1]
+    if head:
+        q0, q1, yb = NOSE_BAR
+        mid = [(q0, 0), (q0, yb), (q1, yb), (q1, s1)]
+    else:
+        q1, q0 = bars[0][:2]
+        mid = [(q0, 0), (q0, t0), (a1, t0), (a1, t1), (q1, t1), (q1, s1)]
+    mid += [(p0, s1), (p0, t1), (a2, t1), (a2, t0), (p1, t0), (p1, 0), (p0, 0), (p0, s0), (q1, s0), (q1, 0)]
+    g["ANTISLIP"] = [(mid, "antislip")] + walks
+    g["WELLS"], g["LIDS"] = wells, lids
     g["COVER"] = (4.80, 20.20) if c.get("cover") else None  # b 側の屋根肩のケーブルカバー（両端の箱の内側の端）
     g["NUMBER"] = (21.579, 22.085, 1.378, 1.443) if head else _iv_num(bd)
     # グリーン車のマーク、階の案内札
@@ -253,7 +293,7 @@ def use(no):
     g["FLOORS"] = {7: [(5.447, 5.620, 2.784, 2.920), (19.483, 19.657, 2.784, 2.920)], 8: [(10.089, 10.263, 2.815, 2.944), (20.184, 20.358, 2.815, 2.944)]}.get(no, [])
     g["GRILLES"] = [box(f, E_HATCH_GRILLE) for f, _e, _s in ends]
     g.update(DOORS=doors, DRIPS=drips, LEDS=leds, NOSMOKE=nosmoke, SEAMS=seams, HATCHES=hatches, SLOTS=slots, SQUARES=squares, MARKS=marks, ARCHES=arches,
-             GRIDS=grids, ACS=acs, SHOULDERS=shoulders, BIG=big, VENTS=vents, SKIRT=skirt, BLACK=black, PITS=pits, PANELS=panels)
+             ACS=acs, SHOULDERS=shoulders, BIG=big, VENTS=vents, SKIRT=skirt, BLACK=black, PITS=pits, PANELS=panels)
     sys.modules[__name__].__dict__.update(g)
     return c
 

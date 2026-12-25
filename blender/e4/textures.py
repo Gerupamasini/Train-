@@ -491,11 +491,11 @@ def _noise(h, w, cells, rng):
 def grime(sh):
     """塗装に掛ける灰色の画像（1 両分）。裾と台車まわり、妻面の近く、屋根が少し汚れ、扉と窓の縁に影がつく。
     横 = d / TEX_L、縦 = 屋根の中心からの弧長 / TEX_S (surf.Shell.tex と同じ)"""
-    from surf import ROWS, TEX_L, TEX_S
+    from surf import ROWS, TEX_L, TEX_M, TEX_S
     W, H = 4096, 4096 // ROWS
     rng = np.random.default_rng(440 + S.NO)
     d = (np.arange(W) + .5) / W * TEX_L
-    s = (np.arange(H) + .5) / H * TEX_S
+    s = np.abs(((np.arange(H) + .5) / H - TEX_M) / (1 - 2 * TEX_M)) * TEX_S          # 余白では中心線で折り返す
     i = np.clip(np.searchsorted(sh.d, d), 0, len(sh.d) - 1)
     z = np.stack([np.interp(s, sh.s[k], sh.G[k, :, 2]) for k in i], 1)
     y = np.stack([np.interp(s, sh.s[k], sh.G[k, :, 1]) for k in i], 1)
@@ -514,6 +514,14 @@ def grime(sh):
     for d0, d1, _s in S.PITS:                                # パンタグラフのまわりのすり粉
         a += .16 * np.clip(1.3 - np.abs(D - .5 * (d0 + d1)) / 1.8, 0, 1) * np.clip((z - 4.0) / .4, 0, 1) * (.4 + .8 * n1)
     a *= .75 * (1 - .65 * nose)
+    # 屋根は洗浄機が届かないので、全体が灰色に汚れている [写真]。前後に流れた濃淡をつける
+    k, y0, y1 = S.ROOF_SOIL
+    w = np.clip((y1 - y) / (y1 - y0), 0, 1) * (z > 3.6)
+    w = w * w * (3 - 2 * w)
+    if S.HEAD:
+        w = w * np.clip((D - S.NOSE_BAR[0]) / .012 + .5, 0, 1)
+    flow = _noise(H, W, (46, 7), rng)
+    soil = k * w * (.90 + .12 * flow + .08 * n1)
 
     def edge(x0, x1, z0, z1, r, w, k):
         """角の丸い四角の縁につく影"""
@@ -527,7 +535,7 @@ def grime(sh):
         if sides == "*":
             edge(x0, x1, z0, z1, r0, .024, .10)
     g = np.clip(1 - a, .55, 1.0)
-    return Image.fromarray(np.uint8(np.stack([g ** .92, g, g ** 1.12], -1) * 255))
+    return Image.fromarray(np.uint8(np.stack([g ** .92, g, g ** 1.12], -1) * (1 - soil)[..., None] * 255))
 
 
 def grime_atlas(shells):

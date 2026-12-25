@@ -49,6 +49,17 @@ button { font: inherit; color: inherit; }
   letter-spacing: 0.04em;
 }
 
+.topbar-links { display: flex; align-items: center; gap: 10px; }
+.sim-link {
+  padding: 3px 14px;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  color: var(--accent);
+  font-size: 0.9rem;
+  text-decoration: none;
+}
+.sim-link:hover { background: var(--accent); color: var(--accent-ink); }
+
 .repo-link {
   color: var(--muted);
   text-decoration: none;
