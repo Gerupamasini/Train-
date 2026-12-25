@@ -65,7 +65,7 @@ class Builder:
         us = np.unique(np.round(sh.uv(np.stack([df, df * 0], 1))[:, 0], 7))
         self.patch = Patch(us, vs, .010 * k)
         self.umin, self.umax = us[0], us[-1]
-        self.regions = []
+        self.regions, self.areas = [], []                      # 切り分け、屋根の塗り分け
         self.skin, self.glass, self.trim = Soup(), Soup(), Soup()
         self.loops = {}
 
@@ -158,12 +158,32 @@ class Builder:
             p[0, 1] = 0.0
             self.band.append(self.border(p, False))
 
+    def area(self, dy, mat):
+        """屋根の面の塗り分け。dy = (d, |y|) の多角形。中心線 (y = 0) に乗る辺には境目を引かない"""
+        p = self.sh.top(dy)
+        n = len(p)
+        on = [p[i, 1] < 1e-9 and p[(i + 1) % n, 1] < 1e-9 for i in range(n)]
+        k = on.index(True) + 1 if any(on) else 0
+        run = [p[k % n]]
+        for i in range(k, k + n):
+            if on[i % n]:
+                if len(run) > 1:
+                    self.border(np.array(run), False)
+                run = [p[(i + 1) % n]]
+            else:
+                run.append(p[(i + 1) % n])
+        if len(run) > 1:
+            self.border(np.array(run), False)
+        self.areas.append((self.clip(self.sh.uv(p)), mat))
+
     def paint(self, c):
         out = np.full(len(c), "white", dtype=object)
         for uv, m in zip(self.band, ("band", "blue")):
             v = np.interp(c[:, 0], uv[:, 0], uv[:, 1])
             v = np.where(c[:, 0] < uv[0, 0], 0.0, v)
             out[c[:, 1] > v] = m
+        for poly, m in self.areas:
+            out[inside(poly, c)] = m
         return out
 
     def split(self, loop):
@@ -216,9 +236,7 @@ class Builder:
 
     def windscreen(self):
         sh = self.sh
-        o = sh.top(spline(S.WINDSCREEN[:-5], .035)[:-1])
-        o2 = sh.top(spline(S.WINDSCREEN[-5:], .035))
-        out = np.vstack([o, o2])
+        out = sh.near(spline(SHAPE["screen"], .024))
         out[0, 1] = out[-1, 1] = 0.0
 
         def ins(w):
@@ -247,7 +265,7 @@ class Builder:
             for q in (keepA, keepB):
                 if q is not None and q[:, 1].max() > 1e-6:
                     self.patch.line(q, False)
-            self.regions.append((poly, ("within", fuv, "frit", .002)))
+            self.regions.append((poly, ("within", fuv, "pillar", .002)))
         # 窓の上下の押さえ金（細い継ぎ目とねじ）
         self.screws = []
         for ln in (S.SCREEN_LO, S.SCREEN_UP):
@@ -265,7 +283,7 @@ class Builder:
 
     def headlight(self):
         sh = self.sh
-        o = sh.top(spline(S.HEADLIGHT, .028, True))
+        o = sh.near(spline(SHAPE["lamp"], .024, True))
         g, c = sh.shift(o, .006), sh.shift(o, .020)
         self.loops["lamp"] = g
         self.groove(sh.shift(o, -.024), .0022, .003, closed=True)       # 枠の外周（灯より先に引く）
@@ -276,10 +294,10 @@ class Builder:
         sh.wall(self.skin, g, o, -.002, -.012, "gasket")
         sh.ring(self.skin, o, g, -.012, "gasket")
         # 灯室
-        b = sh.shift(o, .034)
-        A, B = sh.pos(g, -.008), sh.pos(b, -.21)
-        self.skin.quads(A, B, unit(sh.pos(c) - sh.pos(g)), None, "lamp_house", True)
-        self.fill(self.skin, B, sh.nor(b).mean(0), "lamp_house")
+        A = sh.pos(g, -.008)
+        B = A * [0, 1, 1] + [S.X_TIP - S.LAMP_BACK, 0, 0]                # まっすぐ後ろへ、垂直な奥の壁まで
+        self.skin.quads(A, B, unit((sh.pos(c) - sh.pos(g)) * [0, 1, 1]), None, "lamp_house", True)
+        self.fill(self.skin, B, [1, 0, 0], "lamp_house")
 
     # ---- 側面 ----------------------------------------------------------------------
     def rr(self, x0, x1, z0, z1, r, n=6, step=.10):
@@ -376,7 +394,7 @@ class Builder:
         for x0, x1, z1, z0 in S.STEPS if S.HEAD else ():
             q = round_corners([(x0, z1), (x1, z1), (x1 - .13, z0), (x0 + .13, z0)], .015, 3)
             self.box_hole(sh.side(q), .11, "alu", "under_dark")
-        # 側面を全長に通る細い横線（先頭車では、屋根のふくらみに消えるところまで）
+        # 側面を全長に通る細い横線（先頭車では、斜面の手前まで）
         for z, start in S.LINES:
             d = np.linspace(start if S.HEAD else S.D0 + .01, S.D_END - .01, 60 if S.HEAD else 26)
             self.groove(sh.side(np.stack([d, d * 0 + z], 1)), .0045, .003, "seam")
@@ -417,58 +435,106 @@ class Builder:
             self.region(np.vstack([q, [(d1, 1.0), (d0, 1.0)]]), what)
 
     def roof(self):
-        """屋根: 中央のカバーの縁の線、灰色の波板の区画、冷房の開口、パンタグラフの落とし込み"""
+        """屋根: すべり止め塗装、縁の溝、冷房の開口、ふたと屋根板の継ぎ目、ケーブルの頭のくぼみ、パンタグラフの落とし込み"""
         sh = self.sh
-        dg = lambda a, b, s=.5: np.linspace(a, b, max(3, int((b - a) / s) + 1))
-        y = S.ROOF_Y
-        d = dg(*S.ROOF_EDGE)
-        self.groove(sh.top(np.stack([d, d * 0 + y], 1)), .008, .012)
-        # 中央の浅い溝
-        self.channel(dg(*S.ROOF_GROOVE), .10, .016, "roof_grey")
-        for a, b in S.GRIDS:
-            p = sh.top([(a, 0), (a, .6), (a, y - .012), (b, y - .012), (b, .6), (b, 0)])
-            self.region(p, ("mat", "roof_grey", .012), False)
-            for u, v in ((p[:3], p[3:][::-1]), (p[3:], p[:3][::-1])):
-                sh.wall(self.skin, u, v, 0, -.012, "roof_grey", False)
+        ln = lambda *p: sh.top(resample(np.array(p, float), .5))
+        for poly, mat in S.ANTISLIP:
+            self.area(poly, mat)
+        a, b = S.ROOF_EDGE
+        self.groove(ln((a, S.ROOF_Y), (b, S.ROOF_Y)), S.ROOF_GUTTER, .014)
         for a0, a1, a2 in S.ACS:
-            g = .02 if a1 > a0 else -.02
-            for (d0, d1), what in (((a0, a1), "paint"), ((a1 + g, a2), "void")):
-                yp = S.ROOF_PANEL_Y - .02
-                p = sh.top([(d0, 0), (d0, .45), (d0, .9), (d0, yp), (d1, yp), (d1, .9), (d1, .45), (d1, 0)])
-                if what == "paint":
-                    self.groove(p, .010, .015, ends=(0.0, 0.0))
-                else:
-                    self.region(p, "void", False)
-                    q = sh.pos(p, -.16)
-                    self.skin.quads(sh.pos(p), q, unit(np.array([sh.pos(p[[1, 2, 5, 6]]).mean(0)]) - sh.pos(p)) * [1, 1, 0], None, "roof_grey")
-                    self.skin.quads(q[:4], q[:3:-1], [0, 0, 1], None, "roof_grey")       # 底
+            self.aircon(a0, a1, a2)
         for d0, d1, s in S.PITS:
-            _b, yp, zf = S.E_PIT
-            g = np.linspace(0, yp, 6)
-            in_, out = sh.top(np.stack([g * 0 + d0, g], 1)), sh.top(np.stack([g * 0 + d1, g], 1))
-            self.region(np.vstack([in_, out[::-1]]), "void", False)
-            e = sh.top(np.stack([np.linspace(d0, d1, 5), np.full(5, yp)], 1))
-            low = lambda P: np.c_[P[:, :2], np.full(len(P), zf)]
-            self.skin.quads(sh.pos(e), low(sh.pos(e)), [0, -1, 0], None, "end_white")
-            self.skin.quads(sh.pos(in_), low(sh.pos(in_)), [-s, 0, 0], None, "end_white")
-            x0, x1 = S.X_TIP - d0, S.X_TIP - d1
-            self.skin.quads(np.array([(x0, 0, zf), (x0, yp, zf)]), np.array([(x1, 0, zf), (x1, yp, zf)]), [0, 0, 1], None, "roof_grey")
+            self.pit(d0, d1, s)
+        for f, s in S.WELLS:
+            self.well(f, s)
+        for d0, d1, y, mat in S.LIDS:
+            self.groove(ln((d0, 0), (d0, y), (d1, y), (d1, 0)), .016 if mat == "seal_red" else .010, .006, mat, ends=(0.0, 0.0))
+        for f, e, _s in S.ENDS:
+            if e.get("panta"):
+                continue
+            b, y = S.E_PLATE
+            top = S.ROOF_PANEL_Y - .002
+            if S.HEAD:                                         # ふたの外側だけ
+                self.groove(ln((f(b), S.H_LIDS[1][2] + .02), (f(b), top)), .004, .004, "seam")
+            elif not e.get("lid"):
+                sg = np.sign(f(1) - f(0))
+                self.groove(ln((f(b), 0), (f(b), top)), .004, .004, "seam", ends=(0.0, None))
+                self.groove(ln((f(S.E_AC[2] + .02), y), (f(b) - .004 * sg, y)), .007, .004)
+                if not e.get("cable"):                         # 中央の合わせ目
+                    self.area([(f(b) + .003 * sg, 0), (f(b) + .003 * sg, .003), (f(S.B_END), .003), (f(S.B_END), 0)], "gap")
+        if S.HEAD:
+            d0, d1, y0, y1 = S.NOSE_DUCT[0]
+            self.groove(ln((d1, y0), (d0, y0), (d0, y1)), .005, .004, "seam")
+            for d0, d1, y0, y1, n in S.NOSE_DUCT[1:]:
+                w = (y1 - y0) / (n - .55)
+                for k in range(n):
+                    u = y0 + w * k
+                    self.box_hole(sh.top([(d0, u), (d1, u), (d1, u + .45 * w), (d0, u + .45 * w)]), .030, "gap")
+            d0, d1, y = S.H_ANT
+            f = S.ENDS[-1][0]
+            self.sink([(f(d0), y), (f(d1), y)], .060, "gap", "antenna_pit")
 
-    def channel(self, d, y, depth, mat):
+    def sink(self, dy, depth, mat, floor):
+        """中心線をまたぐ四角いくぼみ。dy = 外側の辺の両端 (d, y)"""
         sh = self.sh
-        a = np.stack([d, d * 0], 1)
-        b, c = sh.top(np.stack([d, d * 0 + y], 1)), sh.top(np.stack([d, d * 0 + y + .03], 1))
-        for q in (b, c):
-            self.border(q, False)
-        full = np.vstack([a, c[::-1]])
-        self.border(np.vstack([a[:1], c[:1]]), False)
-        self.border(np.vstack([a[-1:], c[-1:]]), False)
-        self.regions.append((self.clip(sh.uv(full)), "void"))
-        sh.ring(self.skin, a, b, -depth, mat, False)
-        nb = unit(sh.nor(b) + [0, -.5, 0])
-        self.skin.quads(sh.pos(b, -depth), sh.pos(c), nb, sh.tex(b), mat)
-        for k in (0, -1):
-            self.skin.quads(sh.pos(np.vstack([a[k], c[k]])), sh.pos(np.vstack([a[k], c[k]]), -depth), [1 if k else -1, 0, 0], None, mat)
+        (d0, y), (d1, _) = dy
+        p = sh.top(np.vstack([[(d0, 0)], resample(np.array([(d0, y), (d1, y)]), .3), [(d1, 0)]]))
+        self.region(p, "void", False)
+        P, Q = sh.pos(p), sh.pos(p, -depth)
+        c = np.array([.5 * (P[0, 0] + P[-1, 0]), 0, P[:, 2].mean()])
+        for i in range(len(P) - 1):
+            m = .5 * (P[i] + P[i + 1])
+            t = unit(np.cross(P[i + 1] - P[i], [0, 0, 1.0]))
+            self.skin.quads(P[i:i + 2], Q[i:i + 2], t * np.sign((c - m) @ t), None, mat)
+        self.skin.polygon(Q, [0, 0, 1], None, floor)
+
+    def aircon(self, a0, a1, a2):
+        """冷房: ステンレスの平らなふたと、格子の開口（格子は details.roof）"""
+        sh = self.sh
+        g = .02 if a1 > a0 else -.02
+        yp = S.ROOF_PANEL_Y - .02
+        ring = lambda d0, d1: sh.top([(d0, 0), (d0, .45), (d0, .9), (d0, yp), (d1, yp), (d1, .9), (d1, .45), (d1, 0)])
+        p = ring(a0, a1)
+        self.region(p, ("mat", "ac_cover", 0.0), False)
+        self.groove(p, .012, .015, ends=(0.0, 0.0))
+        p = ring(a1 + g, a2)
+        self.region(p, "void", False)
+        q = sh.pos(p, -.16)
+        self.skin.quads(sh.pos(p), q, unit(np.array([sh.pos(p[[1, 2, 5, 6]]).mean(0)]) - sh.pos(p)) * [1, 1, 0], None, "ac_frame")
+        self.skin.quads(q[:4], q[:3:-1], [0, 0, 1], None, "under_dark")       # 底
+
+    def pit(self, d0, d1, s):
+        """パンタグラフの落とし込み"""
+        sh = self.sh
+        _b, yp, zf = S.E_PIT
+        g = np.linspace(0, yp, 6)
+        in_, out = sh.top(np.stack([g * 0 + d0, g], 1)), sh.top(np.stack([g * 0 + d1, g], 1))
+        self.region(np.vstack([in_, out[::-1]]), "void", False)
+        e = sh.top(np.stack([np.linspace(d0, d1, 5), np.full(5, yp)], 1))
+        low = lambda P: np.c_[P[:, :2], np.full(len(P), zf)]
+        self.skin.quads(sh.pos(e), low(sh.pos(e)), [0, -1, 0], None, "pit")
+        self.skin.quads(sh.pos(in_), low(sh.pos(in_)), [-s, 0, 0], None, "pit")
+        x0, x1 = S.X_TIP - d0, S.X_TIP - d1
+        self.skin.quads(np.array([(x0, 0, zf), (x0, yp, zf)]), np.array([(x1, 0, zf), (x1, yp, zf)]), [0, 0, 1], None, "pit")
+
+    def well(self, f, s):
+        """ケーブルの頭の円いくぼみ（すり鉢形。車端の側は開いている）"""
+        sh = self.sh
+        bc, r0, r1, _b = S.E_WELL
+        zf, n = S.E_PIT[2], 10 if self.lite else 22
+
+        def arc(r):
+            a = np.linspace(-np.pi / 2, np.arcsin(min((S.B_END - bc) / r, 1.0)), n)
+            return np.stack([bc + r * np.sin(a), r * np.cos(a)], 1)
+        A, B = arc(r0), arc(r1)
+        A[0, 1] = B[0, 1] = 0.0
+        p = sh.top([(f(b), y) for b, y in A])
+        self.region(np.vstack([p, [(f(S.B_END), 0.0)]]), "void", False)
+        P, Q = sh.pos(p), np.array([(S.X_TIP - f(b), y, zf) for b, y in B])
+        c = np.array([S.X_TIP - f(bc), 0, 0])
+        self.skin.quads(P, Q, unit((c - P) * [1, 1, 0] + [0, 0, .35]), None, "pit")
+        self.skin.polygon(np.vstack([Q, [(S.X_TIP - f(S.B_END), 0, zf)]]), [0, 0, 1], None, "pit")
 
     # ---- まとめ --------------------------------------------------------------------
     def build(self):

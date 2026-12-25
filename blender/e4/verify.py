@@ -199,13 +199,13 @@ def section_d(d):
 
 
 def fitted():
-    """外板に部品が重なっている所 [(d0, d1, z0, z1)]: 扉、大扉、通風口、床下の羽根、屋根のふた・冷房・溝・ケーブルカバー"""
+    """外板に部品が重なっている所 [(d0, d1, z0, z1)]: 扉、大扉、通風口、床下の羽根、冷房・パンタグラフとケーブルの頭のくぼみ・ケーブルカバー"""
     r = [(b[0] - .12, b[1] + .12, b[2] - .12, b[3] + .12) for b, _w in S.DOORS]
     r += [(b[0] - .05, b[1] + .05, b[2] - .05, b[3] + .05) for b, *_x in S.VENTS + S.SKIRT] + [(q[0] - .05, q[1] + .05, q[2] - .05, q[3] + .05) for q in S.GRILLES]
     if S.HEAD:
         r += [(min(p[0] for p in q) - .05, max(p[0] for p in q) + .05, min(p[1] for p in q) - .05, max(p[1] for p in q) + .05) for q in S.LOUVERS]
-    r += [(min(a) - .05, max(a) + .05, 4.2, 5) for a in S.ACS] + [(a - .05, b + .05, 4.2, 5) for a, b in S.GRIDS] + [(S.ROOF_GROOVE[0], S.ROOF_GROOVE[1], 4.44, 5)]
-    r += [(min(f(1.40), f(2.85)), max(f(1.40), f(2.85)), 4.2, 5) for f, _e, _s in S.ENDS] + [(min(a, b) - .05, max(a, b) + .05, 3.9, 5) for a, b, _s in S.PITS]
+    r += [(min(a) - .05, max(a) + .05, 4.2, 5) for a in S.ACS] + [(min(a, b) - .05, max(a, b) + .05, 3.9, 5) for a, b, _s in S.PITS]
+    r += [(*sorted((f(S.E_WELL[0] - S.E_WELL[1] - .02), f(S.B_END))), 3.9, 5) for f, _s in S.WELLS]
     return r + ([(S.COVER[0] - .8, S.COVER[1] + .8, 4.1, 5)] if S.COVER else [])
 
 

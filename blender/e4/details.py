@@ -76,18 +76,17 @@ def tube(soup, pts, r, mat, seg=8, caps=True):
             soup.add(np.stack([np.repeat(p[i][None], seg, 0), P[i, :-1], P[i, 1:]], 1), t[i] * s, None, mat)
 
 
-def lathe(soup, c, axis, prof, mat, seg=28, flip=False):
-    """回転体: prof [(半径, 軸方向の位置)]"""
+def lathe(soup, c, axis, prof, mat, seg=28):
+    """回転体: prof [(半径, 軸方向の位置)]。面の表は、線の進む向きの右側（外側を後ろから前へ、内側を前から後ろへたどる）"""
     c, w = np.asarray(c, float), unit(axis)
     a = unit(np.cross(w, [0.2, 0.1, 1.0]))
     b = np.cross(w, a)
     th = np.linspace(0, 2 * np.pi, seg + 1)
     d = np.cos(th)[:, None] * a + np.sin(th)[:, None] * b
     pr = np.asarray(prof, float)
-    s = -1.0 if flip else 1.0
     for (r0, a0), (r1, a1) in zip(pr[:-1], pr[1:]):
         n2 = np.array([a1 - a0, -(r1 - r0)])
-        n2 = n2 / max(np.linalg.norm(n2), 1e-12) * s
+        n2 = n2 / max(np.linalg.norm(n2), 1e-12)
         soup.quads(c + d * r0 + w * a0, c + d * r1 + w * a1, d * n2[0] + w * n2[1], None, mat)
 
 
@@ -95,26 +94,31 @@ def lathe(soup, c, axis, prof, mat, seg=28, flip=False):
 def lamps(sh, soup):
     """透明なカバーの奥の灯: 大小の丸い前照灯と、上側の赤い尾灯 LED"""
     fwd = unit(np.array([1.0, 0.05, 0.02]))
-    for (d, y, r), dep in zip(S.LAMPS, (.110, .100)):
-        pt = sh.top([(d, y)])
-        c = sh.pos(pt)[0] - sh.nor(pt)[0] * dep
-        lathe(soup, c, fwd, [(r * .90, -.11), (r * 1.02, .000), (r * 1.10, .010), (r * 1.10, .018), (r * 1.0, .022)], "lamp_bezel", 32)
-        lathe(soup, c, fwd, [(r * 1.0, .022), (r * .90, .000), (r * .62, -.045), (r * .30, -.070), (0.0, -.074)], "reflector", 32, flip=True)
+    for ((d, y, z), r), refl in zip(S.LAMPS, ("reflector", "reflector_w")):
+        c = np.array([X(d), y, z])
+        lathe(soup, c, fwd, [(r * .90, -.070), (r * 1.02, .000), (r * 1.10, .010), (r * 1.10, .018), (r * 1.0, .022)], "lamp_bezel", 32)
+        # 反射鏡: 放物面。写真で輪に見える段を 1 つ入れる
+        bowl = [(q, -.066 + .078 * q * q) for q in (.90, .80, .70, .58, .44, .30, .0)]
+        lathe(soup, c, fwd, [(r * 1.0, .022), (r * .93, .010)] + [(r * q, h - (.007 if q < .6 else 0)) for q, h in bowl], refl, 40)
         a = np.linspace(0, math.pi / 2, 7)
-        lathe(soup, c, fwd, [(r * .36 * math.cos(q), -.066 + .030 * math.sin(q)) for q in a], "lens", 24)
-        # 灯の受け板
-        side = unit(np.cross(UP, fwd))
-        box(soup, c - fwd * .075, [fwd, side, np.cross(fwd, side)], (.010, r * 1.30, r * 1.22), "lamp_house", .006)
-    for k in range(9):
-        q = sh.top([(3.085 - .004 * k, 1.300 - .022 * k)])
-        c = sh.pos(q)[0] - sh.nor(q)[0] * .030
-        disc(soup, c, unit(fwd + [0, .1, .35]), .0085, "tail", 10, .004, .004)
-    q = sh.top([(3.085, 1.320), (3.040, 1.100)])
-    a = sh.pos(q) - sh.nor(q) * .040
-    e = unit(a[1] - a[0])
-    n = unit(fwd + [0, .1, .35])
-    n = unit(n - e * (n @ e))
-    box(soup, a.mean(0) - n * .008, [e, n, np.cross(e, n)], (.115, .006, .020), "desk_dark", .003)
+        lathe(soup, c, fwd, [(r * .36 * math.cos(q), -.058 + .030 * math.sin(q)) for q in a], "lens", 24)
+    # 後部標識灯: 後ろの縁に沿った黒い台と、2 段の LED
+    P = np.array(body.SHAPE["lamp"])
+    rear = P[P[:, 0] > np.interp(P[:, 1], *zip(*sorted((p[1], p[0]) for p in ((2.75, .95), (2.95, 1.45)))))]
+    rear = rear[np.argsort(rear[:, 1])]
+    y = np.linspace(*S.TAIL_Y, 7)
+    d = np.interp(y, rear[:, 1], rear[:, 0])
+    rows = []
+    for k in range(2):
+        q = sh.top(np.stack([d - .036 - .024 * k, y], 1))
+        rows.append(sh.pos(q, -.026))
+        for p, n in zip(rows[-1], sh.nor(q)):
+            disc(soup, p, unit(fwd + .6 * n), .0085, "tail", 10, .004, .004)
+    a, b = rows
+    e = unit(a[-1] - a[0])
+    u = unit((b - a).mean(0) - e * ((b - a).mean(0) @ e))
+    n = np.cross(e, u) * np.sign(np.cross(e, u)[2])
+    box(soup, .25 * (a[0] + a[-1] + b[0] + b[-1]) - n * .012, [e, u, n], (.5 * np.linalg.norm(a[-1] - a[0]) + .018, .028, .007), "desk_dark", .003)
 
 
 def wiper(sh, soup):
@@ -477,41 +481,44 @@ def roof(sh, soup):
             if y[k] > 1e-6:
                 t = unit(np.cross(n[k], [1.0, 0, 0])) * (1 if np.cross(n[k], [1.0, 0, 0])[1] * s > 0 else -1)
                 soup.quads(np.array([a[k] + n[k] * h0, b[k] + n[k] * h0]), np.array([a[k] + n[k] * h1, b[k] + n[k] * h1]), t, None, mat)
-    # 波板: 前後方向の細い山
-    for a, b in S.GRIDS:
-        for y in np.arange(.02, S.ROOF_Y - .04, .048):
-            slab(a + .012, b - .012, y, y + .024, -.013, -.003, "roof_grey", 2)
-    # 冷房: 3 段の角穴と、外側の網 2 枚
+    # 冷房の格子 [写真]: 中央は前後方向の柱で 4 つに分かれた細い横羽根、両わきは粗い縦の格子（前後 2 列）
     ye = S.ROOF_PANEL_Y - .025
-    rows = [0.0, .27, .52, .75, .955]
     for _a0, a1, a2 in S.ACS:
         a, b = (a1 + .02, a2) if a2 > a1 else (a2, a1 - .02)
-        for y in rows:
-            slab(a, b, max(y - .022, 0), y + .022, -.03, -.002, "white", 3)
-        n = 10
-        for k in range(n + 1):
-            d = a + (b - a - .03) * k / n
-            slab(d, d + .030, 0, rows[-1], -.03, -.003, "white", 8)
-        for k in (0, 5, 10):
-            d = a + (b - a - .03) * k / n
-            slab(d, d + .030, rows[-1], ye, -.03, -.003, "white", 4)
-        for d in np.arange(a + .04, b - .03, .030):
-            slab(d, d + .013, rows[-1] + .02, ye - .02, -.022, -.010, "grille", 3)
+        a, b = a + .004, b - .004
+        for y0, y1 in ((0, .032), (.335, .365), (.680, .715), (.735, .780), (ye - .040, ye)):
+            slab(a, b, y0, y1, -.030, -.001, "ac_frame", 2)
+        for d0, d1 in ((a, a + .030), (b - .030, b)):
+            slab(d0, d1, 0, ye, -.030, -.002, "ac_frame", 8)
+        n = 13
+        for y0, y1 in ((.032, .335), (.365, .680)):
+            for k in range(n):
+                d = a + .046 + (b - a - .092) * k / (n - 1)
+                slab(d - .022, d + .022, y0, y1, -.024, -.012, "grille", 2)
+        m = .5 * (a + b)
+        slab(m - .022, m + .022, .780, ye - .040, -.030, -.004, "ac_frame", 3)
+        for y in np.linspace(.780, ye - .040, 9)[1:-1]:
+            slab(a + .030, b - .030, y - .008, y + .008, -.030, -.006, "ac_frame", 2)
     for f, e, _s in S.ENDS:
-        rng = lambda a, b: (min(f(a), f(b)), max(f(a), f(b)))
-        if S.HEAD:                                             # 後ろの点検ふたと、その後ろの黒い手すり
-            slab(*rng(1.481, 2.351), 0, .84, 0, .010, "white", 6)
-            for u in (1.521, 2.310):
-                for y in (.10, .40, .70):
-                    bolts(sh, soup, sh.top([(f(u), y)]), .008, "bolt", .013)
-            q = sh.top([(f(2.756), .92), (f(2.756), .92), (f(3.424), .92), (f(3.424), .92)])
+        if S.HEAD:                                             # 検電アンテナ: くぼみの中央を前後に通る棒
+            d0, d1, _y = S.H_ANT
+            q = sh.top([(f(d0 + .05), 0), (f(d0 + .09), 0), (f(d1 - .09), 0), (f(d1 - .05), 0)])
             P, N = sh.pos(q), sh.nor(q)
-            tube(soup, P + N * np.array([0, .035, .035, 0])[:, None], .010, "black_plastic", 8)
-        elif e.get("lid"):                                     # 変圧器車の四角いふた
-            slab(*rng(*S.E_LID), 0, 1.20, 0, .012, "white", 6)
-            for u in (S.E_LID[0] + .05, S.E_LID[1] - .05):
-                for y in (.12, .45, .80, 1.12):
-                    bolts(sh, soup, sh.top([(f(u), y)]), .008, "bolt", .015, 6)
+            P[:, 1] = 0
+            tube(soup, P + N * np.array([-.055, .030, .030, -.055])[:, None], .013, "insulator", 10)
+            for (b0, b1, w), us, ys in ((S.H_LIDS[0], 3, (.09, .36)), (S.H_LIDS[1], 4, (.30, .44))):
+                for u in np.linspace(b0 + .10, b1 - .10, us):
+                    for y in ys:
+                        bolts(sh, soup, sh.top([(f(u), y)]), .008, "bolt", .004)
+        elif e.get("lid"):                                     # 四角いふたのねじ
+            b0, b1, w = S.E_LID
+            q = [(f(b0 + .05 + (b1 - b0 - .1) * k / 6), w - .045) for k in range(7)] + [(f(u), y) for u in (b0 + .05, b1 - .05) for y in (.10, .34, .58)]
+            for p in q:
+                bolts(sh, soup, sh.top([p]), .007, "bolt", .004, 6)
+        elif not e.get("panta"):                               # 屋根板の継ぎ目のねじ
+            b, y = S.E_PLATE
+            for p in [(b - .03, v) for v in (.10, .30, .55, 1.05)] + [(b - .20 - .32 * k, y + .03) for k in range(4)]:
+                bolts(sh, soup, sh.top([(f(p[0]), p[1])]), .007, "bolt", .004, 6)
 
 
 # ---- 連結面 ----------------------------------------------------------------------
@@ -529,23 +536,30 @@ GANG = (.375, 1.285, 3.235)                                # 貫通口の半幅�
 GANG_OUT, GANG_D = .20, .188                              # 幌の幅と張り出し（連結した状態。連結面は車体の端から .20）
 
 
-def end(sh, soup, full, pit):
-    """東京方を向いた車端の部品。pit = パンタグラフの落とし込みで妻板の上を切る"""
+def end(sh, soup, full, cut):
+    """東京方を向いた車端の部品。cut = 屋根のくぼみに合わせて妻板の上を切る形（"" なし、"Pantograph" 落とし込み、"Cable" 円いくぼみ）"""
+    pit = cut == "Pantograph"
     xe = X(S.D_END)
     z0 = 1.115
     o = outline(sh, .012, z0)
     hw, g0, g1 = GANG
     # 妻板（貫通口を抜いた半分）
-    top = o
-    if pit:
-        yp, zp = S.E_PIT[1], S.E_PIT[2] + .06
+    top, yp = o, -1
+    if cut:
+        if pit:
+            yp, zp = S.E_PIT[1], S.E_PIT[2] + .06
+            low = [(0, zp), (yp, zp)]
+        else:
+            bc, r0, r1, _b = S.E_WELL
+            yp, yb = [math.sqrt(r * r - (S.B_END - bc) ** 2) for r in (r0, r1)]
+            low = [(0, S.E_PIT[2]), (yb, S.E_PIT[2])]
         k = o[:, 0] > yp
-        top = np.vstack([[(0, zp), (yp, zp), (yp, np.interp(yp, o[:np.argmax(k) + 1, 0], o[:np.argmax(k) + 1, 1]))], o[k]])
+        top = np.vstack([low + [(yp, np.interp(yp, o[:np.argmax(k) + 1, 0], o[:np.argmax(k) + 1, 1]))], o[k]])
     path = np.vstack([top, [(o[-1, 0], z0), (0, z0), (0, g0), (hw, g0), (hw, g1), (0, g1)]])
     soup.polygon(np.c_[np.full(len(path), xe + .012), path], [-1, 0, 0], None, "end_white")
     r0, r1 = outline(sh, 0, z0), outline(sh, .012, z0)
     m = min(len(r0), len(r1))
-    k = r0[:m, 0] > (S.E_PIT[1] if pit else -1)
+    k = r0[:m, 0] > yp
     soup.quads(np.c_[np.full(k.sum(), xe), r0[:m][k]], np.c_[np.full(k.sum(), xe + .012), r1[:m][k]], [-1, 0, 0], None, "end_white")
     f = lambda y, z, h=0.0: np.array([xe + .012 - h, y, z])
     ax = np.eye(3)
@@ -553,11 +567,11 @@ def end(sh, soup, full, pit):
     ln = lambda s, y0, z0_, y1, z1_, w=.0035: s.quads(np.array([f(y0 - (w if y0 == y1 else 0), z0_ - (0 if y0 == y1 else w), .001), f(y1 - (w if y0 == y1 else 0), z1_ - (0 if y0 == y1 else w), .001)]),
                                                       np.array([f(y0 + (w if y0 == y1 else 0), z0_ + (0 if y0 == y1 else w), .001), f(y1 + (w if y0 == y1 else 0), z1_ + (0 if y0 == y1 else w), .001)]), [-1, 0, 0], None, "gap")
     ln(soup, 0, 3.700, 1.62, 3.700)
-    ln(soup, .50, 3.700, .50, 3.95 if pit else 4.40)
-    yq = np.linspace(0, 1.02, 14)
+    ln(soup, .50, 3.700, .50, 3.95 if pit else 4.18 if cut else 4.40)
+    yq = np.linspace(yp if cut and not pit else 0, 1.02, 14)
     zt = np.full(14, zp) if pit else np.interp(yq, o[:, 0], o[:, 1])
     soup.quads(np.c_[np.full(14, xe + .010), yq, zt - .004], np.c_[np.full(14, xe + .010), yq, zt - .055], [-1, 0, 0], None, "yellow")
-    for y, z in [(.50, 3.80), (.50, 3.95)] + ([] if pit else [(.50, 4.12), (.50, 4.30)]) + [(y, 3.725) for y in (.18, .62, .95, 1.3)]:
+    for y, z in [(.50, 3.80), (.50, 3.95)] + ([] if pit else [(.50, 4.12)] if cut else [(.50, 4.12), (.50, 4.30)]) + [(y, 3.725) for y in (.18, .62, .95, 1.3)]:
         disc(soup, f(y, z), [-1, 0, 0], .011, "bolt", 8, .006, .002)
     # 貫通口: ゴムの幌、枠、奥の扉
     ring = lambda off, r, n=8: (lambda q: q[q[:, 0] >= -1e-9])(rrect(-hw - off, hw + off, g0 - off, g1 + off, r, n))
@@ -756,6 +770,15 @@ def decals(sh, variant):
             logo(sh, s, S.VARIANTS[variant]["logo"], right)
             put("jr", 8.565, 8.733, 1.350, 1.433)
             put("unit", 8.089, 8.269, 2.452, 2.570, off=-.0225)      # 乗務員扉の窓の下寄り
+            if right:                                          # 前面窓の編成番号（助士席側の上）
+                g = np.linspace(0, 1, 5)
+                a, b, c, e = np.array(S.SCREEN_NO)
+                u0, v0, u1, v1 = T.rect_uv("unit")
+                (P0, N, t0), (P1, _n, t1) = [(sh.pos(q, .0015) * [1, -1, 1], sh.nor(q) * [1, -1, 1], np.stack([u0 + (u1 - u0) * g, g * 0 + v], 1))
+                                             for q, v in ((sh.top((p + (r - p) * g[:, None]) * [1, -1]), v) for p, r, v in ((a, b, v0), (e, c, v1)))]
+                i, j = np.arange(4), np.arange(1, 5)
+                for A, B, C, ta, tb, tc in ((P0[i], P0[j], P1[j], t0[i], t0[j], t1[j]), (P0[i], P1[j], P1[i], t0[i], t1[j], t1[i])):
+                    s.add(np.stack([A, B, C], 1), np.stack([N[i], N[j], N[j]], 1), np.stack([ta, tb, tc], 1), "mark")
             for d in (7.027, 18.158):
                 put("jack", d - .045, d + .045, .60, .667)
     return s
@@ -792,9 +815,9 @@ def build(bl_, br_, variant):
     return out
 
 
-def end_gear(sh, pit):
+def end_gear(sh, cut):
     """車端の部品。原点は車体の端の中心・レール上面で、-X を向く"""
     half, full = Soup(), Soup()
-    end(sh, half, full, pit)
+    end(sh, half, full, cut)
     plates(full)
     return half.merge(half.mirrored()).merge(full).moved([-X(S.D_END), 0, 0])

@@ -10,6 +10,7 @@ import spec as S
 
 SMEAN = 6.6                                   # v の全長（後ろの半断面の弧長とほぼ同じ）
 ROWS, TEX_L, TEX_S = 8, 25.8, 7.0             # 汚れの画像: 1 両 1 行、横 = 車長、縦 = 屋根の中心からの弧長
+TEX_M = .03                                   # 行の上下の余白の割合（縮小表示で隣の車両の色がにじまないように）
 _NEAR = 1.5                                   # ここまでは sqrt(d) の間隔
 
 
@@ -94,7 +95,7 @@ class Shell:
 
     def tex(self, pt):
         """汚れの画像の UV: 横 = 車長、縦 = 屋根の中心からの弧長"""
-        return np.stack([np.asarray(pt)[..., 0] / TEX_L, 1 - (self.row + np.minimum(self.arc(pt) / TEX_S, .995)) / ROWS], -1)
+        return np.stack([np.asarray(pt)[..., 0] / TEX_L, 1 - (self.row + TEX_M + (1 - 2 * TEX_M) * np.minimum(self.arc(pt) / TEX_S, 1)) / ROWS], -1)
 
     # ---- 3D の点から q を求める ----------------------------------------------------
     def _row(self, d):
