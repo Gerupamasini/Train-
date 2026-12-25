@@ -235,6 +235,20 @@ export class TrainView {
     });
   }
 
+  /** 詳細版まで先に読む */
+  loadFull() {
+    this.want0 = true;
+    return this._load(0);
+  }
+
+  /** 前の表示と入れ替えるとき、車両の位置を引き継ぐ（車内のカメラが飛ばないように） */
+  placeLike(old) {
+    this.cars.forEach((c, n) => {
+      c.matrix.copy(old.cars[n].matrix);
+      c.pos.copy(old.cars[n].pos);
+    });
+  }
+
   _make(car, i) {
     const src = this.models[i].cars.get(car.c.node);
     const g = { body: new THREE.Group(), bogies: [], lamps: [], root: new THREE.Group() };

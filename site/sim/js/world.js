@@ -149,19 +149,57 @@ export class World {
     t.cab = d.cab || 1;
     t.auto = Boolean(d.auto);
     if (t.auto) t.setBrake(0);
-    const v = this.catalog.models.find((m) => m.id === d.model)?.variants;
-    const p = v?.find((q) => q.key === d.variant) || v?.[0];
+    const v = this.variantsOf(d.model);
+    const p = v.find((q) => q.key === d.variant) || v[0];
     if (!p) return "車両のモデルが見つかりません";
     t.variantName = p.name;
     t.variant = p.key;
     this.trains.push(t);
-    const w = new TrainView(this.scene, t, { full: this.base + p.full.url, lite: this.base + (p.lite || p.full).url });
+    const w = this._view(t, p);
     w.ready.catch((e) => {
       console.error(e);
       this.onError?.(e);
     });
     this.views.set(t, w);
     return t;
+  }
+
+  /** 形式ごとの塗装の一覧 */
+  variantsOf(model) {
+    return this.catalog.models.find((m) => m.id === model)?.variants || [];
+  }
+
+  _view(t, p) {
+    return new TrainView(this.scene, t, { full: this.base + p.full.url, lite: this.base + (p.lite || p.full).url });
+  }
+
+  /** 列車の塗装を替える。新しいモデルを読み終えてから入れ替えるので、走行中でも列車は消えない */
+  async setVariant(t, key) {
+    const p = this.variantsOf(t.model).find((q) => q.key === key);
+    if (!p || t.variant === key) return false;
+    const before = [t.variant, t.variantName];
+    t.variant = p.key;
+    t.variantName = p.name;
+    const w = this._view(t, p);
+    // 読んでいる間に、別の塗装に替えられたり列車が撤去されたりしていないか
+    const current = () => t.variant === key && this.views.has(t);
+    try {
+      await w.ready;
+      if (current() && this.views.get(t).models[0]) await w.loadFull();
+    } catch (e) {
+      w.dispose();
+      if (current()) [t.variant, t.variantName] = before;
+      throw e;
+    }
+    if (!current()) {
+      w.dispose();
+      return false;
+    }
+    const old = this.views.get(t);
+    w.placeLike(old);
+    this.views.set(t, w);
+    old.dispose();
+    return true;
   }
 
   removeTrain(t) {
