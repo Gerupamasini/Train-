@@ -46,19 +46,19 @@ E2 系をもとにした中国の CRH2 も調べました。全幅 3,380 mm・�
 11 枚の写真で、輪郭・帯の上下端・カバーの継ぎ目・前面窓の外周・架線の影・屋根の黒い長方形の縁・窓や扉の角を読み取り、**カメラの位置と車体の曲面を同時に**最小二乗で解きました（`blender/e2/photo.py`）。
 縮尺は、公表値の全幅・全高・台車中心間・軸距・軌間と、座席の間隔（窓の間隔）で決めています。
 
-| 記号 | 写真 | 写っている向き・車両 | 輪郭 | 帯 | 継ぎ目 | 前面窓 [画素] | 倍率 [画素/m] | 輪郭のずれの目安 |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| P01 | Commons [`JRE Shinkansen Series E2 E223-0.jpg`](https://commons.wikimedia.org/wiki/File:JRE_Shinkansen_Series_E2_E223-0.jpg) | 右前。E223-9（N3 編成） | 1.53 | 2.20 | 2.21 | 1.66 | 185 | 8 mm |
-| P02 | Commons [`JRE Shinkansen Series E2 E224-0.jpg`](https://commons.wikimedia.org/wiki/File:JRE_Shinkansen_Series_E2_E224-0.jpg) | 左前。E224-9（N3 編成） | 1.75 | 2.36 | 2.79 | 1.57 | 344 | 5 mm |
-| P03 | Commons [`ShinkansenN2 E2 Asama Nagano 20111016.jpg`](https://commons.wikimedia.org/wiki/File:ShinkansenN2_E2_Asama_Nagano_20111016.jpg) | 正面。N2 編成 | 2.35 | 4.63 | 1.28 | 1.79 | 214 | 11 mm |
-| P04 | Commons [`Series-E2-J12.jpg`](https://commons.wikimedia.org/wiki/File:Series-E2-J12.jpg) | 正面やや右。J12 編成 | 2.06 | 4.81 | 3.26 | 2.93 | 480 | 4 mm |
-| P05 | Commons [`JReastE2 N11 Omiya 20130320.jpg`](https://commons.wikimedia.org/wiki/File:JReastE2_N11_Omiya_20130320.jpg) | 正面やや右。N11 編成 | 6.06 | 4.52 | 2.67 | 3.16 | 366 | 17 mm |
-| P06 | Commons [`Shinkansen E2series (4467911976).jpg`](https://commons.wikimedia.org/wiki/File:Shinkansen_E2series_(4467911976).jpg) | 正面、少し高い位置から。J12 編成 | 1.77 | 2.27 | 2.52 | 2.28 | 321 | 6 mm |
-| P07 | Commons [`Shinkansen E2 (red line livery) 2005-09-03.jpg`](https://commons.wikimedia.org/wiki/File:Shinkansen_E2_(red_line_livery)_2005-09-03.jpg) | 左前の近く | 1.72 | 1.46 | 1.32 | 3.10 | 235 | 7 mm |
-| P08 | Commons [`E2 J4 Yamabiko 56 Omiya 20110206.jpg`](https://commons.wikimedia.org/wiki/File:E2_J4_Yamabiko_56_Omiya_20110206.jpg) | 右前。E223-4（J4 編成） | 1.43 | 2.11 | 0.85 | 2.18 | 202 | 7 mm |
-| P09 | Commons [`E2 J4 omiya.JPG`](https://commons.wikimedia.org/wiki/File:E2_J4_omiya.JPG) | 左前の遠く。E223-4（J4 編成） | 1.28 | 4.37 | 1.46 | 1.67 | 211 | 6 mm |
-| P10 | Commons [`E2kei j3.JPG`](https://commons.wikimedia.org/wiki/File:E2kei_j3.JPG) | 右前の遠く。E223-3（J3 編成） | 2.77 | 1.68 | 0.99 | 1.17 | 214 | 13 mm |
-| P11 | Commons [`E2 NaganoStation.JPG`](https://commons.wikimedia.org/wiki/File:E2_NaganoStation.JPG) | 右のすぐ近く。E223-10（N7 編成） | 2.46 | 1.75 | 1.44 | 1.61 | 189 | 13 mm |
+| 記号 | 写真 | 写っている向き・車両 | 輪郭 | 帯 | 継ぎ目 | 前面窓 | 影 [画素] | 倍率 [画素/m] | 輪郭のずれの目安 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| P01 | Commons [`JRE Shinkansen Series E2 E223-0.jpg`](https://commons.wikimedia.org/wiki/File:JRE_Shinkansen_Series_E2_E223-0.jpg) | 右前。E223-9（N3 編成） | 1.68 | 2.44 | 2.82 | 2.36 | 0.97 | 186 | 9 mm |
+| P02 | Commons [`JRE Shinkansen Series E2 E224-0.jpg`](https://commons.wikimedia.org/wiki/File:JRE_Shinkansen_Series_E2_E224-0.jpg) | 左前。E224-9（N3 編成） | 1.89 | 2.45 | 2.18 | 1.73 | 0.93 | 346 | 5 mm |
+| P03 | Commons [`ShinkansenN2 E2 Asama Nagano 20111016.jpg`](https://commons.wikimedia.org/wiki/File:ShinkansenN2_E2_Asama_Nagano_20111016.jpg) | 正面。N2 編成 | 1.95 | 5.34 | 1.29 | 1.65 | — | 216 | 9 mm |
+| P04 | Commons [`Series-E2-J12.jpg`](https://commons.wikimedia.org/wiki/File:Series-E2-J12.jpg) | 正面やや右。J12 編成 | 2.90 | 4.46 | 3.38 | 3.56 | — | 484 | 6 mm |
+| P05 | Commons [`JReastE2 N11 Omiya 20130320.jpg`](https://commons.wikimedia.org/wiki/File:JReastE2_N11_Omiya_20130320.jpg) | 正面やや右。N11 編成 | 6.10 | 3.91 | 2.71 | 3.10 | — | 368 | 17 mm |
+| P06 | Commons [`Shinkansen E2series (4467911976).jpg`](https://commons.wikimedia.org/wiki/File:Shinkansen_E2series_(4467911976).jpg) | 正面、少し高い位置から。J12 編成 | 1.76 | 2.16 | 2.72 | 2.35 | — | 324 | 5 mm |
+| P07 | Commons [`Shinkansen E2 (red line livery) 2005-09-03.jpg`](https://commons.wikimedia.org/wiki/File:Shinkansen_E2_(red_line_livery)_2005-09-03.jpg) | 左前の近く | 1.74 | 2.12 | 1.51 | 1.25 | — | 240 | 7 mm |
+| P08 | Commons [`E2 J4 Yamabiko 56 Omiya 20110206.jpg`](https://commons.wikimedia.org/wiki/File:E2_J4_Yamabiko_56_Omiya_20110206.jpg) | 右前。E223-4（J4 編成） | 1.44 | 1.50 | 1.34 | 1.93 | — | 202 | 7 mm |
+| P09 | Commons [`E2 J4 omiya.JPG`](https://commons.wikimedia.org/wiki/File:E2_J4_omiya.JPG) | 左前の遠く。E223-4（J4 編成） | 0.92 | 3.94 | 1.31 | 1.22 | — | 213 | 4 mm |
+| P10 | Commons [`E2kei j3.JPG`](https://commons.wikimedia.org/wiki/File:E2kei_j3.JPG) | 右前の遠く。E223-3（J3 編成） | 2.33 | 2.23 | 0.91 | 1.22 | 0.33 | 214 | 11 mm |
+| P11 | Commons [`E2 NaganoStation.JPG`](https://commons.wikimedia.org/wiki/File:E2_NaganoStation.JPG) | 右のすぐ近く。E223-10（N7 編成） | 2.50 | 1.82 | 1.10 | 1.70 | — | 190 | 13 mm |
 
 - ずれは、求めた曲面を写真に投影した線と、読み取った点との差の二乗平均です。「輪郭」には、鼻先の輪郭と、屋根の黒い長方形の縁も含めています。
 - **P05 の輪郭**のずれが大きいのは、向かって右の青い頬とその下だけです（最大で約 4 cm）。上半分は 1〜6 画素です。暗い背景と青い車体の境で読み取りにくいことと、ほかの写真（P03・P04）とは合うことから、重みを下げて使いました。
@@ -92,26 +92,26 @@ E2 系をもとにした中国の CRH2 も調べました。全幅 3,380 mm・�
 ### 一つ抜き検証
 
 写真を 1 枚ずつ外して曲面を解き直し、外した写真をどれだけ言い当てるかを調べました（`python3 blender/e2/photo.py --holdout`）。
-外した写真のカメラの位置だけは、曲面を固定したまま合わせています。「曲面の動き」は、その写真を外したときに、先端から 0.6〜8.6 m の曲面が動いた距離です。
+外した写真のカメラの位置だけは、曲面を固定したまま合わせています。「曲面の動き」は、その写真を外したときに、先端から 0.6〜12.2 m の曲面が動いた距離です。
 
-| 外した写真 | 外した写真での輪郭のずれ | 帯／継ぎ目／前面窓 [画素] | 曲面の動き 中央値 / 95 % / 最大 [mm] |
+| 外した写真 | 外した写真での輪郭のずれ | 帯／継ぎ目／前面窓／影 [画素] | 曲面の動き 中央値 / 95 % / 最大 [mm] |
 | --- | --- | --- | --- |
-| P01 | 2.55 画素（14 mm） | 2.48／3.11／1.91 | 7.4 / 27.6 / 46.7 |
-| P02 | 3.93 画素（11 mm） | 2.94／3.86／1.88 | 1.9 / 8.5 / 32.8 |
-| P03 | 2.54 画素（12 mm） | 5.33／1.56／2.18 | 1.0 / 5.5 / 18.5 |
-| P04 | 3.15 画素（7 mm） | 6.01／6.51／4.31 | 1.7 / 6.9 / 12.4 |
-| P05 | 6.63 画素（18 mm） | 4.75／3.74／3.54 | 0.4 / 2.4 / 5.6 |
-| P06 | 2.54 画素（8 mm） | 4.00／4.41／3.10 | 2.5 / 12.4 / 19.3 |
-| P07 | 2.88 画素（12 mm） | 2.27／1.82／3.54 | 1.1 / 5.0 / 15.0 |
-| P08 | 3.34 画素（17 mm） | 2.33／1.13／8.20 | 1.7 / 19.7 / 33.2 |
-| P09 | 1.48 画素（7 mm） | 4.60／2.19／1.90 | 0.9 / 3.3 / 6.4 |
-| P10 | 3.60 画素（17 mm） | 1.87／1.63／1.39 | 1.7 / 10.1 / 21.7 |
-| P11 | 3.08 画素（16 mm） | 1.85／2.25／2.02 | 0.5 / 4.6 / 14.8 |
+| P01 | 2.15 画素（12 mm） | 2.60／3.41／2.37／1.42 | 1.1 / 11.5 / 19.0 |
+| P02 | 2.58 画素（7 mm） | 2.95／3.51／1.99／1.26 | 0.6 / 4.3 / 18.5 |
+| P03 | 2.18 画素（10 mm） | 5.71／1.61／1.98／— | 0.6 / 3.9 / 8.8 |
+| P04 | 4.80 画素（10 mm） | 5.98／7.20／5.20／— | 2.7 / 13.9 / 43.5 |
+| P05 | 7.30 画素（20 mm） | 4.47／3.92／3.30／— | 4.2 / 11.9 / 30.0 |
+| P06 | 2.43 画素（7 mm） | 4.16／4.83／3.06／— | 2.5 / 10.9 / 22.4 |
+| P07 | 3.70 画素（15 mm） | 2.88／1.88／1.27／— | 1.0 / 7.7 / 18.1 |
+| P08 | 2.36 画素（12 mm） | 1.65／1.90／2.01／— | 1.5 / 17.2 / 37.5 |
+| P09 | 1.24 画素（6 mm） | 4.15／2.54／1.49／— | 0.6 / 5.4 / 17.4 |
+| P10 | 3.28 画素（15 mm） | 2.50／1.13／1.36／0.33 | 0.7 / 9.4 / 28.9 |
+| P11 | 3.56 画素（19 mm） | 2.02／1.73／1.78／— | 0.4 / 8.8 / 21.8 |
 
-- **言い当ての誤差**：外した写真での輪郭のずれは 7〜18 mm です。帯のずれには、編成による塗り分けの違いも含まれます。
-- **曲面の動き**：どの写真を外しても、95 % 点で 28 mm 以内、最大で 47 mm です。いちばん大きく動くのは、右側面を斜め前から写した P01 を外したときです。
-- **前面窓**は、P08 を外したときだけ 8 画素（約 4 cm）ずれます。ほかは 2〜4 画素です。
-- **解の安定**：すべての写真を使い、係数を 2 mm ほどずらした出発点から解き直すと、曲面の動きは中央値 0.3 mm、最大 2.7 mm でした。
+- **言い当ての誤差**：外した写真での輪郭のずれは 6〜20 mm です。帯のずれには、編成による塗り分けの違いも含まれます。
+- **曲面の動き**：どの写真を外しても、95 % 点で 18 mm 以内、最大で 44 mm です。最大の動きは、正面やや右から大きく写した P04 を外したときです。
+- **P04 を外したとき**は、継ぎ目が 7 画素、前面窓が 5 画素ずれます（倍率が大きいので、長さでは 1.5 cm と 1.1 cm）。ほかの写真では、前面窓は 1〜3 画素です。
+- **解の安定**：すべての写真を使い、係数を 2 mm ほどずらした出発点から解き直すと、曲面の動きは中央値 0.4 mm、95 % 点 1.7 mm でした。最大は 12 mm で、先端から 5.8〜7.0 m の、運転台のふくらみと肩の間の溝です。ここは 1 cm ほどの幅で決まりきっていません。
 - 検証では、元の解のすぐ近くの浅い谷に止まって動かないことがあったので、ずらした 2 つの出発点から解き、残差の小さいほうを採っています。
 
 ## 塗装・灯具・部品の資料
