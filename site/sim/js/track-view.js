@@ -1,0 +1,518 @@
+// 線路と沿線設備の描画
+//
+// 線路を PIECE (m) ごとに分け、カメラに近い区間だけ形を作る（LOD 0: 締結装置まで、1: まくらぎまで、2: レールと路盤だけ）。
+import * as THREE from "three";
+import { Builder, disposeGroup, frameAt, frameMatrix } from "./kit.js";
+import { FORMATION, PLATFORM_EDGE, PLATFORM_TOP, PLATFORM_WIDTH, natural, structureAt, structures } from "./ground.js";
+import { KINDS } from "./network.js";
+import { buildTurnout, layout, zones } from "./turnout.js";
+
+const PIECE = 80;
+const MAST_PITCH = 50;
+const RANGE = [130, 620, 3200];
+
+export class TrackView {
+  constructor(scene, kits, ground) {
+    this.kits = kits; // {narrow, standard, slab, turnout, viaduct, catenary, station, tunnel, misc}
+    this.ground = ground;
+    this.root = new THREE.Group();
+    this.root.name = "tracks";
+    scene.add(this.root);
+    this.pieces = new Map();
+    this.wire = new THREE.LineBasicMaterial({ color: 0x3a3430 });
+    this.faces = new Map();
+    this.scale = 1; // 画質による距離の倍率
+  }
+
+  /** 線路網が変わったあとに呼ぶ */
+  sync(net) {
+    this.net = net;
+    const zoneOf = new Map();
+    const want = new Map();
+    for (const t of net.turnouts()) {
+      const L = layout(net, t);
+      if (!L) continue;
+      for (const z of zones(L)) {
+        if (!zoneOf.has(z.edge)) zoneOf.set(z.edge, []);
+        zoneOf.get(z.edge).push(z);
+      }
+      const k = `t:${t.node.id}:${t.side}:${L.main.id}.${L.main.rev}:${L.branch.id}.${L.branch.rev}:${L.open}`;
+      want.set(k, { key: k, turnout: L, x: t.node.x, y: t.node.y, z: t.node.z, r: 30 });
+    }
+    const o = {};
+    for (const e of net.edges.values()) {
+      const n = Math.max(1, Math.round(e.length / PIECE));
+      const zs = zoneOf.get(e.id) || [];
+      const st = [...net.stations.values()].filter((q) => q.edge === e.id);
+      for (let i = 0; i < n; i++) {
+        const s0 = (e.length * i) / n, s1 = (e.length * (i + 1)) / n;
+        const hit = (q0, q1) => q1 > s0 - 0.5 && q0 < s1 + 0.5;
+        const near = st.filter((q) => hit(q.s - q.len / 2 - 60, q.s + q.len / 2 + 60));
+        const zone = zs.filter((z) => hit(z.s0, z.s1));
+        const k = `e:${e.id}.${e.rev}:${i}/${n}:${zone.map((z) => z.s0.toFixed(1) + z.s1.toFixed(1) + z.rail).join()}:${near.map((q) => [q.id, q.s.toFixed(1), q.len, q.side, q.name].join()).join()}`;
+        e.path.at((s0 + s1) / 2, o);
+        want.set(k, { key: k, edge: e, s0, s1, zone, stations: near, x: o.x, y: o.y, z: o.z, r: (s1 - s0) / 2 });
+      }
+    }
+    for (const n of net.deadEnds()) {
+      const e = net.at(n.node, -n.side)[0];
+      const k = `b:${n.node.id}:${n.side}:${e.id}.${e.rev}`;
+      want.set(k, { key: k, stop: n, kind: e.kind, x: n.node.x, y: n.node.y, z: n.node.z, r: 3 });
+    }
+    for (const [k, p] of this.pieces) {
+      if (want.has(k)) continue;
+      for (const g of p.lods || []) if (g) disposeGroup(g);
+      this.pieces.delete(k);
+    }
+    for (const [k, p] of want) if (!this.pieces.has(k)) this.pieces.set(k, { ...p, lods: [null, null, null], shown: -1 });
+  }
+
+  /** 作る量を budget (ms) で抑えながら、見える区間をそろえる。まだ残っていれば true */
+  update(cam, budget = 5) {
+    const todo = [];
+    for (const p of this.pieces.values()) {
+      const d = Math.max(0, Math.hypot(p.x - cam.x, p.y - cam.y, p.z - cam.z) - p.r) / this.scale;
+      let want = d < RANGE[0] ? 0 : d < RANGE[1] ? 1 : d < RANGE[2] ? 2 : -1;
+      // 切り替わりのちらつきを防ぐ
+      if (p.shown >= 0 && want >= 0 && want !== p.shown && Math.abs(d - RANGE[Math.min(want, p.shown)]) < 12) want = p.shown;
+      if (want >= 0 && !p.lods[want]) {
+        todo.push({ p, want, d });
+        const alt = [0, 1, 2].filter((i) => p.lods[i]).sort((a, b) => Math.abs(a - want) - Math.abs(b - want))[0];
+        this._show(p, alt ?? -1);
+      } else this._show(p, want);
+      for (let i = 0; i < 3; i++) {
+        if (p.lods[i] && p.shown !== i && d > RANGE[i] * 1.35 + 60) {
+          disposeGroup(p.lods[i]);
+          p.lods[i] = null;
+        }
+      }
+    }
+    todo.sort((a, b) => a.d - b.d);
+    const t0 = performance.now();
+    for (const q of todo) {
+      q.p.lods[q.want] = this._build(q.p, q.want);
+      this.root.add(q.p.lods[q.want]);
+      this._show(q.p, q.want);
+      if (performance.now() - t0 > budget) break;
+    }
+    return todo.length > 1;
+  }
+
+  _show(p, i) {
+    p.shown = i;
+    p.lods.forEach((g, k) => g && (g.visible = k === i));
+  }
+
+  _build(p, lod) {
+    const b = new Builder({ x: p.x, y: p.y, z: p.z }, lod === 2);
+    const extra = [];
+    if (p.turnout) {
+      const e = p.turnout.main;
+      buildTurnout(b, p.turnout, this.kits[e.kind], this.kits.turnout, lod === 0);
+    } else if (p.stop) this._stop(b, p, lod);
+    else {
+      this._track(b, p, lod);
+      this._structure(b, p, lod);
+      if (KINDS[p.edge.kind].electric && lod < 2) this._catenary(b, p, lod, extra);
+      this._station(b, p, lod, extra);
+      if (lod === 0) this._signs(b, p, extra);
+    }
+    const g = b.finish({ cast: lod < 2, receive: lod < 2 });
+    for (const x of extra) {
+      x.matrixAutoUpdate = false;
+      x.updateMatrix();
+      g.add(x);
+    }
+    g.updateMatrixWorld(true);
+    return g;
+  }
+
+  // ---- 軌道 ----
+
+  _track(b, p, lod) {
+    const e = p.edge, kit = this.kits[e.kind], K = kit.extras, path = e.path;
+    const P = lod === 0 ? kit.parts : lod === 1 ? kit.lod : this._plain(kit);
+    const F = FORMATION[e.kind];
+    const inZone = (s, rail) => p.zone.some((z) => s > z.s0 && s < z.s1 && (rail === undefined || z.rail === rail));
+    // 遠くでは部品を引き伸ばして数を減らす
+    const mul = lod === 2 ? 4 : 1;
+    const step = K.module * mul;
+    // 区間の切れ目に合うよう、わずかに伸び縮みさせる
+    const n = Math.max(1, Math.round((p.s1 - p.s0) / step)), l = (p.s1 - p.s0) / n, sx = l / K.module;
+    const flat = new Map(), roll = new Map();
+    const get = (map, s, r) => {
+      const k = Math.round(s * 1000);
+      let f = map.get(k);
+      if (!f) map.set(k, (f = frameAt(path, s, r)));
+      return f;
+    };
+    for (let i = 0; i < n; i++) {
+      const s = p.s0 + i * l, mid = s + l / 2;
+      const zone = p.zone.find((z) => mid > z.s0 && mid < z.s1);
+      const fr = (x) => get(roll, s + x, true);
+      for (const [name, side] of [["Rail_L", -1], ["Rail_R", 1]]) if (!inZone(mid, side)) b.bend(P[name], fr, { sx, dz: side * K.rail_y });
+      // 路盤: 上はカントで傾け、底は水平のまま
+      const bed = zone && e.kind === "slab" ? (lod === 0 ? this.kits.standard.parts : this.kits.standard.lod).Bed : P.Bed;
+      const drop = zone?.branch ? -0.008 : 0;
+      const c = p.edge.kMax > 1e-6 && !e.turnout;
+      b.bend(bed, fr, {
+        sx: zone && e.kind === "slab" ? l / this.kits.standard.extras.module : sx, dy: drop,
+        adjust: c ? (v, f) => {
+          // 底に近い頂点ほど、傾きを打ち消す
+          const w = Math.min(1, Math.max(0, (v[1] + F) / 0.35));
+          if (w < 1) {
+            const tilt = -f[10] * v[2]; // 傾きで下がった量
+            v[1] += (1 - w) * tilt;
+          }
+        } : null,
+      });
+    }
+    if (lod === 2) return;
+    // まくらぎ（スラブでは締結装置）
+    const pitch = K.pitch, i0 = Math.ceil(p.s0 / pitch - 0.5), m = new THREE.Matrix4();
+    for (let i = i0; (i + 0.5) * pitch < p.s1; i++) {
+      const s = (i + 0.5) * pitch;
+      if (inZone(s)) continue;
+      b.put(P.Sleeper, frameMatrix(frameAt(path, s), b.origin, 0, 0, 0, {}, m));
+    }
+    if (K.slab) {
+      for (let i = Math.floor(p.s0 / K.slab); i * K.slab < p.s1; i++) {
+        const s = i * K.slab;
+        if (s < p.s0 || inZone(s + 0.2) || inZone(s + K.slab - 0.2) || s + K.slab > e.length + 0.6) continue;
+        const f = frameAt(path, s + K.slab / 2);
+        b.put(P.SlabPanel, frameMatrix(f, b.origin, -K.slab / 2, 0, 0, {}, m));
+      }
+    }
+    const J = KINDS[e.kind].joints;
+    if (J && lod === 0 && P.Joint_L) {
+      for (let i = Math.ceil(p.s0 / J); i * J < p.s1; i++) {
+        const s = i * J;
+        if (s < 1 || inZone(s)) continue;
+        const f = frameAt(path, s);
+        b.put(P.Joint_L, frameMatrix(f, b.origin, 0, 0, -K.rail_y, {}, m));
+        b.put(P.Joint_R, frameMatrix(f, b.origin, 0, 0, K.rail_y, {}, m));
+      }
+    }
+  }
+
+  /** 遠くの区間用: レールの材質を 1 つにまとめたもの */
+  _plain(kit) {
+    if (kit.plain) return kit.plain;
+    const one = (l) => l.map((q) => ({ ...q, mat: kit.materials.get("Track_RailFoot") || q.mat }));
+    return (kit.plain = { ...kit.lod, Rail_L: one(kit.lod.Rail_L), Rail_R: one(kit.lod.Rail_R) });
+  }
+
+  // ---- 高架橋・トンネル ----
+
+  _structure(b, p, lod) {
+    const e = p.edge, F = FORMATION[e.kind];
+    const V = this.kits.viaduct, T = this.kits.tunnel;
+    const VP = lod === 0 ? V.parts : V.lod, TP = lod === 0 ? T.parts : T.lod;
+    const pair = e.pair; // 相手の線路がいる側（+1 右）
+    const m = new THREE.Matrix4();
+    for (const q of structures(e)) {
+      if (q.type === "earth" || q.s1 <= p.s0 || q.s0 >= p.s1) continue;
+      const a = Math.max(q.s0, p.s0), c = Math.min(q.s1, p.s1);
+      const M = 2.5, n = Math.max(1, Math.round((c - a) / (lod === 2 ? 10 : M))), l = (c - a) / n;
+      for (let i = 0; i < n; i++) {
+        const s = a + i * l, sx = l / M;
+        const fr = (x) => frameAt(e.path, s + x, false, q.type === "viaduct" ? -F : 0);
+        for (const side of [-1, 1]) {
+          const opt = { sx, turn: side > 0, len: M };
+          if (q.type === "viaduct") {
+            const wide = p.stations.find((t) => t.side === side && Math.abs(s + l / 2 - t.s) < t.len / 2 + 2);
+            if (wide) b.bend(VP.DeckInner, fr, { ...opt, sz: (PLATFORM_EDGE[e.kind] + PLATFORM_WIDTH + 0.4) / 2.15 });
+            else b.bend(side === pair ? VP.DeckInner : VP.DeckOuter, fr, opt);
+          } else {
+            if (!pair) b.bend(TP.Lining, fr, opt);
+            else if (side !== pair) b.bend(TP.LiningPair, fr, opt);
+            // 床（地面は山の上にあるので、床版で受ける）
+            b.bend(VP.DeckInner, fr, { ...opt, dy: -F, sz: side === pair ? 1 : 2.75 / 2.15 });
+          }
+        }
+      }
+      if (q.type === "viaduct") {
+        const pitch = V.extras.pier_pitch;
+        for (let k = Math.ceil((a - q.s0) / pitch - 0.5); q.s0 + (k + 0.5) * pitch < c; k++) {
+          const s = q.s0 + (k + 0.5) * pitch;
+          if (s < a) continue;
+          const f = frameAt(e.path, s, false, -F);
+          for (const i of [3, 4, 5]) f[i] = i === 4 ? 0 : f[i]; // 柱は鉛直に立てる
+          f[6] = f[8] = 0;
+          f[7] = 1;
+          if (this._blocked(e, f)) continue;
+          for (const side of [-1, 1]) {
+            const turn = side > 0;
+            b.put(side === pair ? VP.CapInner : VP.CapOuter, frameMatrix(f, b.origin, 0, 0, 0, { turn }, m));
+            if (side === pair) continue;
+            const wide = p.stations.find((t) => t.side === side && Math.abs(s - t.s) < t.len / 2 + 2);
+            for (const z of wide ? [V.extras.column_y, 5.6] : [V.extras.column_y]) {
+              const x = f[0] + f[9] * side * z, zz = f[2] + f[11] * side * z;
+              const h = f[1] - V.extras.cap_bottom - this.ground.height(x, zz);
+              if (h < 0.2) continue;
+              if (z > 3) b.put(VP.CapOuter, frameMatrix(f, b.origin, 0, 0, side * 3.9, { turn }, m));
+              b.put(VP.Column, frameMatrix(f, b.origin, 0, -V.extras.cap_bottom, side * z, { turn, sy: h + 0.4 }, m));
+            }
+          }
+        }
+      } else {
+        // 坑門。この線路の途中で始まる・終わるところだけ
+        for (const [s, d] of [[q.s0, 1], [q.s1, -1]]) {
+          if (s < p.s0 - 1e-6 || s >= p.s1 || s < 0.01 || s > e.length - 0.01) continue;
+          const f = (x) => frameAt(e.path, s + x, false);
+          const part = pair ? TP.PortalPair : TP.Portal, L = 1.5;
+          for (const side of [-1, 1]) {
+            // 坑口の手前まで床版を延ばし、地面との継ぎ目をふさぐ
+            b.bend(VP.DeckInner, (x) => f(d > 0 ? x - L : x), { sx: L / 2.5, turn: side > 0, len: 2.5, dy: -F, sz: 1 });
+            if (side === pair) continue;
+            const turn = d < 0;
+            // d > 0 で左半分ならそのまま。右半分は左右を裏返す
+            b.bend(part, turn ? (x) => f(x) : f, { turn, len: 0, mirror: (side > 0) !== turn });
+          }
+        }
+      }
+    }
+  }
+
+  /** 橋脚の足元に、下を通るほかの線路があるか */
+  _blocked(e, f) {
+    for (const q of this.net.edges.values()) {
+      if (q === e || q.kind === e.kind) continue;
+      const bb = this.net.bounds(q);
+      if (f[0] < bb.x0 - 8 || f[0] > bb.x1 + 8 || f[2] < bb.z0 - 8 || f[2] > bb.z1 + 8) continue;
+      if (q.path.nearest(f[0], f[2]).d < 6.2) return true;
+    }
+    return false;
+  }
+
+  // ---- 架線 ----
+
+  /** 電車線の支持点 [{s, mast, stagger}]。線路全体で決めて、区間の切れ目でずれないようにする */
+  _supports(e) {
+    if (e._sup && e._supRev === e.rev && e._supSt === this.net.version) return e._sup;
+    const n = Math.max(1, Math.round(e.length / MAST_PITCH)), l = e.length / n;
+    const st = [...this.net.stations.values()].filter((q) => q.edge === e.id);
+    const out = [];
+    for (let i = 0; i <= n; i++) {
+      const s = i * l;
+      const t = structureAt(e, s).type;
+      const roof = st.some((q) => Math.abs(s - q.s) < q.len / 2 + 1);
+      out.push({ s, mast: i < n && i > 0 && t !== "tunnel" && !roof && !e.turnout, z: (i % 2 ? 1 : -1) * 0.2 });
+    }
+    e._sup = out;
+    e._supRev = e.rev;
+    e._supSt = this.net.version;
+    return out;
+  }
+
+  _catenary(b, p, lod, extra) {
+    const e = p.edge, kit = this.kits.catenary, P = lod === 0 ? kit.parts : kit.lod, X = kit.extras;
+    const sup = this._supports(e), side = e.pair > 0 ? -1 : e.pair < 0 ? 1 : -1; // 柱を立てる側
+    const m = new THREE.Matrix4();
+    const pts = [];
+    const v = (f, y, z) => pts.push(f[0] + f[6] * y + f[9] * z - b.origin.x, f[1] + f[7] * y + f[10] * z - b.origin.y, f[2] + f[8] * y + f[11] * z - b.origin.z);
+    for (let i = 0; i < sup.length; i++) {
+      const q = sup[i];
+      if (q.mast && q.s >= p.s0 && q.s < p.s1) {
+        const pull = q.z * side > 0;
+        b.put(pull ? P.MastPull : P.MastPush, frameMatrix(frameAt(e.path, q.s, false), b.origin, 0, 0, 0, { turn: side > 0 }, m));
+      }
+      const r = sup[i + 1];
+      if (!r || r.s <= p.s0 || q.s >= p.s1) continue;
+      // 径間を 10 に分け、ちょう架線は放物線、電車線はほぼ水平に
+      const N = 10, low = structureAt(e, q.s).type === "tunnel" && structureAt(e, r.s).type === "tunnel" ? 0.45 : X.messenger - X.contact;
+      const at = (j) => {
+        const u = j / N, s = q.s + (r.s - q.s) * u, z = q.z + (r.z - q.z) * u;
+        const f = frameAt(e.path, s, false);
+        // 曲線では弦を張るので、弧との差だけ内側へ寄る
+        return { f, s, z, top: X.contact + low - 4 * Math.min(0.55, low * 0.6) * u * (1 - u) };
+      };
+      let a = at(0);
+      for (let j = 0; j < N; j++) {
+        const c = at(j + 1);
+        const mid = (a.s + c.s) / 2;
+        if (mid >= p.s0 && mid < p.s1) {
+          v(a.f, X.contact, a.z); v(c.f, X.contact, c.z);
+          v(a.f, a.top, a.z); v(c.f, c.top, c.z);
+          if (lod === 0 && j) { v(a.f, a.top, a.z); v(a.f, X.contact, a.z); }
+          if (q.mast && r.mast) {
+            const [y1, y2, zz] = X.feeder, u = j / N, w = (j + 1) / N;
+            for (const y of [y1, y2]) {
+              v(a.f, zz - 1.6 * u * (1 - u), side * y);
+              v(c.f, zz - 1.6 * w * (1 - w), side * y);
+            }
+          }
+        }
+        a = c;
+      }
+    }
+    if (pts.length) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
+      extra.push(new THREE.LineSegments(g, this.wire));
+    }
+  }
+
+  // ---- 駅 ----
+
+  _station(b, p, lod, extra) {
+    const e = p.edge, kit = this.kits.station, P = lod === 0 ? kit.parts : kit.lod;
+    const F = FORMATION[e.kind], top = PLATFORM_TOP[e.kind], edge = PLATFORM_EDGE[e.kind];
+    const sy = (top + F + 0.05) / 1.75;
+    const m = new THREE.Matrix4();
+    for (const st of p.stations) {
+      const a = st.s - st.len / 2, n = Math.max(1, Math.round(st.len / 2.5)), l = st.len / n;
+      const side = st.side, turn = side > 0;
+      for (let i = 0; i < n; i++) {
+        const s = a + i * l;
+        if (s + l / 2 < p.s0 || s + l / 2 >= p.s1) continue;
+        b.bend(P.Platform, (x) => frameAt(e.path, s + x, false, top), { sx: l / 2.5, len: 2.5, turn, dz: side * edge, sy: 1, adjust: (v) => { if (v[1] < 0) v[1] *= sy; } });
+      }
+      const at = (s) => frameAt(e.path, s, false, top);
+      const here = (s) => s >= p.s0 && s < p.s1;
+      for (const s of [a, a + st.len]) if (here(s)) b.put(P.PlatformEnd, frameMatrix(at(s), b.origin, 0, 0, side * edge, { turn, sy }, m));
+      if (lod === 2) continue;
+      // 上屋: 新幹線はホーム全長、在来線は中ほどだけ
+      const roof = KINDS[e.kind].electric ? Math.floor(st.len / 10) : Math.max(1, Math.floor(st.len / 30));
+      for (let i = 0; i < roof; i++) {
+        const s = st.s + (i - roof / 2) * 10;
+        if (here(s + 5)) b.put(P.Canopy, frameMatrix(at(s + 5), b.origin, turn ? 5 : -5, 0, side * edge, { turn }, m));
+        if (here(s + 5) && i % 2 === 0) b.put(P.Bench, frameMatrix(at(s + 5), b.origin, 0, 0, side * (edge + 3.45), { turn }, m));
+      }
+      const boards = Math.max(1, Math.round(st.len / 55));
+      for (let i = 0; i < boards; i++) {
+        const s = st.s + ((i + 0.5) / boards - 0.5) * st.len + (roof % 2 ? 3 : 2);
+        if (!here(s)) continue;
+        const f = frameMatrix(at(s), b.origin, 0, 0, side * (edge + 3.3), { turn }, m);
+        b.put(P.NameBoard, f);
+        for (const q of P.NameFace) {
+          const face = new THREE.Mesh(q.geometry.clone(), this._face(st));
+          face.position.setFromMatrixPosition(f);
+          face.quaternion.setFromRotationMatrix(f);
+          extra.push(face);
+        }
+      }
+    }
+  }
+
+  /** 駅名標の絵 */
+  _face(st) {
+    const names = this._neighbors(st);
+    const k = `${st.name}|${names.join("|")}`;
+    if (this.faces.has(k)) return this.faces.get(k);
+    const c = document.createElement("canvas");
+    c.width = 1024;
+    c.height = 560;
+    const g = c.getContext("2d");
+    g.fillStyle = "#fbfbf8";
+    g.fillRect(0, 0, 1024, 560);
+    g.fillStyle = "#14784a";
+    g.fillRect(0, 392, 1024, 44);
+    g.fillStyle = "#1a1a1a";
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    const font = (s, w = 700) => `${w} ${s}px "Hiragino Kaku Gothic ProN","Noto Sans JP","Noto Sans CJK JP","Yu Gothic",sans-serif`;
+    let s = 190;
+    g.font = font(s);
+    while (g.measureText(st.name).width > 900 && s > 40) g.font = font((s -= 6));
+    g.fillText(st.name, 512, 210);
+    g.font = font(58, 600);
+    g.textAlign = "left";
+    if (names[0]) g.fillText(names[0], 40, 496, 440);
+    g.textAlign = "right";
+    if (names[1]) g.fillText(names[1], 984, 496, 440);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.flipY = false;
+    t.anisotropy = 8;
+    const m = new THREE.MeshStandardMaterial({ map: t, roughness: 0.4 });
+    this.faces.set(k, m);
+    return m;
+  }
+
+  /** 線路をたどって、両隣の駅の名前を調べる（[ホームから見て左, 右]） */
+  _neighbors(st) {
+    const walk = (d) => {
+      let e = this.net.edges.get(st.edge), dir = d, s = st.s;
+      for (let i = 0; i < 60; i++) {
+        const c = [...this.net.stations.values()].filter((q) => q.edge === e.id && q.name !== st.name && (i || (q.s - s) * dir > 0)).sort((a, b) => (a.s - b.s) * dir)[0];
+        if (c) return c.name;
+        const n = this.net.next(e, dir);
+        if (!n) return "";
+        ({ edge: e, dir } = n);
+        s = 0;
+      }
+      return "";
+    };
+    // 左側のホームから線路を向くと、線路の +s は右手
+    return st.side < 0 ? [walk(-1), walk(1)] : [walk(1), walk(-1)];
+  }
+
+  // ---- 車止め・標識 ----
+
+  _stop(b, p, lod) {
+    const { node, side } = p.stop;
+    const kit = this.kits.misc, P = lod === 0 ? kit.parts : kit.lod;
+    const e = this.net.at(node, -side)[0];
+    if (!e) return;
+    const atB = e.b === node.id && e.bSide === -side;
+    const f = frameAt(e.path, atB ? e.length : 0);
+    if (!atB) for (const i of [3, 4, 5, 9, 10, 11]) f[i] = -f[i];
+    b.put(P[p.kind === "narrow" ? "BufferStopNarrow" : "BufferStopStandard"], frameMatrix(f, b.origin, -1.9));
+  }
+
+  _signs(b, p, extra) {
+    const e = p.edge, kit = this.kits.misc;
+    if (e.turnout) return;
+    const lim = e.limits;
+    for (let i = 0; i < lim.length; i++) {
+      for (const d of [1, -1]) {
+        const prev = lim[i - d], q = lim[i];
+        const s = d > 0 ? q.s0 : q.s1;
+        if (!prev || prev.v <= q.v || s < p.s0 || s >= p.s1 || structureAt(e, s).type === "tunnel") continue;
+        if (p.stations.some((t) => Math.abs(t.s - s) < t.len / 2 + 2)) continue;
+        // 進む向きの左側に、こちら（−x）向きに立てる。複線では外側の線路の側だけ
+        const side = -d;
+        if (e.pair && side === e.pair) continue;
+        const f = frameAt(e.path, s, false, -FORMATION[e.kind] + (KINDS[e.kind].electric ? 0 : 0.02));
+        const z = side * 2.45;
+        // 標識の面は GLB で +z 向き。線路の手前を向くよう、枠を −90° 回す
+        const g = f.slice();
+        for (let k = 0; k < 3; k++) {
+          g[3 + k] = f[9 + k] * d;
+          g[9 + k] = -f[3 + k] * d;
+        }
+        for (let k = 0; k < 3; k++) g[k] += f[9 + k] * z;
+        const m = frameMatrix(g, b.origin);
+        b.put(kit.parts.SignPost, m);
+        for (const r of kit.parts.SignFace) {
+          const face = new THREE.Mesh(r.geometry.clone(), this._speed(q.v));
+          face.position.setFromMatrixPosition(m);
+          face.quaternion.setFromRotationMatrix(m);
+          extra.push(face);
+        }
+      }
+    }
+  }
+
+  _speed(v) {
+    const k = `v${v}`;
+    if (this.faces.has(k)) return this.faces.get(k);
+    const c = document.createElement("canvas");
+    c.width = c.height = 256;
+    const g = c.getContext("2d");
+    g.fillStyle = "#f4c81c";
+    g.fillRect(0, 0, 256, 256);
+    g.fillStyle = "#111";
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.font = `800 ${v > 99 ? 124 : 168}px Arial, sans-serif`;
+    g.fillText(String(v), 128, 138);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.flipY = false;
+    const m = new THREE.MeshStandardMaterial({ map: t, roughness: 0.5 });
+    this.faces.set(k, m);
+    return m;
+  }
+}

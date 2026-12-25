@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <title>トレインシミュレーター</title>
+  <meta name="description" content="線路を引いて、鉄道車両の 3D モデルを走らせるシミュレーター">
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"
+    }
+  }
+  </script>
+  <script type="module" src="js/main.js"></script>
+</head>
+<body data-mode="drive">
+  <canvas id="view" tabindex="0" aria-label="シミュレーターの画面"></canvas>
+
+  <header class="topbar">
+    <h1>トレインシミュレーター</h1>
+    <div class="seg" role="group" aria-label="モード">
+      <button type="button" data-mode="drive" aria-pressed="true">運転</button>
+      <button type="button" data-mode="build" aria-pressed="false">線路を引く</button>
+    </div>
+    <nav>
+      <button type="button" id="sound" aria-pressed="false">音 切</button>
+      <button type="button" id="open-settings">設定</button>
+      <button type="button" id="open-help">操作</button>
+      <a href="../">モデル紹介</a>
+    </nav>
+  </header>
+
+  <section class="cams drive-only" aria-label="カメラ">
+    <div class="seg" id="cams" role="group"></div>
+  </section>
+
+  <section class="hud drive-only" aria-label="運転台">
+    <div class="card info">
+      <label class="field"><span>乗る列車</span><select id="train"></select></label>
+      <dl>
+        <div><dt>次の駅</dt><dd id="next">—</dd></div>
+        <div><dt>この先の制限</dt><dd id="ahead">—</dd></div>
+        <div><dt>前方の分岐</dt><dd><span id="branch">—</span> <button type="button" id="throw" hidden>切り替え</button></dd></div>
+        <div><dt>勾配・曲線</dt><dd id="track">—</dd></div>
+        <div id="engine-row" hidden><dt>機関</dt><dd id="engine">—</dd></div>
+      </dl>
+    </div>
+
+    <div class="card gauge">
+      <svg viewBox="0 0 200 150" aria-hidden="true">
+        <path id="g-back" class="arc back"></path>
+        <path id="g-over" class="arc over"></path>
+        <g id="g-ticks"></g>
+        <path id="g-limit" class="limit" d="M100 16 l-5 -9 h10 z"></path>
+        <line id="g-needle" class="needle" x1="100" y1="104" x2="100" y2="34"></line>
+        <circle cx="100" cy="104" r="6" class="hub"></circle>
+      </svg>
+      <p class="speed"><output id="speed">0</output><span>km/h</span></p>
+      <p class="lamps"><span id="l-limit">制限 —</span><span id="l-ato">自動</span><span id="l-guard">保安</span><span id="l-door">戸閉</span></p>
+    </div>
+
+    <div class="card control">
+      <ol id="notches" aria-label="ノッチ"></ol>
+      <div class="keys">
+        <button type="button" data-act="up" class="big">力行 ▲</button>
+        <button type="button" data-act="down" class="big">制動 ▼</button>
+        <button type="button" data-act="neutral">切</button>
+        <button type="button" data-act="eb" class="danger">非常</button>
+        <button type="button" data-act="auto" aria-pressed="false">自動運転</button>
+        <button type="button" data-act="door">戸</button>
+        <button type="button" data-act="turn">折り返し</button>
+        <button type="button" data-act="horn">警笛</button>
+      </div>
+    </div>
+  </section>
+
+  <aside class="tools build-only" aria-label="線路の編集">
+    <div class="seg wrap" id="tools" role="group" aria-label="道具">
+      <button type="button" data-tool="track" aria-pressed="true">線路</button>
+      <button type="button" data-tool="switch" aria-pressed="false">分岐</button>
+      <button type="button" data-tool="station" aria-pressed="false">駅</button>
+      <button type="button" data-tool="train" aria-pressed="false">列車</button>
+      <button type="button" data-tool="remove" aria-pressed="false">撤去</button>
+    </div>
+
+    <fieldset data-for="track">
+      <label class="field"><span>種類</span><select id="kind"></select></label>
+      <p class="hint" id="kind-note"></p>
+      <label class="field"><span>地面からの高さ <output id="lift-out">1 m</output></span><input type="range" id="lift" min="-20" max="24" step="1" value="1"></label>
+      <label class="field"><span>曲げ方</span><select id="radius">
+        <option value="">曲線 1 つで結ぶ</option>
+        <option>200</option><option>300</option><option>400</option><option>600</option><option>1000</option><option>2500</option><option>4000</option>
+      </select></label>
+      <label class="check"><input type="checkbox" id="double"> 複線にする</label>
+      <p class="hint">クリックで始点、もう一度クリックで敷設します。端や線路の途中に近づけるとつながり、途中からは分岐になります。右クリックか Esc で区切ります。</p>
+    </fieldset>
+    <fieldset data-for="switch" hidden><p class="hint">青い目印が分岐器です。クリックすると進む向きが変わります。青い点の並ぶ側が、いま開通している側です。</p></fieldset>
+    <fieldset data-for="station" hidden>
+      <label class="field"><span>駅名</span><input type="text" id="st-name" maxlength="20" placeholder="空欄なら自動"></label>
+      <label class="field"><span>ホームの長さ <output id="st-len-out">60 m</output></span><input type="range" id="st-len" min="20" max="410" step="10" value="60"></label>
+      <label class="field"><span>ホームの側</span><select id="st-side"><option value="1">右</option><option value="-1">左</option></select></label>
+    </fieldset>
+    <fieldset data-for="train" hidden>
+      <label class="field"><span>車両</span><select id="tr-model"></select></label>
+      <label class="field"><span>塗装</span><select id="tr-variant"></select></label>
+      <label class="field"><span>両数</span><select id="tr-units"></select></label>
+      <p class="hint" id="tr-note"></p>
+    </fieldset>
+    <fieldset data-for="remove" hidden><p class="hint">列車・駅・線路を選んで撤去します。まちがえたときは「元に戻す」で戻せます。</p></fieldset>
+
+    <div class="row">
+      <button type="button" id="undo">元に戻す</button>
+      <button type="button" id="redo">やり直す</button>
+    </div>
+    <div class="row">
+      <button type="button" id="save-file">書き出す</button>
+      <button type="button" id="load-file">読み込む</button>
+      <input type="file" id="file" accept="application/json,.json" hidden>
+    </div>
+    <p class="hint">路線はこのブラウザに自動で保存されます。</p>
+  </aside>
+
+  <div id="label" role="status" hidden></div>
+  <div id="toast" role="status" aria-live="polite" hidden></div>
+
+  <dialog id="help">
+    <h2>操作</h2>
+    <h3>運転</h3>
+    <table>
+      <tr><th><kbd>W</kbd> / <kbd>S</kbd></th><td>力行側 / ブレーキ側へ 1 段</td></tr>
+      <tr><th><kbd>X</kbd></th><td>切（惰行）</td></tr>
+      <tr><th><kbd>Space</kbd></th><td>非常ブレーキ</td></tr>
+      <tr><th><kbd>T</kbd></th><td>自動運転の入・切</td></tr>
+      <tr><th><kbd>D</kbd></th><td>戸の開け閉め（駅の停止位置で）</td></tr>
+      <tr><th><kbd>R</kbd></th><td>折り返し（止まっているとき、反対側の運転台へ）</td></tr>
+      <tr><th><kbd>Q</kbd></th><td>前方の分岐を切り替える</td></tr>
+      <tr><th><kbd>H</kbd></th><td>警笛</td></tr>
+      <tr><th><kbd>1</kbd>〜<kbd>5</kbd></th><td>カメラ: 運転台・追跡・沿線・客室・自由</td></tr>
+    </table>
+    <h3>視点</h3>
+    <p>ドラッグで見回し、ホイール（2 本指）で寄り引きします。「自由」と「線路を引く」では、左ドラッグで移動、右ドラッグで回転です。</p>
+    <h3>線路を引く</h3>
+    <table>
+      <tr><th><kbd>B</kbd></th><td>運転と線路の編集を切り替える</td></tr>
+      <tr><th><kbd>Esc</kbd></th><td>引きかけの線路をやめる</td></tr>
+      <tr><th><kbd>Ctrl</kbd>+<kbd>Z</kbd></th><td>元に戻す（<kbd>Shift</kbd> を足すとやり直す）</td></tr>
+    </table>
+    <form method="dialog"><button class="primary">閉じる</button></form>
+  </dialog>
+
+  <dialog id="settings">
+    <h2>設定</h2>
+    <label class="field"><span>画質</span><select id="quality"><option value="low">低（軽い）</option><option value="mid">中</option><option value="high">高（重い）</option></select></label>
+    <label class="field"><span>時間の進み</span><select id="rate"><option value="1">等倍</option><option value="2">2 倍</option><option value="4">4 倍</option></select></label>
+    <label class="field"><span>音量</span><input type="range" id="volume" min="0" max="1" step="0.05" value="0.7"></label>
+    <label class="check"><input type="checkbox" id="guard" checked> 保安装置（制限速度と停止位置の手前で自動ブレーキ）</label>
+    <p><button type="button" id="reset">はじめの路線に戻す</button></p>
+    <form method="dialog"><button class="primary">閉じる</button></form>
+  </dialog>
+
+  <div id="loading"><div>
+    <p id="load-text">読み込んでいます</p>
+    <progress id="load-bar" max="1" value="0"></progress>
+  </div></div>
+</body>
+</html>
