@@ -168,9 +168,10 @@ def deck_mesh(m, deck, a, b, o, lod=0, wall_free=None):
             w = np.where(tall > B["tall"], B["col_tall"], B["col"])
             if low and max(p for p, _ in low) - min(p for p, _ in low) < 8:
                 w = np.maximum(w, 1.25)
-            t.obox("concrete", np.c_[X, Y, (z + g) / 2], np.c_[w, w, z - g], th, "t b")
+            up = tall > 1.2                                # 坑口のそばなど、地面が床版に届く所には柱がない
+            t.obox("concrete", np.c_[X, Y, (z + g) / 2][up], np.c_[w, w, z - g][up], th, "t b")
             if not lod:
-                t.obox("concrete2", np.c_[X, Y, g + .45], np.c_[w * 0 + 2.4, w * 0 + 2.4, w * 0 + 1.0], th, "b")
+                t.obox("concrete2", np.c_[X, Y, g + .45][up], np.c_[w * 0 + 2.4, w * 0 + 2.4, w * 0 + 1.0][up], th, "b")
             for q, (o0, o1) in zip(res, _crossings(deck.shape, deck.ref, l)):
                 e0, e1 = min(o0 + .7, q[0] - .5), max(o1 - .7, q[-1] + .5)
                 deep = B["cap_h"] + (.5 if low else 0)
@@ -302,9 +303,19 @@ def hanger(t, w, c, side, lod=0, top=6.9, mat="galv"):
         t.tube(mat, w(y - side * .55, 5.55), w(c, 5.03), .014, 4)
 
 
+GROUND = {n: (a, b) for n, a, b in S.SHELTERS if n not in {d[0] for d in S.DECKS}}
+
+
 def build(key, lod=0):
     """床版の 1 区画。(Model, シミュレーターに置く位置)"""
     name = key.rstrip("0123456789")
+    if name in GROUND:                                    # 地上のスノーシェルター
+        import shelter
+        a, b = GROUND[name]
+        X, Y, z, _ = LINES["D"].at((a + b) / 2)
+        m = Model(TILE)
+        shelter.add(m, LINES["D"], a, b, np.array([X, Y, z]), lod)
+        return m, dict(x=round(float(X), 3), y=round(float(z), 3), z=round(float(-Y), 3))
     deck = Deck(name)
     _, a, b = next(q for q in deck.chunks() if q[0] == key)
     X, Y, z, _ = deck.ref.at((a + b) / 2)
@@ -329,4 +340,4 @@ def build(key, lod=0):
 
 
 def keys():
-    return [k for d in S.DECKS for k, _, _ in Deck(d[0]).chunks()]
+    return [k for d in S.DECKS for k, _, _ in Deck(d[0]).chunks()] + [f"{n}00" for n in GROUND]

@@ -17,6 +17,7 @@ Blender のスクリプトで組み立てる乗り物の 3D モデルです。
 | ルン級エクラノプラン（プロジェクト 903、MD-160） デルベントの展示機 | 完成 |
 | Mk45 5 インチ砲 Mod 4（海上自衛隊）/ Mod 2（米海軍） | 完成 |
 | 線路・沿線設備・樹木のキット（シミュレーター用） | 基礎版 |
+| 上越新幹線 越後湯沢〜浦佐・ガーラ湯沢の駅・高架橋・街並み（シミュレーター用） | 完成 |
 | 新幹線 / 路面電車 / 蒸気機関車 | 予定 |
 
 ## Web ビューア（GitHub Pages）
@@ -43,6 +44,7 @@ Blender のスクリプトで組み立てる乗り物の 3D モデルです。
   - 視点の `orbit` は model-viewer の `camera-orbit`（方位角・仰角・距離）、`target` は注視点、`fov` は視野角です。`interior: true` の視点は詳細版でだけ使えます。
   - `exposure` は最初の明るさ（既定は 1）です。白い車体のように、明るすぎて面の丸みが見えにくいモデルで下げます。
   - `"hidden": true` にすると、そのモデルを表示しません。
+  - `"parts": true` にすると、カタログに書いた種類だけを並べます。残りはシミュレーターが使う部品として、一覧（`models.json`）にだけ入れます。
 
 ### 手元で確認する
 
@@ -71,7 +73,10 @@ http://localhost:8000/ を開きます。`--no-branches` をつけると、作�
 - **駅・列車・撤去・元に戻す**、路線の書き出しと読み込み（JSON）。路線はブラウザに自動で保存します。
 - **カメラ**: 運転台・追跡・沿線・客室・自由。画質は 3 段階です。
 
-はじめの路線は架空です。在来線の周回（瑞野・北瑞野、行き違い線つき）と、新幹線の複線の周回（新瑞野）に、列車が 4 本あります。
+路線は画面の左上で選びます。
+
+- **瑞野盆地（架空）**: はじめの路線。在来線の周回（瑞野・北瑞野、行き違い線つき）と、新幹線の複線の周回（新瑞野）に、列車が 4 本あります。
+- **[上越新幹線 越後湯沢〜浦佐・ガーラ湯沢](https://gerupamasini.github.io/Train-/sim/?line=joetsu)**: 実在の路線。くわしくは[下の節](#上越新幹線-越後湯沢浦佐ガーラ湯沢)にあります。
 
 ### 操作
 
@@ -97,6 +102,7 @@ http://localhost:8000/ を開きます。`--no-branches` をつけると、作�
 | `curve.js` / `network.js` | 線形（直線・緩和曲線・円曲線・縦断）、線路網、分岐、駅、保存形式 |
 | `vehicles.js` / `train.js` | 車両の性能、運動方程式、自動運転、保安装置 |
 | `ground.js` | 地形、造成、構造物の判定 |
+| `routes.js` / `terrain.js` / `scenery.js` | 路線の選択、実在の地形（標高・土地利用）、路線専用の駅や街並みの表示 |
 | `kit.js` / `track-view.js` / `turnout.js` | 部品キットを線形に沿って曲げて並べる |
 | `land-view.js` / `sky.js` / `car-view.js` | 地面と樹木、空と太陽、車両の表示 |
 | `world.js` / `cameras.js` / `editor.js` / `sound.js` / `main.js` | 全体の管理、カメラ、編集、音、画面 |
@@ -121,6 +127,62 @@ python3 blender/tree/export.py
 ```bash
 node --test tests/sim/*.test.mjs
 ```
+
+### 上越新幹線 越後湯沢〜浦佐・ガーラ湯沢
+
+![越後湯沢駅 西口](models/joetsu/renders/joetsu_yuzawa_west.png)
+
+越後湯沢〜浦佐の 29.7 km と、ガーラ湯沢支線の 1.8 km、並んで走る上越線を、国土地理院の標高・地図・空中写真と OpenStreetMap から再現した路線です。
+
+- **線形**: 曲線・緩和曲線・勾配・トンネル・高架の位置は実際のものです。支線は本線の高架の真下をくぐってガーラ湯沢に着きます。
+- **越後湯沢駅**: 西口・東口の写真からカメラの位置を逆算して、壁の割り付けや屋根の高さを測りました。高架橋は 6 線とホームの広がりに合わせた形で、柱は実際の地面まで下ります。
+- **まわり**: 地形は標高データ（線路の近くは 2 m 間隔）、街並みは地図の輪郭から立てた約 4,200 棟、鉄塔と送電線も地図の位置です。
+- **列車**: E4 系「Max」が 3 本（とき、浦佐発の上り、ガーラ湯沢発）と、普通列車が 1 本。
+
+資料・測り方・推定した値・実際と違うところは [`models/joetsu/REFERENCES.md`](models/joetsu/REFERENCES.md) にあります。
+
+駅などの GLB だけを作り直すとき（名前をつけると、その部品だけ）:
+
+```bash
+python3 blender/joetsu/export.py
+```
+
+```bash
+python3 blender/joetsu/render.py
+```
+
+| ファイル（`blender/joetsu/`） | 内容 |
+| --- | --- |
+| `spec.py` / `materials.py` / `parts.py` | 寸法と区間、材質と看板の画像、共通の部品 |
+| `yuzawa.py` / `yuzawa_east.py` | 越後湯沢駅の上屋・ホーム・西口 / 東口の駅舎・在来線ホーム・広場 |
+| `gala.py` / `urasa.py` | ガーラ湯沢駅、浦佐駅 |
+| `viaduct.py` / `shelter.py` | 高架橋と門形の架線柱、スノーシェルター |
+| `town.py` | 街並み（600 m 四方ごと） |
+| `data/` | 線路の中心線と建物の輪郭（`tools/joetsu/` が作る） |
+
+路線と地形のデータから作り直すとき（国土地理院などから約 140 MB を取得し、`~/.cache/joetsu` に置きます）:
+
+```bash
+pip install numpy scipy pillow pyproj shapely rasterio mapbox-vector-tile
+```
+
+```bash
+python3 tools/joetsu/fetch.py
+```
+
+```bash
+python3 tools/joetsu/route.py
+```
+
+```bash
+python3 tools/joetsu/land.py photo height cover index
+```
+
+```bash
+python3 tools/joetsu/town.py
+```
+
+### 車両を足す
 
 車両を足すときは、GLB を `models/<id>/game/` に書き出し、`site/sim/js/vehicles.js` に性能・台車の位置・運転台の目の位置を足します。
 

@@ -13,6 +13,7 @@ import sys
 
 import numpy as np
 from scipy.optimize import least_squares
+from scipy.spatial import cKDTree
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import align       # noqa: E402
@@ -206,6 +207,34 @@ def offset_segs(segs, d):
     return out
 
 
+def parallel(start, segs, d):
+    """右へ d の間隔を保つ線形。緩和曲線は平行に移すと緩和曲線でなくなるので、各区間の長さを合わせて間隔のずれを消す。"""
+    S, X, Z, T = align.walk(start, segs, 25)
+    tx, tz = X - np.sin(T) * d, Z + np.cos(T) * d
+    first = offset_segs(segs, d)
+    a, b = np.array([q[1:] for q in first]).T
+    s0 = (tx[0], tz[0], start[2])
+
+    def off(n):
+        """目標の線からの横のずれ (m)。"""
+        _, x, z, h = align.walk(s0, list(zip(n, a, b)), 25)
+        i = np.clip(cKDTree(np.c_[x, z]).query(np.c_[tx, tz])[1], 1, len(x) - 2)
+        e, f = tx - x[i], tz - z[i]
+        u, v = e * np.cos(h[i]) + f * np.sin(h[i]), -e * np.sin(h[i]) + f * np.cos(h[i])
+        k = (h[i + 1] - h[i - 1]) / np.maximum(np.hypot(x[i + 1] - x[i - 1], z[i + 1] - z[i - 1]), 1e-6)
+        return v - k * u * u / 2
+
+    n0 = n = np.array([q[0] for q in first])
+    for _ in range(4):
+        r = off(n)
+        J = np.stack([(off(n + .5 * (np.arange(len(n)) == j)) - r) / .5 for j in range(len(n))], 1)
+        w = .004                                 # 長さをむやみに変えない重み
+        n = n + np.linalg.lstsq(np.r_[J, np.eye(len(n)) * w], np.r_[-r, (n0 - n) * w], rcond=None)[0]
+    e = off(n)
+    print(f"上り線: 間隔 {d} m からのずれ 最大 {np.abs(off(n0)).max():.3f} → {np.abs(e).max():.3f} m、長さの直し 最大 {np.abs(n - n0).max():.1f} m")
+    return list(zip(n, a, b))
+
+
 class Line:
     """始点・平面・縦断を持つ 1 本の線。切り分けて Net の線路にする。"""
 
@@ -370,9 +399,19 @@ if __name__ == "__main__":
     D = Line((W[1][-1], W[2][-1], W[3][-1]), cut_segs(full, S0 - t0, S1 - t0), g, y0, pair=1, **MAIN)
     p = D.at(0)
     off = lambda q, d: (q["x"] - np.sin(q["th"]) * d, q["z"] + np.cos(q["th"]) * d, q["th"])
-    us = offset_segs(D.segs, SPACING)
-    f = sum(s[0] for s in us) / D.L
-    U = Line(off(p, SPACING), us, [(l * f, a / f, b / f) for l, a, b in D.gr], y0, pair=-1, **MAIN)
+    us = parallel(D.start, D.segs, SPACING)
+    # 縦断は、下り線の同じ地点と同じ高さになるように、区間ごとの長さの比で移す
+    to_u = lambda s: np.interp(s, np.r_[0, np.cumsum([q[0] for q in D.segs])], np.r_[0, np.cumsum([q[0] for q in us])])
+    cut = np.unique(np.round(np.r_[0, np.cumsum([q[0] for q in D.gr]), np.cumsum([q[0] for q in D.segs])], 6))
+    cut = cut[np.r_[True, np.diff(cut) > .5]]
+    cut[-1] = D.L
+    e = np.r_[0, np.cumsum([q[0] for q in D.gr])]
+    gu = []
+    for a, b in zip(cut[:-1], cut[1:]):
+        l, g0, g1 = D.gr[(i := min(int(np.searchsorted(e, (a + b) / 2)) - 1, len(D.gr) - 1))]
+        n = float(to_u(b) - to_u(a))
+        gu.append((n, *(float((g0 + (g1 - g0) * (q - e[i]) / l) * (b - a) / n) for q in (a, b))))
+    U = Line(off(p, SPACING), us, gu, y0, pair=-1, **MAIN)
     print(f"本線の長さ 下り {D.L:.1f} 上り {U.L:.1f}")
     # OSM の下り線からの横のずれを保ったまま、合わせた線形の上へ移す
     op, os_ = osm_down()
@@ -660,7 +699,7 @@ if __name__ == "__main__":
         trains=[dict(model="e4", variant="toki", units=8, edge=yz[1][0], s=round(yz[1][1], 2), dir=1, auto=True),
                 dict(model="e4", variant="yamabuki", units=8, edge=gl[1][0], s=round(gl[1][1], 2), dir=-1, auto=False),
                 dict(model="e4", variant="yamabuki", units=8, edge=ur[1][0], s=round(ur[1][1], 2), dir=-1, auto=True),
-                dict(model="kiha101", variant="kiha100", units=2, edge=yn[0][0], s=round(yn[0][1], 2), dir=1, auto=True)])
+                dict(model="kiha101", variant="kiha100", units=2, edge=yn[0][0], s=round(yn[0][1], 2), dir=1, auto=True, shuttle=True)])
     os.makedirs(OUT, exist_ok=True), os.makedirs(DATA, exist_ok=True)
     path = os.path.join(OUT, "route.json")
     json.dump(data, open(path, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))

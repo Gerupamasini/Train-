@@ -16,7 +16,7 @@ varying vec4 vMix;
 varying vec3 vWorld;
 uniform sampler2D tForest, tSoil;
 uniform vec4 uPortal[8];
-uniform vec2 uPortalY[8];
+uniform vec3 uPortalY[8]; // 高さ、坑内の半幅、手前が高架のとき床版の分だけ下まで抜く深さ
 #ifdef PHOTO
 uniform sampler2D tPhoto;
 uniform vec4 uPhoto; // 左上の x, z、1 / 大きさ、1 画素の大きさ (m)
@@ -57,9 +57,9 @@ const FRAG_COLOR = `
     vec2 d = vWorld.xz - uPortal[i].xy;
     float a = d.x * uPortal[i].z + d.y * uPortal[i].w, b = abs(-d.x * uPortal[i].w + d.y * uPortal[i].z);
     float up = vWorld.y - uPortalY[i].x;
-    if (a < -3.6 || a > 9.0 || b > 5.2 || up < -0.45 || up > 9.0) continue;
+    if (a < -3.6 || a > 9.0 || b > 5.2 || up < -0.45 - uPortalY[i].z || up > 9.0) continue;
     // 手前は本来の切土より上だけ、壁の厚みの中は全部、奥は坑内だけを抜く
-    if (a < 0.0 ? up > (b < 1.55 ? -0.3 : 0.25) + max(0.0, b - 2.95) * 0.85 : (a < 1.2 || b < uPortalY[i].y)) discard;
+    if (a < 0.0 ? up > (b < 1.55 ? -0.3 : 0.25) - uPortalY[i].z + max(0.0, b - 2.95) * 0.85 : (a < 1.2 || b < uPortalY[i].y)) discard;
   }
   vec2 w = mod(vWorld.xz, 8192.0); // 原点から遠くても模様が崩れないように
   float dist = length(vViewPosition);
@@ -183,7 +183,7 @@ class Terrain {
     this.root = new THREE.Group();
     scene.add(this.root);
     this.nodes = new Map();
-    this.portals = { uPortal: { value: Array.from({ length: 8 }, () => new THREE.Vector4(1e7, 1e7, 1, 0)) }, uPortalY: { value: Array.from({ length: 8 }, () => new THREE.Vector2()) } };
+    this.portals = { uPortal: { value: Array.from({ length: 8 }, () => new THREE.Vector4(1e7, 1e7, 1, 0)) }, uPortalY: { value: Array.from({ length: 8 }, () => new THREE.Vector3()) } };
     const m = (this.mat = new THREE.MeshStandardMaterial({ map: tex.grass, normalMap: tex.normal, roughness: 0.95, metalness: 0 }));
     m.normalScale.set(0.7, 0.7);
     m.onBeforeCompile = (s) => {
@@ -224,7 +224,7 @@ class Terrain {
   _build(node) {
     const { x: X, z: Z, size } = node, c = size / N, M = N + 1;
     const W = N + 3, H = (this._h ||= new Float64Array(W * W)), G = this.ground;
-    const near = (this._n ||= new Float32Array(W * W)), work = (this._w ||= new Float32Array(W * W)), soil = (this._s ||= new Float32Array(W * W));
+    const near = (this._n ||= new Float32Array(W * W)), work = (this._w ||= new Float32Array(W * W)), soil = (this._s ||= new Float32Array(W * W)), roof = (this._r ||= new Float32Array(W * W));
     const o = {};
     let lo = Infinity, hi = -Infinity;
     for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
@@ -233,6 +233,7 @@ class Terrain {
       near[k] = o.near;
       soil[k] = o.soil;
       work[k] = o.work;
+      roof[k] = o.roof;
     }
     const nv = M * M + this.ring.length;
     const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), mix = new Float32Array(nv * 4);
@@ -260,9 +261,12 @@ class Terrain {
     this.ring.forEach((r, k) => {
       const v = base + k;
       for (let a = 0; a < 3; a++) {
-        pos[v * 3 + a] = pos[r * 3 + a] - (a === 1 ? drop : 0);
+        pos[v * 3 + a] = pos[r * 3 + a];
         nor[v * 3 + a] = nor[r * 3 + a];
       }
+      // すき間を隠す垂れ幕。トンネルの中までは下ろさない
+      const top = roof[(Math.floor(r / M) + 1) * W + (r % M) + 1] - 0.8, h = pos[v * 3 + 1];
+      pos[v * 3 + 1] = Math.max(h - drop, Math.min(h, top));
       for (let a = 0; a < 4; a++) mix[v * 4 + a] = mix[r * 4 + a];
     });
     const g = new THREE.BufferGeometry();
@@ -355,7 +359,7 @@ class Terrain {
       const p = ps[i];
       if (p) this.portals.uPortal.value[i].set(p.x, p.z, Math.cos(p.th), Math.sin(p.th));
       else this.portals.uPortal.value[i].set(1e7, 1e7, 1, 0);
-      if (p) this.portals.uPortalY.value[i].set(p.y, p.half);
+      if (p) this.portals.uPortalY.value[i].set(p.y, p.half, p.floor);
     }
     return todo.length + (this.photos?.pending || 0) * 2;
   }

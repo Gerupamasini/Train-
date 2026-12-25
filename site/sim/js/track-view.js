@@ -10,6 +10,7 @@ import { buildTurnout, layout, zones } from "./turnout.js";
 const PIECE = 80;
 const MAST_PITCH = 50;
 const RANGE = [130, 620, 3200];
+const FINE = 14; // 締結装置まで描く区間の数の上限（駅のように線路が並ぶ所で、遠い方を 1 段粗くする）
 
 export class TrackView {
   constructor(scene, kits, ground) {
@@ -69,12 +70,17 @@ export class TrackView {
 
   /** 作る量を budget (ms) で抑えながら、見える区間をそろえる。まだ残っていれば true */
   update(cam, budget = 5) {
-    const todo = [];
+    const todo = [], close = [];
     for (const p of this.pieces.values()) {
-      const d = Math.max(0, Math.hypot(p.x - cam.x, p.y - cam.y, p.z - cam.z) - p.r) / this.scale;
-      let want = d < RANGE[0] ? 0 : d < RANGE[1] ? 1 : d < RANGE[2] ? 2 : -1;
+      p.d = Math.max(0, Math.hypot(p.x - cam.x, p.y - cam.y, p.z - cam.z) - p.r) / this.scale;
+      if (p.d < RANGE[0]) close.push(p.d);
+    }
+    const fine = close.length > FINE ? close.sort((a, b) => a - b)[FINE] : RANGE[0];
+    for (const p of this.pieces.values()) {
+      const d = p.d;
+      let want = d < fine ? 0 : d < RANGE[1] ? 1 : d < RANGE[2] ? 2 : -1;
       // 切り替わりのちらつきを防ぐ
-      if (p.shown >= 0 && want >= 0 && want !== p.shown && Math.abs(d - RANGE[Math.min(want, p.shown)]) < 12) want = p.shown;
+      if (p.shown >= 0 && want >= 0 && want !== p.shown && Math.abs(d - [fine, ...RANGE.slice(1)][Math.min(want, p.shown)]) < 12) want = p.shown;
       if (want >= 0 && !p.lods[want]) {
         todo.push({ p, want, d });
         const alt = [0, 1, 2].filter((i) => p.lods[i]).sort((a, b) => Math.abs(a - want) - Math.abs(b - want))[0];

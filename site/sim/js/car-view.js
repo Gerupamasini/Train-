@@ -275,12 +275,9 @@ export class TrainView {
     return g;
   }
 
-  /** cam: カメラの位置。inside: 車内から見ている車両の番号（-1 なら外から） */
-  update(cam, time, { inside = -1, full = true } = {}) {
-    const t = this.train;
-    const heading = t.heading;
-    const v = t.v;
-    let best = Infinity;
+  /** 各車両の位置と向きを、列車のいまの位置に合わせる。車内からの視点は、この後で決める */
+  place(time) {
+    const t = this.train, v = t.v;
     this.cars.forEach((car, n) => {
       const { c } = car;
       pose(t, t.u + c.c + c.sgn * c.b[0], A, X, UP);
@@ -294,6 +291,17 @@ export class TrainView {
       car.pos.y += 0.004 * sway * noise(w * 1.7, n);
       UP.addScaledVector(Z.crossVectors(X, UP), 0.0035 * sway * noise(w, n + 9.5)).normalize();
       basis(car.matrix, X, UP, car.pos);
+    });
+  }
+
+  /** cam: カメラの位置。inside: 車内から見ている車両の番号（-1 なら外から） */
+  update(cam, time, { inside = -1, full = true } = {}) {
+    const t = this.train;
+    const heading = t.heading;
+    let best = Infinity;
+    this.place(time);
+    this.cars.forEach((car, n) => {
+      const { c } = car;
       const d = Math.max(0, car.pos.distanceTo(cam) - 12);
       best = Math.min(best, d);
       let want = (n === inside || d < this.detail) && full && this.models[0] ? 0 : 1;

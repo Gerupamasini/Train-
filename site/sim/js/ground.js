@@ -192,10 +192,10 @@ export class Ground {
           this._insert({ x0: p.x, z0: p.z, y0: p.y - F, x1: q.x, z1: q.z, y1: q.y - F, wl, wr, type, c0, c1, top: (e.pair ? 7.1 : 6.3) + F });
         }
         if (inTunnel(type)) {
-          for (const [s, d] of [[s0, 1], [s1, -1]]) {
+          for (const [s, d, next] of [[s0, 1, st[i - 1]], [s1, -1, st[i + 1]]]) {
             if (s < 0.01 || s > e.length - 0.01) continue;
             e.path.at(s, p);
-            this.portals.push({ x: p.x, y: p.y, z: p.z, th: d > 0 ? p.th : p.th + Math.PI, half: e.pair ? 2.7 : 2.6, edge: e.id });
+            this.portals.push({ x: p.x, y: p.y, z: p.z, th: d > 0 ? p.th : p.th + Math.PI, half: e.pair ? 2.7 : 2.6, floor: next && next.type !== "earth" ? 1.2 : 0, edge: e.id });
           }
         }
       }
@@ -221,7 +221,7 @@ export class Ground {
 
   /**
    * 地面の高さ。cell は描画の格子の大きさで、粗い格子でも線路が埋もれないように余裕を取る。
-   * out を渡すと、out.near（施工基面の端からの距離）と out.work（切り盛りした高さ）も返す。
+   * out を渡すと、out.near（施工基面の端からの距離）・out.work（切り盛りした高さ）・out.roof（トンネルを覆う高さ）も返す。
    */
   height(x, z, cell = 0, out = null) {
     const h = natural(x, z);
@@ -230,10 +230,11 @@ export class Ground {
       if (out) {
         out.near = out.soil = 1e3;
         out.work = 0;
+        out.roof = -1e9;
       }
       return h;
     }
-    let lo = -1e9, hi = 1e9, near = 1e3, bare = 1e3;
+    let lo = -1e9, hi = 1e9, near = 1e3, bare = 1e3, roof = -1e9;
     for (let i = 0; i < list.length; i++) {
       const g = list[i];
       const px = x - g.x0, pz = z - g.z0;
@@ -262,7 +263,8 @@ export class Ground {
         }
         hi = Math.min(hi, y - 1.9 - cell * 0.05 + Math.max(0, d - cell * 0.5) * CUT);
       } else if (over === 0) {
-        lo = Math.max(lo, y + g.top + 1 - Math.max(0, Math.abs(side) - 3.5) * 0.9);
+        roof = Math.max(roof, y + g.top + 1 - Math.max(0, Math.abs(side) - 3.5 - cell * 1.25) * 0.9); // 土かぶりが薄くても、粗い格子が坑内に入らない幅
+        lo = Math.max(lo, roof);
       }
     }
     const r = Math.max(lo, Math.min(hi, h));
@@ -270,6 +272,7 @@ export class Ground {
       out.near = Math.min(near, bare);
       out.soil = near; // 専用モデルの高架橋の下は、土をむき出しにしない
       out.work = r - h;
+      out.roof = roof;
     }
     return r;
   }
