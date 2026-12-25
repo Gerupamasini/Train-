@@ -3,7 +3,7 @@
 // 線路を PIECE (m) ごとに分け、カメラに近い区間だけ形を作る（LOD 0: 締結装置まで、1: まくらぎまで、2: レールと路盤だけ）。
 import * as THREE from "three";
 import { Builder, disposeGroup, frameAt, frameMatrix } from "./kit.js";
-import { FORMATION, PLATFORM_EDGE, PLATFORM_TOP, PLATFORM_WIDTH, natural, structureAt, structures } from "./ground.js";
+import { FORMATION, PLATFORM_EDGE, PLATFORM_TOP, PLATFORM_WIDTH, inTunnel, natural, structureAt, structures } from "./ground.js";
 import { KINDS } from "./network.js";
 import { buildTurnout, layout, zones } from "./turnout.js";
 
@@ -211,7 +211,7 @@ export class TrackView {
     const pair = e.pair; // 相手の線路がいる側（+1 右）
     const m = new THREE.Matrix4();
     for (const q of structures(e)) {
-      if (q.type === "earth" || q.s1 <= p.s0 || q.s0 >= p.s1) continue;
+      if ((q.type !== "viaduct" && q.type !== "tunnel") || q.s1 <= p.s0 || q.s0 >= p.s1) continue;
       const a = Math.max(q.s0, p.s0), c = Math.min(q.s1, p.s1);
       const M = 2.5, n = Math.max(1, Math.round((c - a) / (lod === 2 ? 10 : M))), l = (c - a) / n;
       for (let i = 0; i < n; i++) {
@@ -295,9 +295,9 @@ export class TrackView {
     const out = [];
     for (let i = 0; i <= n; i++) {
       const s = i * l;
-      const t = structureAt(e, s).type;
+      const { type: t, bare } = structureAt(e, s);
       const roof = st.some((q) => Math.abs(s - q.s) < q.len / 2 + 1);
-      out.push({ s, mast: i < n && i > 0 && t !== "tunnel" && !roof && !e.turnout, z: (i % 2 ? 1 : -1) * 0.2 });
+      out.push({ s, mast: i < n && i > 0 && !inTunnel(t) && !bare && !roof && !e.turnout, z: (i % 2 ? 1 : -1) * 0.2 });
     }
     e._sup = out;
     e._supRev = e.rev;
@@ -320,7 +320,7 @@ export class TrackView {
       const r = sup[i + 1];
       if (!r || r.s <= p.s0 || q.s >= p.s1) continue;
       // 径間を 10 に分け、ちょう架線は放物線、電車線はほぼ水平に
-      const N = 10, low = structureAt(e, q.s).type === "tunnel" && structureAt(e, r.s).type === "tunnel" ? 0.45 : X.messenger - X.contact;
+      const N = 10, low = inTunnel(structureAt(e, q.s).type) && inTunnel(structureAt(e, r.s).type) ? 0.45 : X.messenger - X.contact;
       const at = (j) => {
         const u = j / N, s = q.s + (r.s - q.s) * u, z = q.z + (r.z - q.z) * u;
         const f = frameAt(e.path, s, false);
@@ -361,6 +361,7 @@ export class TrackView {
     const sy = (top + F + 0.05) / 1.75;
     const m = new THREE.Matrix4();
     for (const st of p.stations) {
+      if (st.own) continue; // 専用モデルの駅
       const a = st.s - st.len / 2, n = Math.max(1, Math.round(st.len / 2.5)), l = st.len / n;
       const side = st.side, turn = side > 0;
       for (let i = 0; i < n; i++) {
@@ -469,7 +470,7 @@ export class TrackView {
       for (const d of [1, -1]) {
         const prev = lim[i - d], q = lim[i];
         const s = d > 0 ? q.s0 : q.s1;
-        if (!prev || prev.v <= q.v || s < p.s0 || s >= p.s1 || structureAt(e, s).type === "tunnel") continue;
+        if (!prev || prev.v <= q.v || s < p.s0 || s >= p.s1 || inTunnel(structureAt(e, s).type)) continue;
         if (p.stations.some((t) => Math.abs(t.s - s) < t.len / 2 + 2)) continue;
         // 進む向きの左側に、こちら（−x）向きに立てる。複線では外側の線路の側だけ
         const side = -d;

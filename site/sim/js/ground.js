@@ -54,8 +54,14 @@ function hilly(x, z) {
   return smooth(0.08, 0.72, n * 0.95 + clamp((r - 1500) / 9000, -0.2, 0.2));
 }
 
+// 実在の路線では、標高データ（terrain.js の RealTerrain）に差し替える
+let real = null;
+export const setTerrain = (t) => (real = t);
+export const realTerrain = () => real;
+
 /** 自然の地面の高さ (m) */
 export function natural(x, z) {
+  if (real) return real.height(x, z);
   let h = 5 * noise(x / 1300 + 0.7, z / 1300 + 2.3) + 1.1 * noise(x / 310, z / 310 + 9.1);
   const m = hilly(x, z);
   if (m > 0.001) {
@@ -67,6 +73,7 @@ export function natural(x, z) {
 
 /** 土地の使われ方: field（田畑）と forest（森）の濃さ 0〜1 */
 export function land(x, z) {
+  if (real) return real.land(x, z);
   const m = hilly(x, z);
   const f = noise(x / 520 + 21.4, z / 520 - 3.6), g = noise(x / 170 - 8.8, z / 170 + 17.2);
   const field = (1 - smooth(0.004, 0.03, m)) * smooth(-0.32, -0.2, f + 0.12 * g);
@@ -76,9 +83,21 @@ export function land(x, z) {
 
 // ---- 構造物の判定 -----------------------------------------------------------
 
-/** 線路 e を、地面との高さの差から earth / viaduct / tunnel の区間 [{s0, s1, type}] に分ける */
+/**
+ * 線路 e を、地面との高さの差から earth / viaduct / tunnel の区間 [{s0, s1, type}] に分ける。
+ * e.structure が [[s0, s1, 種類], ...] なら、その区切りをそのまま使う。このときだけ使う種類:
+ *   deck  高架橋・橋。形は路線の専用モデルが持つので、ここでは描かない
+ *   box   トンネル。覆工と坑門は専用モデルが持つ
+ * 4 つめの値が真なら、その区間の架線柱も専用モデルが持つ（電線だけをここで張る）。
+ */
 export function structures(e) {
   if (e._st && e._stRev === e.rev) return e._st;
+  if (Array.isArray(e.structure)) {
+    e._st = e.structure.map(([s0, s1, type, bare]) => ({ s0, s1: Math.min(s1, e.length), type, bare: Boolean(bare) }));
+    e._st.at(-1).s1 = e.length;
+    e._stRev = e.rev;
+    return e._st;
+  }
   const F = FORMATION[e.kind], off = e.pair ? (e.pair * KINDS[e.kind].spacing) / 2 : 0;
   const up = e.kind === "narrow" ? 7 : 4.2, down = e.pair ? 10 : 9;
   const o = {};
@@ -133,6 +152,7 @@ export function structures(e) {
 }
 
 export const structureAt = (e, s) => structures(e).find((q) => s <= q.s1) || structures(e).at(-1);
+export const inTunnel = (type) => type === "tunnel" || type === "box";
 
 // ---- 線路の近くの造成 --------------------------------------------------------
 
@@ -168,10 +188,10 @@ export class Ground {
             else wl = w;
           }
           // 区間の端: 坑口の側は閉じ、ほかは半円で広げる
-          const c0 = k === 0 && st[i - 1]?.type === "tunnel", c1 = k === n - 1 && st[i + 1]?.type === "tunnel";
+          const c0 = k === 0 && inTunnel(st[i - 1]?.type), c1 = k === n - 1 && inTunnel(st[i + 1]?.type);
           this._insert({ x0: p.x, z0: p.z, y0: p.y - F, x1: q.x, z1: q.z, y1: q.y - F, wl, wr, type, c0, c1, top: (e.pair ? 7.1 : 6.3) + F });
         }
-        if (type === "tunnel") {
+        if (inTunnel(type)) {
           for (const [s, d] of [[s0, 1], [s1, -1]]) {
             if (s < 0.01 || s > e.length - 0.01) continue;
             e.path.at(s, p);
@@ -208,12 +228,12 @@ export class Ground {
     const list = this.cells.get(key(Math.floor(x / CELL), Math.floor(z / CELL)));
     if (!list) {
       if (out) {
-        out.near = 1e3;
+        out.near = out.soil = 1e3;
         out.work = 0;
       }
       return h;
     }
-    let lo = -1e9, hi = 1e9, near = 1e3;
+    let lo = -1e9, hi = 1e9, near = 1e3, bare = 1e3;
     for (let i = 0; i < list.length; i++) {
       const g = list[i];
       const px = x - g.x0, pz = z - g.z0;
@@ -235,8 +255,11 @@ export class Ground {
         const e = Math.max(0, d - cell * 1.25);
         hi = Math.min(hi, y - 0.03 - cell * 0.05 + e * CUT);
         lo = Math.max(lo, y - 0.03 - cell * 0.05 - d * FILL);
-      } else if (g.type === "viaduct") {
-        if (over === 0) near = Math.min(near, d);
+      } else if (g.type === "viaduct" || g.type === "deck") {
+        if (over === 0) {
+          if (g.type === "deck") bare = Math.min(bare, d);
+          else near = Math.min(near, d);
+        }
         hi = Math.min(hi, y - 1.9 - cell * 0.05 + Math.max(0, d - cell * 0.5) * CUT);
       } else if (over === 0) {
         lo = Math.max(lo, y + g.top + 1 - Math.max(0, Math.abs(side) - 3.5) * 0.9);
@@ -244,7 +267,8 @@ export class Ground {
     }
     const r = Math.max(lo, Math.min(hi, h));
     if (out) {
-      out.near = near;
+      out.near = Math.min(near, bare);
+      out.soil = near; // 専用モデルの高架橋の下は、土をむき出しにしない
       out.work = r - h;
     }
     return r;

@@ -96,11 +96,12 @@ export class Network {
   /**
    * 線路を張る。a から side 側へ出て segs をたどり、b に着く。
    * turnout: 分岐側（カントなし・電車線の柱なし）、pair: 複線の相手がいる側（+1 右 / -1 左 / 0 なし）
+   * structure: "auto" / 種類 / [[s0, s1, 種類, 架線柱なし], ...]（ground.js の structures）、speed: 線路の最高速度 (km/h。省略すると種類ごとの値)
    */
   addEdge(a, aSide, b, bSide, segs, opt = {}) {
     const e = {
       id: opt.id || this._id("e"), a: a.id, b: b.id, aSide, bSide, segs, kind: opt.kind || "narrow", turnout: Boolean(opt.turnout), pair: opt.pair || 0,
-      grades: opt.grades || null, structure: opt.structure || "auto",
+      grades: opt.grades || null, structure: opt.structure || "auto", speed: opt.speed || 0,
     };
     this.edges.set(e.id, e);
     this._path(e);
@@ -132,7 +133,7 @@ export class Network {
     for (const g of e.segs) {
       const k = Math.max(Math.abs(g.k0), Math.abs(g.k1));
       const c = e.turnout ? 0 : cantFor(e.kind, k);
-      const v = Math.max(15, speedLimit(e.kind, k, c));
+      const v = Math.max(15, Math.min(speedLimit(e.kind, k, c), e.speed || Infinity));
       const last = out[out.length - 1];
       if (last && last.v === v) last.s1 = s + g.L;
       else out.push({ s0: s, s1: s + g.L, v });
@@ -161,10 +162,11 @@ export class Network {
     const a = this.nodes.get(e.a), b = this.nodes.get(e.b);
     const n = this.addNode({ x: p.x, y: p.y, z: p.z, th: p.th, g: p.g });
     const [s1, s2] = splitSegs(e.segs, s), [g1, g2] = splitGrades(e.grades, s);
-    const opt = { kind: e.kind, turnout: e.turnout, pair: e.pair, structure: e.structure };
+    const opt = { kind: e.kind, turnout: e.turnout, pair: e.pair, speed: e.speed };
+    const cut = (a, b) => (Array.isArray(e.structure) ? e.structure.filter(([p, q]) => q > a + 1e-6 && p < b - 1e-6).map(([p, q, ...t]) => [Math.max(p, a) - a, Math.min(q, b) - a, ...t]) : e.structure);
     this.edges.delete(e.id);
-    const e1 = this.addEdge(a, e.aSide, n, -1, s1, { ...opt, grades: g1 });
-    const e2 = this.addEdge(n, 1, b, e.bSide, s2, { ...opt, grades: g2 });
+    const e1 = this.addEdge(a, e.aSide, n, -1, s1, { ...opt, structure: cut(0, s), grades: g1 });
+    const e2 = this.addEdge(n, 1, b, e.bSide, s2, { ...opt, structure: cut(s, e.length), grades: g2 });
     if (a.sw[e.aSide] === e.id) a.sw[e.aSide] = e1.id;
     if (b.sw[e.bSide] === e.id) b.sw[e.bSide] = e2.id;
     for (const st of this.stations.values()) {
@@ -395,7 +397,7 @@ export class Network {
     const grades = e.grades.map((g) => ({ L: g.L * f, g0: g.g0 / f, g1: g.g1 / f }));
     e.pair = side;
     e.rev++;
-    return this.addEdge(a.node, a.side, b.node, b.side, segs, { kind: e.kind, grades, pair: -side, turnout: e.turnout, structure: e.structure });
+    return this.addEdge(a.node, a.side, b.node, b.side, segs, { kind: e.kind, grades, pair: -side, turnout: e.turnout, structure: Array.isArray(e.structure) ? e.structure.map(([p, q, ...t]) => [p * f, q * f, ...t]) : e.structure, speed: e.speed });
   }
 
   // ---- 駅 ----
@@ -419,7 +421,7 @@ export class Network {
       nodes: [...this.nodes.values()].map((n) => [n.id, r(n.x, 5), r(n.y, 5), r(n.z, 5), r(n.th, 10), r(n.g, 9), n.sw]),
       edges: [...this.edges.values()].map((e) => ({
         id: e.id, a: e.a, b: e.b, as: e.aSide, bs: e.bSide, kind: e.kind, turnout: e.turnout || undefined, pair: e.pair || undefined,
-        structure: e.structure === "auto" ? undefined : e.structure,
+        structure: e.structure === "auto" ? undefined : e.structure, speed: e.speed || undefined,
         segs: e.segs.map((g) => [r(g.L), r(g.k0, 12), r(g.k1, 12)]), grades: e.grades.map((g) => [r(g.L), r(g.g0, 9), r(g.g1, 9)]),
       })),
       stations: [...this.stations.values()],
@@ -438,7 +440,7 @@ export class Network {
       if (!a || !b || !KINDS[e.kind]) throw new Error("路線データに足りない節点があります");
       const segs = e.segs.map(([L, k0, k1]) => ({ L, k0, k1 })), grades = e.grades.map(([L, g0, g1]) => ({ L, g0, g1 }));
       if (![...segs.flatMap(Object.values), ...grades.flatMap(Object.values)].every(Number.isFinite)) throw new Error("路線データの数値が壊れています");
-      net.addEdge(a, e.as, b, e.bs, segs, { id: e.id, kind: e.kind, turnout: e.turnout, pair: e.pair, structure: e.structure, grades });
+      net.addEdge(a, e.as, b, e.bs, segs, { id: e.id, kind: e.kind, turnout: e.turnout, pair: e.pair, structure: e.structure, speed: e.speed, grades });
     }
     for (const [id, , , , , , sw] of d.nodes) net.nodes.get(id).sw = { ...sw };
     for (const s of d.stations || []) if (net.edges.has(s.edge)) net.stations.set(s.id, { ...s });

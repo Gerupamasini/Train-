@@ -9,6 +9,7 @@ import { TrackView } from "./track-view.js";
 import { LandView } from "./land-view.js";
 import { TrainView } from "./car-view.js";
 import { Sun, loadSky } from "./sky.js";
+import { Scenery } from "./scenery.js";
 
 export const QUALITY = {
   low: { name: "低", ratio: 1, shadow: 1024, tree: 700, near: 45, track: 0.6, grass: false, cars: 0 },
@@ -45,8 +46,8 @@ export class World {
     this.inside = null; // {train, car}: 車内のカメラ
   }
 
-  /** 素材を読む。catalog は models.json */
-  async load(catalog, base, onProgress) {
+  /** 素材を読む。catalog は models.json、real は実在の路線の景色（routes.js の land。架空の路線では null） */
+  async load(catalog, base, onProgress, real = null) {
     this.catalog = catalog;
     this.base = base;
     const url = (id, key) => {
@@ -83,7 +84,8 @@ export class World {
     const kits = { narrow, standard, slab, turnout, viaduct, catenary, station, tunnel, misc };
     for (const k of Object.values(kits)) for (const m of k.materials.values()) if (m.map) m.map.anisotropy = m.map === null ? 1 : Math.min(8, max);
     this.tracks = new TrackView(this.scene, kits, this.ground);
-    this.land = new LandView(this.scene, this.ground, { textures: { grass: g, normal: n, forest: f, soil: s }, trees: [{ ...sugi, tint: [2.3, 2.4, 1.9] }, { ...broad, tint: [1.7, 1.7, 1.5] }], grass: grassT.full });
+    this.land = new LandView(this.scene, this.ground, { textures: { grass: g, normal: n, forest: f, soil: s }, trees: [{ ...sugi, tint: [2.3, 2.4, 1.9] }, { ...broad, tint: [1.7, 1.7, 1.5] }], grass: grassT.full, real });
+    if (real) this.scenery = new Scenery(this.scene, real.scenery, url);
     this.setQuality(this.quality);
   }
 
@@ -105,6 +107,7 @@ export class World {
       this.land.trees.grassOn = Q.grass;
       this.land.trees.last.x = 1e9;
       this.tracks.scale = Q.track;
+      if (this.scenery) this.scenery.scale = Q.track;
     }
     this.resize();
   }
@@ -245,8 +248,9 @@ export class World {
     }
     const a = this.tracks.update(cam, budget);
     const b = this.land.update(cam, budget, speed);
+    const c = this.scenery ? this.scenery.update(cam) : 0;
     this.sun.follow(focus, size);
-    return a || b > 2;
+    return a || b > 2 || c > 0;
   }
 
   render() {
