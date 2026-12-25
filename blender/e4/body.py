@@ -66,7 +66,7 @@ class Builder:
         self.patch = Patch(us, vs, .010 * k)
         self.umin, self.umax = us[0], us[-1]
         self.regions, self.areas = [], []                      # 切り分け、屋根の塗り分け
-        self.skin, self.glass, self.trim = Soup(), Soup(), Soup()
+        self.skin, self.glass, self.trim, self.cover = Soup(), Soup(), Soup(), Soup()          # cover = 連結器カバー（動く部品）
         self.loops = {}
 
     def on(self, sides):
@@ -110,7 +110,7 @@ class Builder:
         sh.wall(self.skin, b, a, 0, -depth, mat, closed)
         sh.ring(self.skin, a, b, -depth, mat, closed)
 
-    def pane(self, loop, gmat, frame=.020, depth=.010, fmat="gasket", soup=None, reveal=.10, rmat="reveal", lip=.003):
+    def pane(self, loop, gmat, frame=.020, depth=.010, fmat="gasket", soup=None, reveal=S.WALL + .005, rmat="reveal", lip=.003):
         """ゴム枠つきの窓。loop は (d, q)"""
         sh = self.sh
         a, b = loop, sh.shift(loop, frame)
@@ -221,7 +221,13 @@ class Builder:
         q = sh.near(np.stack([S.X_TIP - P[:, 0], np.abs(P[:, 1]), P[:, 2]], 1))
         q[0, 1], q[-1, 1] = 0.0, 1.0
         self.loops["cover"] = q
-        self.groove(q, .010, .030, ends=(0.0, 1.0))
+        # カバーは動く部品なので、溝の前（カバー）と後ろ（車体）を別々に作る（続きは coupler.py）
+        e = [sh.shift(q, w, False) for w in (.005, -.005)]
+        e.sort(key=lambda c: c[:, 0].mean())
+        for c in e:
+            c[0, 1], c[-1, 1] = 0.0, 1.0
+        self.loops["cover_edge"], self.loops["mouth"] = e
+        self.region(np.vstack([e[0], e[1][::-1]]), "void")
         # カバー中央の合わせ目（上は継ぎ目まで、下も継ぎ目まで）
         for e, dm, qs in ((0.0, q[0, 0], 1), (1.0, q[-1, 0], -1)):
             d = np.linspace(.012, 1, 40) ** 2 * (dm - .005)
@@ -585,6 +591,8 @@ class Builder:
             tx[k] = np.stack([r[0] + (r[2] - r[0]) * (a if self.side == "L" else 1 - a), r[1] + (r[3] - r[1]) * (pos[k][..., 2] - z0) / (z1 - z0)], -1)
             mat[k] = "led"
         gl = np.isin(mat, ["glass_side", "glass_cab", "glass_lamp", "led"])
-        self.skin.add(pos[~gl], N[tri][~gl], tx[~gl], mat[~gl])
-        self.glass.add(pos[gl], N[tri][gl], tx[gl], mat[gl])
+        cov = inside(sh.uv(np.vstack([[(0, 0)], self.loops["cover"], [(0, 1)]])), uv[tri].mean(1)) if S.HEAD else np.zeros(len(tri), bool)
+        for soup, k in ((self.skin, ~gl & ~cov), (self.glass, gl), (self.cover, cov)):
+            if k.any():
+                soup.add(pos[k], N[tri][k], tx[k], mat[k])
         return self

@@ -1,6 +1,7 @@
 // 走行計算の確認。  node --test tests/sim/*.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { Network } from "../../site/sim/js/network.js";
 import { Train } from "../../site/sim/js/train.js";
 import { VEHICLES } from "../../site/sim/js/vehicles.js";
@@ -72,6 +73,37 @@ test("自動運転は駅の停止位置に 50 cm 以内で止まり、発車す�
     run(t, 40);
     assert.ok(t.v > 3, `${id} が発車しない`);
   }
+});
+
+test("E4 系 16 両: 車両の並びが GLB と合い、駅の停止位置に止まる", () => {
+  const def = VEHICLES.e4, c16 = def.consist(16), c8 = def.consist(8);
+  assert.deepEqual(c16.cars.map((c) => c.node), Array.from({ length: 16 }, (_, i) => `Car${[16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1][i]}`));
+  near(c16.length, 402.1, 1e-6);
+  // 隣り合う車両の間は 0〜0.2 m。中央の連結部だけは、連結面が先端より 0.35 m 後ろにあるので、先端どうしが 0.7 m 重なる
+  const span = (q) => q.ends.map((e) => q.c + q.sgn * e).sort((x, y) => x - y);
+  const gaps = c16.cars.slice(1).map((q, i) => span(c16.cars[i])[0] - span(q)[1]);
+  for (const [i, g] of gaps.entries()) near(g, i === 7 ? -0.7 : 0.1, i === 7 ? 0.001 : 0.101, `${16 - i} 号車と ${15 - i} 号車の間`);
+  for (const [cars, file] of [[c16.cars, "e4_toki_16_lod1"], [c8.cars, "e4_toki_lod1"]]) {
+    const buf = readFileSync(new URL(`../../models/e4/game/${file}.glb`, import.meta.url));
+    const { nodes } = JSON.parse(buf.subarray(20, 20 + buf.readUInt32LE(12)).toString("utf8"));
+    const at = {}, walk = (i, x) => { const n = nodes[i], u = x + (n.translation?.[0] || 0); at[n.name] = u; if (!/^Car/.test(n.name)) (n.children || []).forEach((k) => walk(k, u)); };
+    const kids = new Set(nodes.flatMap((n) => n.children || []));
+    nodes.forEach((_, i) => { if (!kids.has(i)) walk(i, 0); });
+    for (const q of cars) {
+      const name = Object.keys(at).find((k) => k === q.node || k.startsWith(`${q.node}_`));
+      assert.ok(name, `${file} に ${q.node} が無い`);
+      near(at[name], q.c, 0.002, `${file} ${name}`);
+    }
+  }
+  const { net, e } = straight(16000, "slab");
+  net.addStation(e, 12000, { len: 420 });
+  const t = put(net, "e4", e, 420, 16);
+  t.auto = true;
+  t.setBrake(0);
+  let arrived = null;
+  for (let i = 0; i < 900 / 0.05 && !arrived; i++) { t.step(0.05); arrived = t.events.find((q) => q.type === "arrive"); }
+  assert.ok(arrived, `着かない（${t.kmh} km/h）`);
+  near(arrived.error, 0, 0.5);
 });
 
 test("自動運転で停車したあと、手動で戸を閉めて発車できる", () => {

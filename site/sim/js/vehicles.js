@@ -54,18 +54,18 @@ export const VEHICLES = {
   },
   e4: {
     name: "E4 系「Max」", line: "東北・上越新幹線", gauge: "standard", sound: "igbt",
-    units: [8], unitName: "両", defaultUnits: 8,
-    consist: () => {
-      const mid = ["Car2", "Car3", "Car4", "Car5", "Car6", "Car7"];
+    units: [8, 16], unitName: "両", defaultUnits: 8,
+    files: { 16: "_16" }, // 16 両は、中央の連結器をつないだ姿の別の GLB
+    consist: (n) => {
       const lead = { b: [8.4, -9.1], ends: [12.85, -12.65] }, m = { b: [8.75, -8.75], ends: [12.5, -12.5] };
-      return {
-        length: 201.4,
-        cars: [
-          { node: "Car8", c: 87.85, sgn: 1, ...lead },
-          ...mid.map((node, i) => ({ node, c: -62.5 + 25 * i, sgn: 1, ...m })).reverse(),
-          { node: "Car1", c: -87.85, sgn: -1, ...lead },
-        ],
-      };
+      // 8 両 1 本。u = 0 は 1〜8 号車、1 は 9〜16 号車。c0 = 編成の中心
+      const set = (u, c0) => [
+        { node: `Car${8 * u + 8}`, c: c0 + 87.85, sgn: 1, ...lead },
+        ...[7, 6, 5, 4, 3, 2].map((no) => ({ node: `Car${8 * u + no}`, c: c0 - 112.5 + 25 * no, sgn: 1, ...m })),
+        { node: `Car${8 * u + 1}`, c: c0 - 87.85, sgn: -1, ...lead },
+      ];
+      // 連結面は先端より 0.35 m 後ろなので、2 本つなぐと 402.1 m [公]
+      return n === 16 ? { length: 402.1, cars: [...set(1, 100.35), ...set(0, -100.35)] } : { length: 201.4, cars: set(0, 0) };
     },
     eye: [6.75, 2.86, 0], eyeRear: null, seat: [3.3, 3.45, -1.05], seatCar: 3, wheelR: 0.455, body: 1.69,
     mass: 428 / 8, // t/両 [公] 編成 428.0 t

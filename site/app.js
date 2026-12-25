@@ -15,6 +15,7 @@ const state = {
   view: 0,
   keepCamera: null, // 塗装・品質の切り替えで視点を保つ
   dims: null, // 読み込んだモデルの外形
+  motion: null, // 動かしている部品 {action, t, to, raf}
 };
 
 const mb = (bytes) => `${(bytes / 1e6).toFixed(1)} MB`;
@@ -88,7 +89,20 @@ function renderModelPanel() {
       ),
     ),
   );
+}
 
+/** 塗装ごとの設定。layout（編成の長さなど）が違う塗装は、視点と動かす部品も別に持つ */
+function setting(key, variant = state.variant) {
+  const l = variant && variant.layout && state.model.layouts && state.model.layouts[variant.layout];
+  return (l && l[key]) || state.model[key];
+}
+
+function modelViews() {
+  const views = setting("views");
+  return views && views.length ? views : DEFAULT_VIEWS;
+}
+
+function renderViews() {
   $("views").replaceChildren(
     ...modelViews().map((v, i) =>
       el("button", { type: "button", class: "chip", "data-view": i, onclick: () => setView(i) }, v.name),
@@ -96,10 +110,87 @@ function renderModelPanel() {
   );
 }
 
-function modelViews() {
-  const views = state.model.views;
-  return views && views.length ? views : DEFAULT_VIEWS;
+// ---- 動く部品（GLB のアニメーション） ----
+// カタログの actions: { clip, open, close, rest, view }
+//   clip = アニメーションの名前、open / close = 終わりへ / 始めへ動かすボタンの名前、
+//   rest = 動かす前の姿（0 = 始め、1 = 終わり）、view = 動かすときの視点の名前
+
+function resetMotion() {
+  if (state.motion) cancelAnimationFrame(state.motion.raf);
+  state.motion = null;
+  $("motion").hidden = true;
 }
+
+/** 読み込んだモデルにある動きのボタンを並べる */
+function renderMotion() {
+  resetMotion();
+  const has = viewer.availableAnimations || [];
+  const list = (setting("actions") || []).filter((a) => has.includes(a.clip));
+  $("motion").hidden = !list.length;
+  $("motion-list").replaceChildren(
+    ...list.map((a) => el("button", { type: "button", class: "chip", "data-clip": a.clip, onclick: () => toggleMotion(a) }, a.rest ? a.close : a.open)),
+  );
+  $("motion-at").disabled = true;
+  $("motion-at").value = 0;
+}
+
+/** 動かす部品を選ぶ。ほかの部品は、動かす前の姿に戻る */
+async function selectMotion(a) {
+  if (state.motion && state.motion.action === a) return state.motion;
+  if (state.motion) cancelAnimationFrame(state.motion.raf);
+  const m = (state.motion = { action: a, t: null, to: a.rest || 0, raf: 0 });
+  viewer.animationName = a.clip;
+  await viewer.updateComplete;
+  if (state.motion !== m) return null;
+  viewer.play();
+  viewer.pause();
+  m.end = viewer.duration;
+  seekMotion(m, (a.rest || 0) * m.end);
+  for (const o of setting("actions")) labelMotion(o, o.rest || 0);
+  return m;
+}
+
+const labelMotion = (a, at) => {
+  const b = document.querySelector(`#motion-list [data-clip="${a.clip}"]`);
+  if (b) b.textContent = at ? a.close : a.open;
+};
+
+function seekMotion(m, t) {
+  m.t = Math.min(Math.max(t, 0), m.end);
+  // ちょうど終わりの時刻は、始めの姿に戻ることがある
+  viewer.currentTime = Math.min(m.t, m.end - 1e-3);
+  $("motion-at").disabled = false;
+  $("motion-at").value = m.t / m.end;
+}
+
+async function toggleMotion(a) {
+  const m = await selectMotion(a);
+  if (!m) return;
+  m.to = m.to ? 0 : 1;
+  labelMotion(a, m.to);
+  const i = modelViews().findIndex((v) => v.name === a.view);
+  if (i >= 0 && state.view !== i) setView(i);
+  cancelAnimationFrame(m.raf);
+  let last = null;
+  const step = (now) => {
+    if (state.motion !== m) return;
+    const dt = last === null ? 0 : Math.min((now - last) / 1000, 0.1);
+    last = now;
+    seekMotion(m, m.t + (m.to ? dt : -dt));
+    if (m.to ? m.t < m.end : m.t > 0) m.raf = requestAnimationFrame(step);
+  };
+  m.raf = requestAnimationFrame(step);
+}
+
+$("motion-at").addEventListener("input", (e) => {
+  const m = state.motion;
+  if (!m) return;
+  cancelAnimationFrame(m.raf);
+  const x = Number(e.target.value);
+  seekMotion(m, x * m.end);
+  m.to = x > 0.5 ? 1 : 0;
+  labelMotion(m.action, m.to);
+});
 
 function renderVariantState() {
   const v = state.variant;
@@ -162,6 +253,7 @@ function currentFile() {
 function selectModel(id, variantKey) {
   const m = state.data.models.find((x) => x.id === id) || state.data.models[0];
   const sameModel = state.model && state.model.id === m.id;
+  const layout = state.variant && state.variant.layout;
   state.model = m;
   state.variant =
     m.variants.find((v) => v.key === variantKey) || (sameModel ? state.variant : m.variants[0]);
@@ -171,15 +263,27 @@ function selectModel(id, variantKey) {
     state.dims = null;
     renderModelPanel();
     setExposure(m.exposure || 1);
+    renderViews();
+  } else if (state.variant.layout !== layout) {
+    changeLayout();
   }
   load();
+}
+
+/** 編成の長さが変わると座標も変わるので、視点を選び直す。同じ名前の視点があれば、それにする */
+function changeLayout(was) {
+  state.keepCamera = null;
+  renderViews();
+  state.view = Math.max(0, modelViews().findIndex((v) => v.name === was));
 }
 
 function selectVariant(key) {
   const v = state.model.variants.find((x) => x.key === key);
   if (!v || v === state.variant) return;
+  const layout = state.variant.layout, name = (modelViews()[state.view] || {}).name;
   state.variant = v;
   rememberCamera();
+  if (v.layout !== layout) changeLayout(name);
   load();
 }
 
@@ -224,6 +328,8 @@ function load() {
   $("stage-error").hidden = true;
   if (viewer.src === file.url) return;
 
+  resetMotion();
+  viewer.animationName = null;
   $("loading-fill").style.width = "0%";
   $("loading-text").textContent = `読み込み中… ${mb(file.bytes)}`;
   $("loading").hidden = false;
@@ -254,6 +360,7 @@ viewer.addEventListener("load", () => {
   viewer.jumpCameraToGoal();
   state.dims = dims;
   renderFacts();
+  renderMotion();
 });
 
 viewer.addEventListener("error", () => {

@@ -40,6 +40,21 @@ VIEWS = {
 VIEWS.update({f"car{n}{s}": (n, (0.0, 34.0 * g * (-1 if n == 1 else 1), 2.4), (0.0, 0.0, 2.35), 45) for n in range(1, 9) for s, g in (("b", 1), ("a", -1))})
 
 
+# 連結器カバーを開いた姿で描く視点
+OPEN = {
+    "open": (8, (16.6, 2.9, 2.35), (12.1, 0.05, 1.25), 45),
+    "open_front": (8, (17.6, 0.0, 1.55), (12.2, 0.0, 1.22), 55),
+    "coupler": (8, (14.35, 0.85, 1.72), (12.2, 0.0, 1.20), 35),
+}
+VIEWS.update(OPEN)
+# 16 両編成の視点（8 号車と 9 号車の連結面は、8 号車の座標で x = 12.50）
+VIEWS16 = {
+    "joint16": (8, (15.6, 7.2, 3.3), (12.3, 0.0, 1.75), 35),
+    "joint16_side": (8, (12.5, 15.0, 2.0), (12.5, 0.0, 2.0), 40),
+    "train16": (16, (36.0, 14.0, 5.0), (0.0, 2.1, 1.3), 41),
+}
+
+
 def display():
     return bl.collection("Display")
 
@@ -54,7 +69,7 @@ def track(x0=-135.0, x1=135.0):
     conc, bed, rail = _mat("Slab", (112, 109, 103), 0.9), _mat("Ground", (74, 70, 64), 0.95), _mat("Rail", (120, 92, 72), 0.6, 0.5)
     head = _mat("RailHead", (190, 190, 188), 0.25, 0.9)
     ln, xc = x1 - x0, 0.5 * (x0 + x1)
-    o = [bl.box("Ground", c, (400, 400, 0.02), (0, 0, -0.86), bed), bl.box("TrackBed", c, (ln, 3.4, 0.30), (xc, 0, -0.70), conc)]
+    o = [bl.box("Ground", c, (1600, 1600, 0.02), (0, 0, -0.86), bed), bl.box("TrackBed", c, (ln, 3.4, 0.30), (xc, 0, -0.70), conc)]
     o += [bl.box("Slab", c, (4.93, 2.34, 0.19), (x0 + 2.5 + 5.0 * i, 0, -0.355), conc, 0.01, 1) for i in range(int(ln / 5.0))]
     for s in (-1, 1):
         y = s * (S.GAUGE / 2 + 0.0325)
@@ -100,11 +115,11 @@ def camera(name, loc, tgt, lens):
     return o
 
 
-def setup():
+def setup(sets=1):
     world()
-    track()
+    track(-135.0 * sets, 135.0 * sets)
     cams = {}
-    for k, (no, loc, tgt, lens) in VIEWS.items():
+    for k, (no, loc, tgt, lens) in {**VIEWS, **(VIEWS16 if sets > 1 else {})}.items():
         m = next(o for o in bpy.data.objects if o.type == "EMPTY" and o.name.startswith(f"Car{no}_")).matrix_world
         cams[k] = camera("Cam_" + k, m @ Vector(loc), m @ Vector(tgt), lens)
     sc = bpy.context.scene
