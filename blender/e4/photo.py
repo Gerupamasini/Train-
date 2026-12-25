@@ -204,10 +204,11 @@ def residual(x, st, only=None):
     c = cam(x, "S1")
     obs = {a: v for a, v in PH["side_points"].items() if a.split(".")[0] in ix}
     out.append(("ptS1", ((side_project(c, np.array([pt(a) for a in obs])) - np.array(list(obs.values()), float)) * 2.5).ravel() * PH["photos"]["S1"].get("points", 1.)))
-    # レールと車輪の高さ、横の縮尺（台車中心間 17.5 m = 新幹線の標準値）
+    # レールと車輪の高さ。横の縮尺は 1 画素 21.80 mm: 先端から連結面まで 1179 画素 = 公表の全長 25.70 m。
+    # 台車中心間（804 画素 = 17.5 m）、軸距（114.5 画素 = 2.5 m）とも合う
     a = side_project(c, np.array([[0, .753, 0], [0, -.753, 0], [5.63, .85, .455]]))[:, 1] - [257.5, 243.9, 241.5]
     out.append(("datum", a * [1.5, .4, .3]))
-    out.append(("scale", np.array([(c[0] - .0217) / .00008, (c[1] - 11.6) / .5, c[6] / .15])))
+    out.append(("scale", np.array([(c[0] - .02180) / .00001, (c[1] - 11.8) / .3, c[6] / .15])))
     # 角の点は曲面の上、扉の前後の縁は垂直
     Q = P.copy()
     for n in CTR:
@@ -350,7 +351,8 @@ def skin(h, d, n=48):
 
 def holdout(k):
     """写真 k の線と点をすべて外して解き、その曲面のまま k のカメラだけを合わせる。
-    戻り値: 輪郭・帯・継ぎ目のずれ [画素]、倍率、曲面の動き [mm]（先端 8 m の中央値、95 %、最大、先端 2 m の 95 %、最大）"""
+    戻り値: 輪郭・帯・継ぎ目のずれ [画素]、倍率、曲面の動き [mm]（先端 8 m の中央値、95 %、最大、先端 2 m の 95 %、最大、
+    先端 2 m のうち高さ 1.1 m より上の 95 %）"""
     global CURVES
     x0, ph, all_curves = np.array(PH["solution"]), PH["photos"][k], CURVES
     w0 = ph["weight"]
@@ -410,7 +412,7 @@ def holdout(k):
     G = np.linalg.norm(np.stack([F(b, X + e * v) - F(b, X - e * v) for v in np.eye(3)], -1) / (2 * e), axis=1)
     move = abs(F(b, X)) / np.maximum(G, .2) * 1000
     tip = move[X[:, 0] < 2.0]
-    return k, rms("S"), rms(("BU", "BL")), rms("H", 2.), ppm, *np.percentile(move, [50, 95]), float(move.max()), float(np.percentile(tip, 95)), float(tip.max())
+    return k, rms("S"), rms(("BU", "BL")), rms("H", 2.), ppm, *np.percentile(move, [50, 95]), float(move.max()), float(np.percentile(tip, 95)), float(tip.max()), float(np.percentile(move[(X[:, 0] < 2.0) & (X[:, 2] > 1.1)], 95))
 
 
 # ---- 表示と保存 ------------------------------------------------------------------
@@ -447,7 +449,7 @@ if __name__ == "__main__":
     X = np.array(PH["solution"])
     if "--holdout" in sys.argv:
         ks = [a for a in sys.argv if a in PH["photos"]] or [*CAMS, "S1"]
-        print("外した写真  輪郭   帯   継ぎ目 [画素]  倍率 [画素/m]  輪郭 [mm]   曲面の動き 先端 8 m [mm] 中央値  95 %   最大 | 先端 2 m 95 %  最大", flush=True)
+        print("外した写真  輪郭   帯   継ぎ目 [画素]  倍率 [画素/m]  輪郭 [mm]   曲面の動き 先端 8 m [mm] 中央値  95 %   最大 | 先端 2 m 95 %  最大  上側 95 %", flush=True)
         with mp.Pool(min(4, os.cpu_count() or 1), maxtasksperchild=1) as pool:
             for k, s, b, c, ppm, *mv in pool.imap(holdout, ks, chunksize=1):
                 print(f"  {k:6s}{s:9.2f}{b:7.2f}{c:7.2f}{ppm:14.0f}{1000 * s / ppm:12.1f}" + " " * 24 + "".join(f"{v:8.1f}" for v in mv), flush=True)

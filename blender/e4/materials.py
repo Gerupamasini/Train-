@@ -15,6 +15,14 @@ P = {   # 役割: (sRGB の色, 粗さ, 金属, その他)
     "roof_dark": ((70, 70, 70), 0.75, 0.1, {}),
     "end_white": ((214, 213, 207), 0.5, 0.0, dict(coat=0.2)),
     "plow": (S.BLUE, 0.20, 0.0, dict(coat=1.0)),
+    "seam": ((140, 143, 146), 0.5, 0.0, {}),
+    "mark_line": ((92, 108, 160), 0.4, 0.0, {}),
+    # パンタグラフ、特高圧
+    "panta": ((150, 152, 154), 0.45, 0.6, {}),
+    "panta_dark": ((54, 56, 58), 0.5, 0.5, {}),
+    "insulator": ((226, 206, 198), 0.25, 0.0, dict(coat=1.0)),
+    "cable": ((30, 31, 33), 0.55, 0.0, {}),
+    "cable_head": ((96, 88, 84), 0.5, 0.1, {}),
     # すき間、ゴム、金具
     "gap": ((12, 12, 13), 0.85, 0.0, {}),
     "gasket": ((16, 16, 17), 0.5, 0.0, {}),
@@ -26,6 +34,7 @@ P = {   # 役割: (sRGB の色, 粗さ, 金属, その他)
     "sign": ((255, 255, 255), 0.35, 0.0, {}),
     # ガラス
     "glass_side": ((20, 25, 26), 0.03, 0.0, dict(alpha=0.58, coat=1.0)),
+    "glass_dark": ((22, 26, 28), 0.04, 0.0, dict(coat=1.0)),            # 軽量版の窓（室内がないので透かさない）
     "glass_cab": ((14, 24, 24), 0.02, 0.0, dict(alpha=0.55, coat=1.0)),
     "glass_lamp": ((34, 36, 38), 0.02, 0.0, dict(alpha=0.42, coat=1.0)),
     # 灯
@@ -36,27 +45,25 @@ P = {   # 役割: (sRGB の色, 粗さ, 金属, その他)
     "tail": ((120, 8, 12), 0.2, 0.0, dict(coat=1.0, emit=(255, 12, 16), power=0.25)),
     "side_lamp": ((150, 60, 20), 0.2, 0.0, dict(coat=1.0)),
     "led": ((255, 255, 255), 0.12, 0.0, dict(img="led", glow=1.2, coat=1.0)),
-    "led_small": ((255, 255, 255), 0.12, 0.0, dict(img="led_small", glow=1.2, coat=1.0)),
-    "led_car": ((255, 255, 255), 0.12, 0.0, dict(img="led_car", glow=1.4, coat=1.0)),
     "grille": ((92, 94, 96), 0.5, 0.6, {}),
     # 室内
     "reveal": ((198, 196, 188), 0.55, 0.0, {}),
     "liner": ((214, 211, 200), 0.6, 0.0, dict(emit=(214, 211, 200), power=0.10)),
     "liner_cab": ((118, 123, 121), 0.7, 0.0, dict(emit=(118, 123, 121), power=0.10)),
     "ceiling": ((222, 219, 208), 0.6, 0.0, dict(emit=(222, 219, 208), power=0.22)),
-    "ceiling_low": ((206, 204, 140), 0.6, 0.0, dict(emit=(206, 204, 140), power=0.18)),
+    "ceiling_up": ((142, 172, 200), 0.55, 0.0, dict(emit=(142, 172, 200), power=0.20)),
+    "ceiling_low": ((222, 202, 92), 0.55, 0.0, dict(emit=(222, 198, 84), power=0.20)),
+    "vestibule": ((186, 184, 176), 0.6, 0.0, dict(emit=(186, 184, 176), power=0.12)),
     "light": ((255, 252, 240), 0.5, 0.0, dict(emit=(255, 246, 226), power=5.0)),
     "floor": ((36, 35, 34), 0.95, 0.0, {}),
     "floor_cab": ((30, 31, 32), 0.95, 0.0, {}),
     "partition": ((196, 160, 104), 0.5, 0.0, dict(emit=(196, 150, 90), power=0.22)),
     "partition_low": ((206, 204, 192), 0.55, 0.0, dict(emit=(206, 204, 192), power=0.12)),
-    "seat_green": ((255, 255, 255), 0.88, 0.0, dict(img="seat_green")),
-    "seat_ord": ((255, 255, 255), 0.88, 0.0, dict(img="seat_ord")),
+    "seat": ((255, 255, 255), 0.85, 0.0, dict(img="seat")),
     "seat_side": ((40, 46, 54), 0.85, 0.0, {}),
-    "seat_side_low": ((104, 100, 94), 0.7, 0.0, {}),
     "seat_arm": ((122, 122, 118), 0.5, 0.0, {}),
-    "cover_yellow": ((214, 158, 28), 0.9, 0.0, dict(emit=(214, 150, 20), power=0.08)),
-    "cover_white": ((232, 231, 226), 0.9, 0.0, {}),
+    "door_blue": ((26, 84, 178), 0.4, 0.0, dict(emit=(26, 84, 178), power=0.16)),
+    "door_yellow": ((232, 196, 40), 0.4, 0.0, dict(emit=(232, 190, 36), power=0.16)),
     "rack": ((200, 198, 190), 0.45, 0.2, {}),
     "desk": ((84, 90, 92), 0.6, 0.0, {}),
     "desk_dark": ((24, 25, 27), 0.5, 0.0, {}),
@@ -70,6 +77,10 @@ P = {   # 役割: (sRGB の色, 粗さ, 金属, その他)
     "hood": ((34, 35, 37), 0.75, 0.0, {}),
     "hood_frame": ((58, 62, 68), 0.45, 0.5, {}),
     "gangway": ((206, 206, 200), 0.6, 0.0, {}),
+    # 車間の外幌（車体の塗り分けが続くが、黄ばんで色が沈んでいる）
+    "strip_white": ((196, 187, 170), 0.6, 0.0, {}),
+    "strip_band": (None, 0.6, 0.0, {}),
+    "strip_blue": ((42, 58, 96), 0.6, 0.0, {}),
     "under": ((52, 53, 56), 0.75, 0.2, {}),
     "under_dark": ((18, 18, 19), 0.9, 0.0, {}),
     "yellow": ((226, 196, 40), 0.5, 0.0, {}),
@@ -98,6 +109,8 @@ def build(variant, tex=None):
     for role, (col, rough, metal, o) in P.items():
         if role == "band":
             col = S.VARIANTS[variant]["band"]
+        if role == "strip_band":
+            col = tuple(int(.72 * a + .28 * b) for a, b in zip(S.VARIANTS[variant]["band"], (150, 140, 124)))
         m = bl.principled("E4_" + role, col, rough, metal, srgb=True, alpha=o.get("alpha", 1.0), coat=o.get("coat", 0.0))
         nt = m.node_tree
         b = nt.nodes["Principled BSDF"]
