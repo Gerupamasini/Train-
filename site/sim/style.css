@@ -204,7 +204,7 @@ kbd { padding: 1px 6px; border: 1px solid var(--line); border-bottom-width: 2px;
   .speed { margin: 0; }
   .speed output { font-size: 30px; }
   .lamps { justify-content: flex-end; flex-wrap: wrap; }
-  .info { width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 0 6px; order: -2; }
+  .info { width: 100%; display: grid; grid-template-columns: 1fr 1fr 76px; gap: 0 6px; order: -2; }
   .info .field { margin: 0; }
   .info .field > span, .info dl > div:nth-child(n + 4), .info dl > div:nth-child(2) { display: none; }
   .info dl { grid-column: 1 / -1; margin-top: 6px; gap: 2px; font-size: 13px; }

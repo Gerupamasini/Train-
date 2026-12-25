@@ -169,39 +169,62 @@ export class World {
     return (this.catalog.models.find((m) => m.id === model)?.variants || []).filter((v) => !v.layout);
   }
 
-  /** 塗装 p の表示。両数ごとに別の GLB がある形式では、その両数のものを使う */
-  _view(t, p) {
-    const key = t.def.files?.[t.units];
+  /** 塗装 p・両数 units の表示。両数ごとに別の GLB がある形式では、その両数のものを使う */
+  _view(t, p, units = t.units) {
+    const key = t.def.files?.[units];
     if (key) p = this.catalog.models.find((m) => m.id === t.model).variants.find((v) => v.key === p.key + key);
-    if (!p) throw new Error(`${t.def.name} ${t.units} 両のモデルが models.json にありません`);
-    return new TrainView(this.scene, t, { full: this.base + p.full.url, lite: this.base + (p.lite || p.full).url });
+    if (!p) throw new Error(`${t.def.name} ${units} 両のモデルが models.json にありません`);
+    return new TrainView(this.scene, t, { full: this.base + p.full.url, lite: this.base + (p.lite || p.full).url }, units);
   }
 
-  /** 列車の塗装を替える。新しいモデルを読み終えてから入れ替えるので、走行中でも列車は消えない */
-  async setVariant(t, key) {
-    const p = this.variantsOf(t.model).find((q) => q.key === key);
-    if (!p || t.variant === key) return false;
-    const before = [t.variant, t.variantName];
-    t.variant = p.key;
-    t.variantName = p.name;
-    const w = this._view(t, p);
-    // 読んでいる間に、別の塗装に替えられたり列車が撤去されたりしていないか
-    const current = () => t.variant === key && this.views.has(t);
+  /** 両数を替えたときの編成の中心。ほかの列車や行き止まりで置けなければ null */
+  _placeFor(t, units) {
+    const others = this.trains.filter((o) => o !== t);
+    return t.placeFor(units, (u, half) => !others.some((o) => t.route.items.some((q) => overlap(t.occupied(q.edge, u, half), o.occupied(q.edge)))));
+  }
+
+  /**
+   * 列車の塗装と両数を替える。新しいモデルを読み終えてから入れ替えるので、走行中でも列車は消えない。
+   * 読んでいる間は t.want に替える先が入る。替えたら true、途中で別の指定に替わったら false、置けないときは理由の文字列を返す
+   */
+  async change(t, d) {
+    const now = { variant: t.variant, units: t.units }, want = { ...(t.want || now), ...d };
+    t.want = null; // 読んでいる途中のものは取りやめる
+    const p = this.variantsOf(t.model).find((q) => q.key === want.variant);
+    if (!p || (want.variant === now.variant && want.units === now.units)) return false;
+    const resize = want.units !== now.units;
+    const blocked = `${want.units} 両にする場所がありません。前後の空いた線路で替えてください`;
+    if (resize && this._placeFor(t, want.units) === null) return blocked;
+    const w = this._view(t, p, want.units);
+    t.want = want;
+    const current = () => t.want === want && this.views.has(t);
     try {
       await w.ready;
       if (current() && this.views.get(t).models[0]) await w.loadFull();
     } catch (e) {
       w.dispose();
-      if (current()) [t.variant, t.variantName] = before;
+      if (!current()) return false;
+      t.want = null;
       throw e;
     }
     if (!current()) {
       w.dispose();
       return false;
     }
+    t.want = null;
+    if (resize) {
+      const u = this._placeFor(t, want.units); // 読んでいる間に動いているので、もう一度調べる
+      if (u === null) {
+        w.dispose();
+        return blocked;
+      }
+      t.setUnits(want.units, u);
+    }
+    t.variant = p.key;
+    t.variantName = p.name;
     const old = this.views.get(t);
-    w.placeLike(old);
     this.views.set(t, w);
+    this._show(t, w); // 車両の位置を先に決める（車内のカメラが飛ばないように）
     old.dispose();
     return true;
   }
@@ -240,13 +263,16 @@ export class World {
     this.time += dt;
   }
 
+  _show(t, v) {
+    const inside = this.inside?.train === t, cars = QUALITY[this.quality].cars;
+    v.detail = cars;
+    v.update(this.camera.position, this.time, { inside: inside ? this.inside.car : -1, full: cars > 0 || inside });
+  }
+
   /** 描画の準備。focus: 影の中心、size: 影の範囲、speed: カメラの速さ (m/s) */
   prepare(focus, size, speed, budget = 6) {
-    const cam = this.camera.position, Q = QUALITY[this.quality];
-    for (const [t, v] of this.views) {
-      v.detail = Q.cars;
-      v.update(cam, this.time, { inside: this.inside?.train === t ? this.inside.car : -1, full: Q.cars > 0 || this.inside?.train === t });
-    }
+    const cam = this.camera.position;
+    for (const [t, v] of this.views) this._show(t, v);
     const a = this.tracks.update(cam, budget);
     const b = this.land.update(cam, budget, speed);
     this.sun.follow(focus, size);
