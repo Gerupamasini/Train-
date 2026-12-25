@@ -58,6 +58,7 @@
         { "name": "正面", "orbit": "90deg 86deg 52%" },
         { "name": "斜め後", "orbit": "-138deg 77deg 90%" },
         { "name": "真上", "orbit": "0deg 3deg auto" },
+        { "name": "肩と屋根", "orbit": "62deg 70deg 9.5m", "target": "6.6m 2.9m 0m", "fov": "38deg" },
         { "name": "前面窓", "orbit": "72deg 78deg 5.5m", "target": "9.9m 2.95m 0m", "fov": "38deg" },
         { "name": "排障器", "orbit": "56deg 90deg 5.5m", "target": "11.6m 0.6m 0m", "fov": "38deg" },
         { "name": "エンブレム", "orbit": "0deg 88deg 7m", "target": "-9.6m 2.2m 1.6m", "fov": "38deg" },
