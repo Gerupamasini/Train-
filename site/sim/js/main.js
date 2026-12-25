@@ -453,9 +453,9 @@ function setupPanels(catalog) {
   $("st-side").addEventListener("change", (e) => (st.side = Number(e.target.value)));
   const tr = editor.opt.train;
   const fill = () => {
-    const def = VEHICLES[tr.model], m = catalog.models.find((q) => q.id === tr.model);
-    $("tr-variant").replaceChildren(...m.variants.map((v) => new Option(v.name, v.key)));
-    tr.variant = m.variants[0].key;
+    const def = VEHICLES[tr.model], variants = world.variantsOf(tr.model);
+    $("tr-variant").replaceChildren(...variants.map((v) => new Option(v.name, v.key)));
+    tr.variant = variants[0].key;
     $("tr-units").replaceChildren(...def.units.map((n) => new Option(`${n} ${def.unitName}`, n)));
     tr.units = def.defaultUnits;
     $("tr-units").value = tr.units;

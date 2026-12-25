@@ -83,7 +83,7 @@ async function dissect(gltf, nodes) {
     if (name) {
       root = null;
       gltf.scene.traverse((o) => {
-        if (!root && !o.isMesh && (o.userData.name || o.name).startsWith(`${name}_`) && /^Car\d_E\d/.test(o.userData.name || o.name)) root = o;
+        if (!root && !o.isMesh && (o.userData.name || o.name).startsWith(`${name}_`) && /^Car\d+_E\d/.test(o.userData.name || o.name)) root = o;
       });
       if (!root) throw new Error(`車両 ${name} が見つかりません`);
     }
@@ -124,13 +124,13 @@ async function dissect(gltf, nodes) {
 
 const cache = new Map();
 
-/** 1 種類の車両（形式 + 塗装 + 詳細度）を読む */
-export function loadCars(url, def, onProgress) {
+/** 1 種類の車両（形式 + 塗装 + 両数 + 詳細度）を読む */
+export function loadCars(url, def, units, onProgress) {
   if (cache.has(url)) return cache.get(url);
-  const nodes = [...new Set(def.consist(def.defaultUnits).cars.map((c) => c.node))];
+  const nodes = [...new Set(def.consist(units).cars.map((c) => c.node))];
   const p = loadGLTF(url, onProgress).then(async (gltf) => {
     const cars = await dissect(gltf, nodes);
-    const spec = def.consist(def.defaultUnits).cars;
+    const spec = def.consist(units).cars;
     for (const [name, car] of cars) {
       const b = spec.find((c) => c.node === name).b;
       for (const k of [1, -1]) {
@@ -230,7 +230,7 @@ export class TrainView {
   }
 
   _load(i, onProgress) {
-    return loadCars(i ? this.urls.lite : this.urls.full, this.train.def, onProgress).then((m) => {
+    return loadCars(i ? this.urls.lite : this.urls.full, this.train.def, this.train.units, onProgress).then((m) => {
       this.models[i] = m;
     });
   }

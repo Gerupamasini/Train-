@@ -164,12 +164,16 @@ export class World {
     return t;
   }
 
-  /** 形式ごとの塗装の一覧 */
+  /** 形式ごとの塗装の一覧。両数だけが違うモデル（layout つき）は除く */
   variantsOf(model) {
-    return this.catalog.models.find((m) => m.id === model)?.variants || [];
+    return (this.catalog.models.find((m) => m.id === model)?.variants || []).filter((v) => !v.layout);
   }
 
+  /** 塗装 p の表示。両数ごとに別の GLB がある形式では、その両数のものを使う */
   _view(t, p) {
+    const key = t.def.files?.[t.units];
+    if (key) p = this.catalog.models.find((m) => m.id === t.model).variants.find((v) => v.key === p.key + key);
+    if (!p) throw new Error(`${t.def.name} ${t.units} 両のモデルが models.json にありません`);
     return new TrainView(this.scene, t, { full: this.base + p.full.url, lite: this.base + (p.lite || p.full).url });
   }
 
