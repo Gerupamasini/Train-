@@ -15,7 +15,7 @@ _NEAR = 1.5                                   # ここまでは sqrt(d) の間�
 
 
 class Shell:
-    def __init__(self, n_near=420, n_far=620, nq=420):
+    def __init__(self, n_near=420, n_far=820, nq=420):
         self.h = hull.load()
         t = np.concatenate([np.linspace(0, 1, n_near) ** 2 * _NEAR, np.linspace(_NEAR, hull.END, n_far)[1:], [S.LENGTH + .1]])
         self.d = t

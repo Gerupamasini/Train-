@@ -16,6 +16,7 @@ P = {   # 役割: (sRGB の色, 粗さ, 金属, その他)
     "end_white": ((206, 207, 203), 0.5, 0.0, dict(coat=0.2)),
     # すき間、ゴム、金具
     "gap": ((12, 12, 13), 0.85, 0.0, {}),
+    "roof_pad": ((44, 40, 40), 0.85, 0.0, {}),                           # 屋根の黒い部分 [P05・P10]
     "seam": ((104, 108, 112), 0.6, 0.0, {}),
     "gasket": ((18, 18, 20), 0.5, 0.0, {}),
     "pillar": ((30, 32, 36), 0.22, 0.0, dict(coat=0.6)),                 # 前面窓の柱と桟。ガラスの裏の黒灰の枠
@@ -114,6 +115,7 @@ def build(tex=None):
         if o.get("tex") and "grime" in tex:
             n = nt.nodes.new("ShaderNodeTexImage")
             n.image = tex["grime"]
+            n.extension = "EXTEND"                       # 繰り返しにすると、屋根の中心で床側の暗い画素が混ざって筋になる
             mx = nt.nodes.new("ShaderNodeMix")
             mx.data_type, mx.blend_type = "RGBA", "MULTIPLY"
             mx.inputs["Factor"].default_value = 1.0

@@ -1,4 +1,4 @@
-"""外装の部品: 灯具、ワイパー、排障器、握り棒、水切り、台車まわりの覆い、連結面と全周幌、マーク。
+"""外装の部品: 灯具、ワイパー、排障器、屋根の黒い長方形、握り棒、水切り、台車まわりの覆い、連結面と全周幌、マーク。
 
 位置はすべて車体の曲面 (surf.Shell) と spec.py の寸法から決まる。左半分を作って鏡像にするものと、
 左右で違うもの（ワイパー、連結面、文字）を分けて返す。
@@ -201,6 +201,21 @@ def plow(b, soup):
     y[k] = sh.pos(sh.side(np.stack([d[k], z[k]], 1)))[:, 1] - .04
     E = np.stack([X(d), y, z], 1)
     soup.quads(E * [1, 0, 1], E, -UP, None, "under_dark")
+
+
+# ---- 屋根 -----------------------------------------------------------------------
+def roof_pad(sh, soup):
+    """運転台のふくらみの後ろ、客室の屋根の始まりにある黒い長方形。屋根の面に沿わせ、縁を少しだけ立てる"""
+    d0, d1, y0, y1 = S.ROOF_PAD
+    D, Y = np.meshgrid(np.linspace(d0, d1, 34), np.linspace(y0, y1, 12), indexing="ij")
+    q = sh.top(np.stack([D.ravel(), Y.ravel()], 1))
+    P, N = (sh.pos(q) + sh.nor(q) * .003).reshape(*D.shape, 3), sh.nor(q).reshape(*D.shape, 3)
+    for a in range(len(P) - 1):
+        for tri in ([(0, 0), (1, 0), (1, 1)], [(0, 0), (1, 1), (0, 1)]):
+            g = [(a + i, slice(j, D.shape[1] - 1 + j)) for i, j in tri]
+            soup.add(np.stack([P[k] for k in g], 1), np.stack([N[k] for k in g], 1), None, "roof_pad")
+    for e, o in ((P[0], [1, 0, 0]), (P[-1], [-1, 0, 0]), (P[:, 0], [0, -1, 0]), (P[:, -1], [0, 1, 0])):
+        soup.quads(e - [0, 0, .006], e, o, None, "roof_pad")
 
 
 # ---- 側面 -----------------------------------------------------------------------
@@ -473,6 +488,7 @@ def build(b, variant):
     plow(b, half)
     side(sh, half, b)
     wells(sh, half, b)
+    roof_pad(sh, half)
     hood(sh, half, S.VARIANTS[variant]["stripe"])
     end(sh, half, full)
     wiper(sh, full)

@@ -24,7 +24,7 @@ _BAND = [CubicSpline(_K, SHAPE[k], bc_type=("natural", (1, 0.0))) for k in ("ban
 
 def band_z(d, low=False):
     """帯の上端（low なら下端）の高さ。E223 形の写真から求めた値"""
-    return _BAND[low](np.sqrt(np.clip(d, 0, hull.END)))
+    return _BAND[low](np.sqrt(np.clip(d, 0, SHAPE["band_d"][-1])))
 
 
 def clip_line(P, a, b):
