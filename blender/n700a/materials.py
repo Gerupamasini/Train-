@@ -22,7 +22,7 @@ P = {   # 役割: (sRGB の色, 粗さ, 金属, その他)
     "gap": ((12, 12, 13), 0.85, 0.0, {}),
     "seam": ((104, 108, 112), 0.6, 0.0, {}),
     "gasket": ((18, 18, 20), 0.5, 0.0, {}),
-    "frit": ((38, 40, 46), 0.48, 0.0, {}),                              # 窓のまわりの黒い枠。写真ではつやがない
+    "frit": ((38, 40, 46), 0.48, 0.0, dict(two_sided=True)),            # 窓のまわりの黒い枠。写真ではつやがない。車内からも柱に見える
     "alu": ((182, 184, 186), 0.32, 1.0, {}),
     "bolt": ((124, 124, 122), 0.45, 0.8, {}),
     "drip": ((206, 208, 208), 0.35, 0.3, dict(coat=0.5)),
@@ -147,6 +147,6 @@ def build(tex=None):
                 b.inputs["Emission Strength"].default_value = o["glow"]
             if o.get("cut"):
                 nt.links.new(n.outputs["Alpha"], b.inputs["Alpha"])
-        m.use_backface_culling = "alpha" not in o
+        m.use_backface_culling = not ("alpha" in o or o.get("two_sided"))
         out[role] = m
     return out

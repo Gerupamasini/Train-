@@ -4,6 +4,9 @@ import { loadGLTF } from "./kit.js";
 import { noise } from "./ground.js";
 
 const HEAD = /^(Headlight_(On|Off)|\w+_lens)$/, TAIL = /^(TailLight_(On|Off)|\w+_tail)$/;
+// 前照灯に合わせて光る、灯室の壁とレンズの縁
+const GLOW = /^\w+_(lens_rim|lamp_house)$/;
+const lampKind = (n) => (HEAD.test(n) ? "head" : TAIL.test(n) ? "tail" : GLOW.test(n) ? `glow-${n}` : "");
 
 /** 同じ材質の形を 1 つにまとめる。たくさん使い回している形（座席など）は InstancedMesh のままにする */
 function pack(items) {
@@ -14,10 +17,11 @@ function pack(items) {
     const g = it.mesh.geometry, mat = it.mesh.material;
     const tris = g.index.count / 3, n = uses.get(g);
     let lamp = "";
-    if (HEAD.test(mat.name) || TAIL.test(mat.name)) {
+    const kind = lampKind(mat.name);
+    if (kind) {
       g.computeBoundingBox();
       const c = g.boundingBox.getCenter(new THREE.Vector3()).applyMatrix4(it.matrix);
-      if (Math.abs(c.x) > 4) lamp = `${HEAD.test(mat.name) ? "head" : "tail"}:${Math.sign(c.x)}`;
+      if (Math.abs(c.x) > 4) lamp = `${kind}:${Math.sign(c.x)}`;
     }
     if (!lamp && n >= 3 && tris * n > 3000 && it.matrix.determinant() > 0) {
       const k = `${g.uuid}|${mat.uuid}`;
@@ -144,6 +148,12 @@ export function loadCars(url, def, onProgress) {
       const n = o.material.name;
       if (HEAD.test(n)) lamps[/Off$/.test(n) ? "headOff" : "headOn"] ||= o.material;
       if (TAIL.test(n)) lamps[/_On$/.test(n) ? "tailOn" : "tailOff"] ||= o.material;
+      if (GLOW.test(n) && !lamps[`glow-${n}On`]) {
+        const off = o.material.clone();
+        off.emissive = new THREE.Color(0, 0, 0);
+        lamps[`glow-${n}On`] = o.material;
+        lamps[`glow-${n}Off`] = off;
+      }
     });
     const lit = (src, c, i) => {
       const m = src.clone();
@@ -293,7 +303,7 @@ export class TrainView {
         const M = this.models[i].lamps, first = heading > 0 ? 0 : this.cars.length - 1, last = this.cars.length - 1 - first;
         for (const l of g.lamps) {
           const out = l.end * c.sgn; // この灯具が向いている側（u の向き）
-          const on = l.kind === "head" ? n === first && out === heading : n === last && out === -heading;
+          const on = l.kind !== "tail" ? n === first && out === heading : n === last && out === -heading;
           const m = M[l.kind + (on ? "On" : "Off")];
           if (m && l.m.material !== m) l.m.material = m;
         }

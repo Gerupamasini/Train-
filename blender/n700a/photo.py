@@ -459,7 +459,7 @@ class Serial:
 
 def holdout(k):
     """写真 k の線と点をすべて外して解き、その曲面のまま k のカメラだけを合わせる。
-    戻り値: k の輪郭・灰色の境・継ぎ目のずれ [画素]、倍率、曲面の動き [mm]（先端から 1〜10 m の中央値、95 %、最大）"""
+    戻り値: k の輪郭・灰色の境・継ぎ目のずれ [画素]、倍率、曲面の動き [mm]（先端から 1〜10.6 m の中央値、95 %、最大）"""
     global CURVES
     x0, ph, everything = np.array(PH["solution"]), PH["photos"][k], CURVES
     w0 = ph["weight"]
@@ -467,7 +467,7 @@ def holdout(k):
     ph["weight"], ph["points"] = 0., 0.
     keep = sys.stdout
     with open(os.devnull, "w") as sys.stdout:
-        x = solve(x0, Serial, it=6, tol=1e-3)
+        x = solve(x0, Serial, it=40, tol=2e-4)
     sys.stdout = keep
     ph["weight"], ph["points"] = w0, 1.
     CURVES = [c for c in everything if c[2] == k]
