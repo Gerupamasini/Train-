@@ -186,3 +186,45 @@ test("走行中に線路を切っても位置が変わらない", () => {
   near(p.x, q.x, 1e-6);
   near(Math.cos(p.th), Math.cos(q.th), 1e-9);
 });
+
+test("両数の切り替え: 先頭を変えずに後ろへ延び、つかえるときは前へ延びる", () => {
+  const { net, e } = straight(3000, "slab");
+  const t = put(net, "e4", e, 1000);
+  for (const cab of [1, -1]) {
+    t.cab = cab;
+    const lead = t.lead();
+    t.setUnits(16, t.placeFor(16));
+    near(t.lead(), lead, 1e-9, "先頭");
+    near(t.length, 402.1, 1e-9);
+    assert.equal(t.cars.length, 16);
+    near(t.mass, 856000, 1);
+    t.setUnits(8, t.placeFor(8));
+    near(t.lead(), lead, 1e-9, "先頭");
+  }
+  // 後ろが行き止まり
+  const s = put(net, "e4", e, 110);
+  s.setUnits(16, s.placeFor(16));
+  assert.ok(s.route.locate(s.u - s.half).s >= 0 && s.route.locate(s.u - s.half).over === 0);
+  // 後ろにほかの列車
+  const q = put(net, "e4", e, 1500);
+  assert.ok(q.placeFor(16, (u, half) => u - half > -120) > 0);
+  assert.equal(q.placeFor(16, () => false), null);
+  // 線路が足りない
+  const short = straight(300, "slab");
+  const r = put(short.net, "e4", short.e, 150);
+  assert.equal(r.placeFor(16), null);
+  near(r.u, 0, 1e-9);
+});
+
+test("両数の切り替え: 駅では停止位置に合ったままになる", () => {
+  for (const len of [230, 410]) {
+    const { net, e } = straight(3000, "slab");
+    net.addStation(e, 1500, { name: "駅", len, side: 1 });
+    const t = put(net, "e4", e, 1500);
+    for (const n of [16, 8]) {
+      t.setUnits(n, t.placeFor(n));
+      near(t.scan(400).stations[0].d, 0, 1e-6, `${n} 両`);
+    }
+    near(t.u, 0, 1e-6);
+  }
+});
