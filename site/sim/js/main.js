@@ -345,6 +345,10 @@ function refreshLists() {
   world.trains.forEach((t, i) => s.add(new Option(`${i + 1}. ${t.def.name}（${t.variantName}）${t.units} 両`, i)));
   s.disabled = !world.trains.length;
   if (train) s.value = world.trains.indexOf(train);
+  const list = train ? world.variantsOf(train.model) : [];
+  $("livery").replaceChildren(...list.map((v) => new Option(v.name, v.key)));
+  $("livery").disabled = list.length < 2;
+  if (train) $("livery").value = train.variant;
   $("undo").disabled = !editor?.undoList.length;
   $("redo").disabled = !editor?.redoList.length;
 }
@@ -399,7 +403,26 @@ function setupPanels(catalog) {
     }
     hud();
   });
-  $("train").addEventListener("change", (e) => select(world.trains[Number(e.target.value)]));
+  // 選んだあとは選択欄から離れ、すぐにキーで運転できるようにする
+  $("train").addEventListener("change", (e) => {
+    e.target.blur();
+    select(world.trains[Number(e.target.value)]);
+  });
+  $("livery").addEventListener("change", async (e) => {
+    e.target.blur();
+    const t = train;
+    const done = world.setVariant(t, e.target.value);
+    refreshLists();
+    toast(`${t.def.name}の塗装を替えています`);
+    try {
+      if (await done) toast(`${t.def.name}を「${t.variantName}」にしました`);
+      dirty = true;
+    } catch (err) {
+      console.warn(err);
+      toast("この塗装のモデルを読み込めませんでした", "bad");
+    }
+    refreshLists();
+  });
 
   // 編集
   document.querySelectorAll("[data-tool]").forEach((b) => b.addEventListener("click", () => {
