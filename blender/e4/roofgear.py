@@ -1,4 +1,4 @@
-"""屋根上の機器: 下枠交差形パンタグラフ PS201A、特高圧ケーブルの頭、車間のケーブル。
+"""屋根上の機器: 下枠交差形パンタグラフ PS201A、特高圧ケーブルを受ける碍子、車間のケーブル。
 
 ひじ・交差点・枠の位置は、E458-12 と E455-12 の真横写真から読んだ（上げた状態）。奥行き方向の寸法、
 碍子と機器の細部は推定。
@@ -16,6 +16,7 @@ Z_FLOOR = S.E_PIT[2]
 Z_BOW = 5.00                                               # すり板の上面。標準のトロリ線の高さ
 ELBOW = (.42, 4.76)                                        # ひじの位置（中心からの x, z）[写真]
 CROSS_Z = 4.41                                             # 下枠が交差する高さ [写真]
+Y_POST, Z_POST = .20, 4.400                                # 車端の碍子: 中心からの横のずれ、導線の付く高さ [写真]
 
 
 def insulator(s, p, h, r=.085, n=5):
@@ -75,65 +76,48 @@ def pantograph():
         box(s, (0, y, Z_BOW - .050), EYE, (.125, .016, .010), "panta", .003)
     for y in (-.30, .30):
         box(s, (0, y, Z_BOW - .070), EYE, (.060, .018, .022), "panta_dark", .004)
-    # 台の下の横長の碍子 2 組（写真で薄桃色のだ円に見えるもの）
-    for x in (-.25, .25):
-        for y in (-.90, .90):
-            lathe(s, (x - .19, y, Z_FLOOR + .15), (1, 0, 0), [(0, 0), (.055, .005), (.080, .05), (.105, .12), (.112, .19), (.105, .26), (.080, .33), (.055, .375), (0, .38)], "insulator", 16)
-            box(s, (x, y, Z_FLOOR + .03), EYE, (.10, .05, .03), "panta_dark", .006)
+    # 台枠の下の白い覆い 2 枚（横から見るとレンズ形）[写真]
+    a = np.linspace(-1, 1, 13)
+    for x in (-.29, .29):
+        up, lo = [np.stack([x + .27 * a, a * 0, Z_FLOOR + .115 + k * (1 - a * a)], 1) for k in (.060, -.055)]
+        for P, g in ((up, 1), (lo, -1)):
+            n = unit(np.stack([.25 * a, a * 0, a * 0 + g], 1))
+            s.quads(P - [0, .45, 0], P + [0, .45, 0], n, None, "cover_cream")
+        for g in (-1, 1):
+            s.quads(up + [0, .45 * g, 0], lo + [0, .45 * g, 0], [0, g, 0], None, "cover_cream")
     # 箱（避雷器と断路器のまわり）。+x が新潟方
     box(s, (.70, .78, Z_FLOOR + .15), EYE, (.11, .22, .15), "panta_dark", .015)
     insulator(s, (.72, .20, Z_FLOOR), .30, .070, 6)
     box(s, (.72, .20, Z_FLOOR + .33), EYE, (.05, .05, .03), "panta", .008)
     tube(s, [(.72, .20, Z_FLOOR + .35), (.62, .12, Z_FLOOR + .33), (.52, 0, zb + .02)], .012, "cable", 6)
-    # 台枠から車端のケーブルの頭への導線
-    tube(s, [(-.52, 0, zb + .02), (-.68, 0, zb + .06), (-.84, 0, zb + .11)], .014, "cable", 6)
-    return s
-
-
-def cable_head(sh, d_end, sign, length, pit):
-    """屋根中央のケーブルの頭。d_end = 車体の端、sign = +1 東京方 / -1 新潟方"""
-    s = Soup()
-    X = lambda d: S.X_TIP - d
-    ax = np.array([float(sign), 0, 0])                     # 車端から車体の中央へ（x の向き。東京方の端では +x）
-    x0 = X(d_end)
-    top = Z_CABLE - .03 if pit else float(sh.pos(sh.top([(d_end, 0.0)]))[0, 2]) + .06
-    c = np.array([x0, 0, top])
-    if pit:                                                # 落とし込みの中: 短い碍子と支え
-        lathe(s, c + ax * .04, ax, [(0, 0), (.050, .005), (.070, .05), (.050, .09), (.085, .13), (.050, .17), (.080, .21), (.050, .25), (.070, .29), (.030, .33), (.014, .46), (0, .47)], "cable_head", 16)
-        for x in (.10, .30):
-            box(s, c + ax * x + [0, 0, -.5 * (top - Z_FLOOR)], EYE, (.018, .10, .5 * (top - Z_FLOOR) - .03), "panta_dark", .004)
-    else:
-        lathe(s, c + ax * .03, ax, [(0, 0), (.060, .004), (.075, .03), (.075, .10), (.062, .12), (.066, .16), (.060, .35 * length), (.040, .70 * length), (.012, .97 * length), (0, length)], "cable_head", 18)
-        for x in np.arange(.14, length - .1, .42):
-            box(s, c + ax * x + [0, 0, -.045], EYE, (.030, .095, .030), "alu", .006)
-    return s
-
-
-Z_CABLE = 4.47                                             # 車間のケーブルの付け根の高さ
-
-
-def jumper(za, zb):
-    """車間に U 字にたるんだケーブル。原点 = 連結面。za, zb = 新潟方・東京方の付け根の高さ"""
-    s = Soup()
-    n = 17
-    u = np.linspace(-1, 1, n)
-    x = -.235 * u
-    z = np.where(u < 0, za, zb) - .33 * np.exp(-(u / .52) ** 2) + .02 * (1 - u ** 2)
-    tube(s, np.c_[x, u * 0, z], .021, "cable", 9)
+    # 台枠から車端の碍子への導線
+    bx = S.E_PANTA - S.E_WELL[3]
+    tube(s, [(-.52, 0, zb + .02), (bx + .14, -.08, zb + .10), (bx + .03, -Y_POST, Z_POST - .02)], .014, "cable", 6)
+    # 車端寄りの背の高い碍子と、上の腕 [写真]
+    insulator(s, (-.80, -.86, Z_FLOOR), .42, .100, 8)
+    lathe(s, (-.80, -.86, Z_FLOOR + .42), UP, [(0, 0), (.060, 0), (.060, .045), (0, .045)], "panta_dark", 12)
+    box(s, (-.80, -.98, Z_FLOOR + .480), np.array([[0, -.985, .174], [1, 0, 0], [0, .174, .985]]), (.20, .035, .010), "alu", .004)
     return s
 
 
 def heads(sh):
-    """その車両のケーブルの頭すべて"""
+    """その車両の車端の碍子すべて。向かい合う車両の碍子と左右にずれて立つ [写真]"""
     s = Soup()
     for f, e, sg in S.ENDS:
         if e.get("cable"):
-            s.merge(cable_head(sh, f(S.B_END), sg, e["cable"], bool(e.get("panta"))))
+            p = np.array([S.X_TIP - f(S.E_WELL[3]), -sg * Y_POST, Z_FLOOR])
+            h = Z_POST - .05 - Z_FLOOR
+            lathe(s, p, UP, [(0, 0), (.120, 0), (.120, .030), (.085, .040), (0, .040)], "panta_dark", 16)
+            insulator(s, p + [0, 0, .03], h - .03, .115, 6)
+            lathe(s, p + [0, 0, h], UP, [(0, 0), (.055, 0), (.055, .030), (.030, .050), (.030, .070), (0, .070)], "panta_dark", 12)
     return s
 
 
-def head_z(e):
-    """車端 e のケーブルの付け根の高さ。なければ None"""
-    if not e.get("cable"):
-        return None
-    return Z_CABLE - .03 if e.get("panta") else S.HEIGHT + .06
+def jumper():
+    """向かい合う 2 本の碍子の頭をつなぐケーブル。車間で U 字にたるむ [写真]。原点 = 連結面"""
+    s = Soup()
+    bx = 3.75 - S.E_WELL[3]
+    u = np.concatenate([[-1.0], np.linspace(-.55, .55, 17), [1.0]])
+    z = Z_POST + .015 * (np.abs(u) < .99) - .235 * np.exp(-(u / .235) ** 2)
+    tube(s, np.c_[bx * u, -Y_POST * u, z], .021, "cable", 9)
+    return s

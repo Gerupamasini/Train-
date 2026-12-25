@@ -38,6 +38,9 @@ KN = {
 # 局所のふくらみ・くぼみ [量 m, 中心 d, 幅 d, 中心 |y|, 幅 y]
 #   bl: 前照灯のふくらみ（フェンダーの先端）、sc: その手前のくぼみ
 BUMPS = ("bl", "sc")
+# 細かい起伏: (d, |y|) の等間隔の 3 次 B スプライン。係数は曲面を外へ動かす量 [m]
+#   gr: 前照灯から前面窓の後ろまで、gl: 前照灯のまわりだけの、もっと細かい格子
+RELIEF = {"gr": ((2.10, .35, 12), (0.0, .25, 7)), "gl": ((2.20, .15, 10), (.75, .15, 7))}     # 最初の節、間隔、個数
 SQ = {"W", "zw", "Hu", "Hl", "fy", "fz", "cr", "ln", "gy", "gz"}   # sqrt(d) で補間する係数
 END = 11.0          # これより後ろは断面が一定
 QU, QL = 2.25, 2.2  # 肩・裾の丸みの指数（2 = 円弧。少し大きくして曲率を滑らかにする）
@@ -75,6 +78,29 @@ class Hull:
 
     def params(self, d):
         return {k: self.par(k, d) for k in KN}
+
+    def relief(self, d, y):
+        """細かい起伏の量 [m]。y は |y|"""
+        out = 0.0
+        for k, grid in RELIEF.items():
+            if k not in self.c:
+                continue
+            nd, ny = grid[0][2], grid[1][2]
+            C = np.zeros((nd + 6, ny + 6))                         # 格子の外は 0
+            C[3:3 + nd, 3:3 + ny] = np.reshape(self.c[k], (nd, ny))
+            if grid[1][0] == 0:
+                C[:, :3] = C[:, 6:3:-1]                            # 左右対称
+            w = []
+            for v, (v0, h, n) in zip((d, y), grid):
+                t = np.clip((v - v0) / h, -2, n + 1 - 1e-9)
+                i = np.floor(t).astype(int)
+                f = t - i
+                w.append((i + 2, ((1 - f) ** 3 / 6, (3 * f ** 3 - 6 * f * f + 4) / 6, (-3 * f ** 3 + 3 * f * f + 3 * f + 1) / 6, f ** 3 / 6)))
+            (i, a), (j, b) = w
+            for p in range(4):
+                for q in range(4):
+                    out = out + a[p] * b[q] * C[i + p, j + q]
+        return out
 
     # ---- 断面の内側・外側（正 = 内側、おおよその距離 m） ----
     def side(self, q, z):
@@ -120,6 +146,12 @@ class Hull:
             if k in self.c:
                 am, d0, sd, y0, sy = self.c[k]
                 s = s + am * u * np.exp(-((d - d0) / sd) ** 2 - ((y - y0) / sy) ** 2)
+        if "gr" in self.c:
+            s, d, y, u = np.broadcast_arrays(s, d, y, u)
+            m = (np.abs(s) < .25) & (u > 0) & (d > 1.4) & (d < 6.65)
+            if m.any():
+                s = s.copy()
+                s[m] += u[m] * self.relief(d[m], y[m])
         return np.where(d < 0, np.minimum(s, d), s)
 
     # ---- 断面の曲線 ----
