@@ -89,6 +89,10 @@ function renderModelPanel() {
     ),
   );
 
+  renderViews();
+}
+
+function renderViews() {
   $("views").replaceChildren(
     ...modelViews().map((v, i) =>
       el("button", { type: "button", class: "chip", "data-view": i, onclick: () => setView(i) }, v.name),
@@ -96,8 +100,9 @@ function renderModelPanel() {
   );
 }
 
+// 視点の一覧。編成の長さが違うなど、塗装ごとに views があればそれを使う
 function modelViews() {
-  const views = state.model.views;
+  const views = state.variant.views || state.model.views;
   return views && views.length ? views : DEFAULT_VIEWS;
 }
 
@@ -162,9 +167,10 @@ function currentFile() {
 function selectModel(id, variantKey) {
   const m = state.data.models.find((x) => x.id === id) || state.data.models[0];
   const sameModel = state.model && state.model.id === m.id;
+  const variant = m.variants.find((v) => v.key === variantKey) || (sameModel ? state.variant : m.variants[0]);
+  if (sameModel) changeVariant(variant);
   state.model = m;
-  state.variant =
-    m.variants.find((v) => v.key === variantKey) || (sameModel ? state.variant : m.variants[0]);
+  state.variant = variant;
   if (!sameModel) {
     state.keepCamera = null;
     state.view = 0;
@@ -178,9 +184,20 @@ function selectModel(id, variantKey) {
 function selectVariant(key) {
   const v = state.model.variants.find((x) => x.key === key);
   if (!v || v === state.variant) return;
-  state.variant = v;
+  changeVariant(v);
   rememberCamera();
   load();
+}
+
+// 塗装を替える。視点の一覧も変わるときは、同じ名前の視点を選び直す
+function changeVariant(v) {
+  const before = modelViews();
+  state.variant = v;
+  const after = modelViews();
+  if (after === before) return;
+  const name = (before[state.view] || {}).name;
+  state.view = Math.max(0, after.findIndex((x) => x.name === name));
+  renderViews();
 }
 
 function setLite(lite) {

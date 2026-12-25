@@ -90,6 +90,15 @@ class Soup:
             o.M.append(m)
         return o
 
+    def pick(self, ok):
+        """材質名が ok(名前) を満たす三角形だけの写し"""
+        s = Soup()
+        for p, n, t, m in zip(self.P, self.N, self.T, self.M):
+            k = np.array([ok(a) for a in m], bool)
+            if k.any():
+                s.P.append(p[k]), s.N.append(n[k]), s.T.append(t[k]), s.M.append(m[k])
+        return s
+
     def count(self):
         return sum(len(p) for p in self.P)
 

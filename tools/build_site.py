@@ -179,8 +179,9 @@ def build(out: Path, default_branch: str, use_branches: bool) -> dict:
         for key in keys:
             stem = keyed[key]
             v = {"key": key, "name": names.get(key, {}).get("name", key)}
-            if names.get(key, {}).get("note"):
-                v["note"] = names[key]["note"]
+            for k in ("note", "views"):
+                if names.get(key, {}).get(k):
+                    v[k] = names[key][k]
             for lod, name in (("full", stem), ("lite", stem + LOD1_SUFFIX)):
                 if name in files:
                     url = f"models/{model}/{name}.glb"
