@@ -490,6 +490,11 @@ def steps(n):
     return hs
 
 
+def total(L):
+    """最小にする値: 条件は二乗、写真の線・点は外れ値に強い重み"""
+    return sum(np.sum(e * e if n in SOFT or n.startswith("lens") else 8 * (np.sqrt(1 + e * e / 4) - 1)) for n, e in L)
+
+
 def solve(x, pool, it=15, mu=1e-3, tol=2e-3, free=None):
     vec = lambda L: np.concatenate([e for _, e in L])
     hs = steps(len(x))
@@ -548,6 +553,8 @@ class Serial:
 
 def holdout(k):
     """写真 k の線と点をすべて外して解き、その曲面のまま k のカメラだけを合わせる。
+    元の解のすぐ近くには浅い谷があり、そこから始めると動かないことがある（P11）。そこで係数を 2 mm と 10 mm ほど
+    ずらした 2 つの出発点から解き、値の小さいほうを採る。
     戻り値: k の輪郭・帯・継ぎ目・窓のずれ [画素]、倍率、曲面の動き [mm]（先端から 0.6〜8.6 m の中央値、95 %、最大）"""
     global CURVES
     x0, ph, everything = np.array(PH["solution"]), PH["photos"][k], CURVES
@@ -555,7 +562,13 @@ def holdout(k):
     ph["weight"] = 0.
     keep = sys.stdout
     with open(os.devnull, "w") as sys.stdout:
-        x = solve(x0, Serial, it=10, tol=1e-4)
+        rng, best = np.random.default_rng(1), (np.inf, None)
+        for sd in (.002, .010):
+            y = x0.copy()
+            y[:iC] += rng.normal(0, sd, iC)
+            y = solve(y, Serial, it=12, mu=1e-2, tol=1e-4)
+            best = min(best, (total(residual(y, march(y))), y), key=lambda b: b[0])
+        x = best[1]
     sys.stdout = keep
     ph["weight"] = w0
     CURVES = [c for c in CURVES if c[2] == k]
