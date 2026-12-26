@@ -10,20 +10,28 @@ import spec as S
 from lib.soup import unit
 
 SMEAN = 6.4                                   # v の全長（後ろの半断面の弧長とほぼ同じ）
-TEX_D, TEX_S = 25.8, 6.5                     # 汚れの画像 1 枚が覆う車長と弧長
+TEX_D, TEX_S, TEX_PAD = 25.8, 6.9, .30                     # 汚れの画像の 1 段が覆う車長と弧長。上に余白を置き、隣の段の色がにじまないようにする
+ROWS = 9                                      # 汚れの画像の段の数。車体の種類ごとに 1 段
 _NEAR = 1.5                                   # ここまでは sqrt(d) の間隔
 
 
 class Shell:
+    """選ばれている車両 (spec.use) の曲面。中間車は、先頭車の客室部分の断面 (d >= hull.END) が端から端まで続く"""
+
     def __init__(self, n_near=420, n_far=820, nq=420):
-        self.h = hull.load()
-        t = np.concatenate([np.linspace(0, 1, n_near) ** 2 * _NEAR, np.linspace(_NEAR, hull.END, n_far)[1:], [S.LENGTH + .1]])
+        self.h, self.head, self.row = hull.load(), S.HEAD, 0
+        if self.head:
+            t = np.concatenate([np.linspace(0, 1, n_near) ** 2 * _NEAR, np.linspace(_NEAR, hull.END, n_far)[1:], [S.LENGTH + .1]])
+            sec = hull.section(self.h, np.maximum(t, 1e-6), nq, rays=521)
+        else:
+            t = np.linspace(-.1, S.LENGTH + .1, 27)
+            sec = np.repeat(hull.section(self.h, np.array([20.0]), nq, rays=521), len(t), 0)
         self.d = t
-        sec = hull.section(self.h, np.maximum(t, 1e-6), nq, rays=521)
         G = np.empty((len(t), nq, 3))
         G[..., 0] = S.X_TIP - t[:, None]
         G[..., 1:] = sec
-        G[0, :, 1], G[0, :, 2] = 0.0, sec[0, :, 1].mean()
+        if self.head:
+            G[0, :, 1], G[0, :, 2] = 0.0, sec[0, :, 1].mean()
         self.G, self.q = G, np.linspace(0, 1, nq)
         self.N = self._normals(G)
         s = np.concatenate([np.zeros((len(t), 1)), np.cumsum(np.linalg.norm(np.diff(G, axis=1), axis=2), 1)], 1)
@@ -31,18 +39,20 @@ class Shell:
         step = np.linalg.norm(np.diff(G, axis=0), axis=2).mean(1)
         k = SMEAN / np.clip(.5 * (s[1:, -1] + s[:-1, -1]), SMEAN / 5, None)
         self._u = np.concatenate([[0], np.cumsum(step * k)])
-        k = self.h.params(np.maximum(t, 1e-6))
+        k = self.h.params(np.maximum(t, 1e-6) if self.head else t * 0 + 20.0)
         self.cz = k["zw"] + .25 * (k["Hu"] - k["Hl"])        # 断面を放射状に求めた中心（hull.section と同じ）
 
     def _normals(self, G):
         e = 5e-4
         d, y, z = S.X_TIP - G[..., 0], G[..., 1], G[..., 2]
-        d, y = np.maximum(d, 2e-3), np.maximum(y, 2 * e)
+        d, y = np.maximum(d, 2e-3) if self.head else d * 0 + 20.0, np.maximum(y, 2 * e)
         g = np.zeros(G.shape)
         for i, off in enumerate(((e, 0, 0), (0, e, 0), (0, 0, e))):
             g[..., i] = self.h.inside(d + off[0], y + off[1], z + off[2]) - self.h.inside(d - off[0], y - off[1], z - off[2])
         n = unit(np.stack([g[..., 0], -g[..., 1], -g[..., 2]], -1))      # x は -d
         n[:, 0, 1] = n[:, -1, 1] = 0.0                                       # 中心線で左右をなめらかにつなぐ
+        if not self.head:
+            return unit(n)
         i = int(np.searchsorted(self.d, .035))                               # 先端の数 cm は断面がつぶれていて差分が乱れるので、真正面を向く先端の法線とすぐ後ろの断面の間をつなぐ
         w = np.sqrt(self.d[:i] / self.d[i])[:, None, None]
         n[:i] = np.array([1.0, 0, 0]) * (1 - w) + n[i] * w
@@ -83,8 +93,8 @@ class Shell:
         return np.stack([np.interp(uv[..., 0], self._u, self.d), uv[..., 1] / SMEAN], -1)
 
     def tex(self, pt):
-        """汚れの画像の UV: 横 = 車長、縦 = 屋根の中心からの弧長"""
-        return np.stack([np.asarray(pt)[..., 0] / TEX_D, 1 - self.arc(pt) / TEX_S], -1)
+        """汚れの画像の UV: 横 = 車長、縦 = 車体の種類の段と、屋根の中心からの弧長"""
+        return np.stack([np.asarray(pt)[..., 0] / TEX_D, 1 - (self.row + (self.arc(pt) + TEX_PAD) / TEX_S) / ROWS], -1)
 
     # ---- 3D の点から q を求める ----------------------------------------------------
     def _row(self, d):
