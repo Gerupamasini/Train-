@@ -755,25 +755,27 @@ def logo(sh, s, kind, right):
     decal(sh, s, "max", a, c, zb - (y1 - 445) * k, zb + (445 - y0) * k, right, False, .003, (6, 10))
 
 
-def decals(sh, variant):
-    s = Soup()
+def decals(sh, variant, second=False):
+    """1 両分の標記。second = 16 両編成の 9〜16 号車"""
+    s, unit = Soup(), "unit2" if second else "unit"
     for right in (False, True):
         put = lambda name, d0, d1, z0, z1, **k: decal(sh, s, name, d0, d1, z0, z1, right, **k)
         for d, z in S.NOSMOKE:
             put("nosmoke", d - .048, d + .048, z - .048, z + .048)
-        put(f"number{S.NO}", *S.NUMBER)
+        put(f"number{S.NO + 8 * second}", *S.NUMBER)
         for d in S.CLOVER:
             put("green", d - .122, d + .122, 3.459 - .122, 3.459 + .122, n=(1, 3))
         for q in S.FLOORS:
             put("floors", *q)
         if S.HEAD:
-            logo(sh, s, S.VARIANTS[variant]["logo"], right)
+            if (S.NO, right) != S.NO_LOGO:                     # 8 号車の海側は洗面所の小窓があるので、マークは無い
+                logo(sh, s, S.VARIANTS[variant]["logo"], right)
             put("jr", 8.565, 8.733, 1.350, 1.433)
-            put("unit", 8.089, 8.269, 2.452, 2.570, off=-.0225)      # 乗務員扉の窓の下寄り
+            put(unit, 8.089, 8.269, 2.452, 2.570, off=-.0225)      # 乗務員扉の窓の下寄り
             if right:                                          # 前面窓の編成番号（助士席側の上）
                 g = np.linspace(0, 1, 5)
                 a, b, c, e = np.array(S.SCREEN_NO)
-                u0, v0, u1, v1 = T.rect_uv("unit")
+                u0, v0, u1, v1 = T.rect_uv(unit)
                 (P0, N, t0), (P1, _n, t1) = [(sh.pos(q, .0015) * [1, -1, 1], sh.nor(q) * [1, -1, 1], np.stack([u0 + (u1 - u0) * g, g * 0 + v], 1))
                                              for q, v in ((sh.top((p + (r - p) * g[:, None]) * [1, -1]), v) for p, r, v in ((a, b, v0), (e, c, v1)))]
                 i, j = np.arange(4), np.arange(1, 5)

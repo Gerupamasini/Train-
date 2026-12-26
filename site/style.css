@@ -146,6 +146,19 @@ model-viewer {
   gap: 6px;
 }
 
+.motion {
+  flex: 1 0 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+.motion[hidden] { display: none; }
+.motion-label { font-size: 0.8rem; opacity: 0.75; }
+.motion .chip { border-color: var(--accent); }
+.motion input[type="range"] { width: min(220px, 40vw); }
+.motion input[type="range"]:disabled { opacity: 0.4; }
+
 .chip {
   appearance: none;
   border: 1px solid rgba(255, 255, 255, 0.16);

@@ -124,6 +124,7 @@ export class Cameras {
         yaw = Math.PI;
       }
       world.inside = { train: t, car };
+      world.views.get(t).place(world.time);
       const m = world.views.get(t).matrixOf(car);
       cam.position.set(...eye).applyMatrix4(m);
       const l = this.look[this.mode];

@@ -21,10 +21,10 @@ ATLAS = (3840, 1864)
 RECT = {   # 名前: (x, y, 幅, 高さ)
     "birds": (0, 0, 2600, 1330), "label_r": (0, 1340, 1810, 256), "label_l": (0, 1604, 1810, 256),
     "max": (0, 0, 2580, 1790),
-    "nosmoke": (2620, 150, 200, 200), "unit": (2840, 150, 300, 200),
+    "nosmoke": (2620, 150, 200, 200), "unit": (2840, 150, 300, 200), "unit2": (3160, 150, 300, 200),
     "green": (2620, 370, 300, 300), "floors": (2940, 370, 520, 390), "jr": (3480, 370, 300, 150),
     "plate_a": (2620, 780, 420, 200), "plate_b": (3060, 780, 420, 200), "jack": (2620, 1000, 160, 120),
-    **{f"number{n}": (2620 + 604 * ((n - 1) % 2), 1140 + 84 * ((n - 1) // 2), 600, 78) for n in range(1, 9)},
+    **{f"number{n}": (2620 + 604 * ((n - 1) % 2), 1140 + 84 * ((n - 1) // 2), 600, 78) for n in range(1, 17)},
 }
 SS = 2                                                      # 縮小前の倍率
 
@@ -270,7 +270,7 @@ def mark_atlas(var):
     else:
         put("max", old_max())
     silver = (196, 200, 206)
-    for no in S.CARS:
+    for no in range(1, 17):
         im, d, w, h = _small(f"number{no}", (*silver, 0))
         _fit(d, (0, 0, w, h), S.number(no, var), LATIN % "Bold", (*silver, 255), .95)
         put(f"number{no}", im)
@@ -282,9 +282,10 @@ def mark_atlas(var):
     d.rectangle((262, 190, 296, 226), fill=red)
     d.line((82, 82, w - 82, h - 82), fill=red, width=34)
     put("nosmoke", im)
-    im, d, w, h = _small("unit", (236, 238, 240, 0))
-    _fit(d, (0, 0, w, h), v["unit"], LATIN % "Bold", (236, 238, 240, 255), .8)
-    put("unit", im)
+    for name, unit in (("unit", v["unit"]), ("unit2", S.SECOND["unit"])):
+        im, d, w, h = _small(name, (236, 238, 240, 0))
+        _fit(d, (0, 0, w, h), unit, LATIN % "Bold", (236, 238, 240, 255), .8)
+        put(name, im)
     im, d, w, h = _small("green", (*PAPER, 0))
     clover(d, w / 2, h / 2, w * .47, (*PAPER, 255), .0)
     clover(d, w / 2, h / 2, w * .43, (28, 160, 92, 255), 14)
@@ -343,7 +344,7 @@ def clover(d, x, y, r, col, gap):
 LED_K = 8                                                   # 1 ドットの画素数
 _cell = lambda n: (int(n[0] * LED_K * 1.05), int(n[1] * LED_K * 1.10))
 LED_N = {"led": (124, 40), "led_small": (64, 24), "led_car": (28, 24)}          # 表示の大きさ（ドット）
-LED_SIZE = (2 * _cell((124, 40))[0], _cell((124, 40))[1] + 2 * _cell((64, 24))[1])
+LED_SIZE = (2 * _cell((124, 40))[0], _cell((124, 40))[1] + 3 * _cell((64, 24))[1])
 
 
 def _led_box(kind, no):
@@ -351,7 +352,7 @@ def _led_box(kind, no):
     w, h = _cell(LED_N[kind])
     big, small = _cell(LED_N["led"])[1], _cell(LED_N["led_small"])[1]
     if kind == "led_car":
-        return (no - 1) * w, big + small, w, h
+        return (no - 1) % 8 * w, big + small + (no - 1) // 8 * h, w, h
     return (w if no in S.FREE else 0), (0 if kind == "led" else big), w, h
 
 
@@ -359,6 +360,16 @@ def led_rect(kind, no):
     """号車 no の表示の (u0, v0, u1, v1)（v は上向き）"""
     x, y, w, h = _led_box(kind, no)
     return x / LED_SIZE[0], 1 - (y + h) / LED_SIZE[1], (x + w) / LED_SIZE[0], 1 - y / LED_SIZE[1]
+
+
+def led_shift(s, no, to):
+    """号車 no の表示を貼った soup の UV を、号車 to の表示へ移す"""
+    for t in s.T:
+        c = t.mean(1)
+        for kind in LED_N:
+            a, b = np.array(led_rect(kind, no)), np.array(led_rect(kind, to))
+            t[((c > a[:2]) & (c < a[2:])).all(1)] += b[:2] - a[:2]
+    return s
 
 
 def _led_cell(kind, no):
@@ -393,7 +404,7 @@ def _led_cell(kind, no):
 def led():
     """全車の表示を 1 枚に並べた画像"""
     im = Image.new("RGB", LED_SIZE, (5, 5, 6))
-    for kind, cars in (("led", (1, 5)), ("led_small", (1, 5)), ("led_car", range(1, 9))):
+    for kind, cars in (("led", (1, 5)), ("led_small", (1, 5)), ("led_car", range(1, 17))):
         for no in cars:
             im.paste(_led_cell(kind, no), _led_box(kind, no)[:2])
     return im
@@ -404,8 +415,8 @@ def led():
 SEAT_PX, SEAT_M = 2048, .90
 _Q = 1000
 SEAT_CLOTH = {"seat_green": (12, 12), "seat_ord": (1036, 12), "seat_up": (12, 1036)}
-SEAT_PLAIN = {"seat_side": (40, 46, 54), "arm_grey": (122, 126, 124), "table": (112, 117, 115), "arm_black": (34, 34, 37), "cover_white": (236, 235, 230),
-              "cover_yellow": (214, 158, 28), "leg": (92, 96, 95), "net": (54, 58, 62)}
+SEAT_PLAIN = {"seat_side": (40, 46, 54), "arm_grey": (122, 126, 124), "table": (138, 141, 135), "arm_black": (34, 34, 37), "cover_white": (236, 235, 230),
+              "cover_yellow": (214, 158, 28), "leg": (92, 96, 95), "net": (54, 58, 62), "brass": (176, 146, 84), "wire": (196, 198, 200)}
 
 
 def seat_uv(mat, q):
@@ -420,25 +431,30 @@ def seat_uv(mat, q):
     return np.stack([p[..., 0] / SEAT_PX, 1 - p[..., 1] / SEAT_PX], -1)
 
 
+# 2 階の普通席の柄の 1 周期 [写真]。上向きの三角形と、その右の下向きの三角形の色（上の段から）
+CLOTH_KEY = "stTmvpgdy"      # 紺鼠、明るい紺鼠、青緑、赤紫、菫、灰桃、金、深緑、若草
+CLOTH_COL = [(70, 78, 146), (90, 98, 166), (46, 136, 170), (136, 62, 156), (106, 70, 168), (140, 110, 152), (184, 146, 92), (40, 66, 84), (126, 150, 156)]
+CLOTH_UP = ["dvsmtp", "tTTTsp", "mtpdvm", "spTTps"]
+CLOTH_DOWN = ["ypgsmp", "ststpT", "smtypg", "TsstTt"]
+
+
 def moquette(kind, n=1536):
     """モケットの柄。0.9 m 四方 = n 画素"""
     yy, xx = np.mgrid[0:n, 0:n]
     a = np.zeros((n, n, 3))
     if kind == "seat_up":
-        # 2 階の普通席: 横長の三角形が上向き・下向きに交互に並ぶ（1 段 21 mm、底辺 65 mm）
-        rng = np.random.default_rng(39)
-        pal = np.array([(66, 74, 160), (86, 92, 172), (126, 66, 168), (52, 134, 186), (146, 122, 160), (158, 118, 142), (112, 112, 152), (40, 74, 96)], float)
-        prob = [.27, .15, .17, .16, .10, .07, .05, .03]
-        H, W, per = 36, 110, 8                              # 柄は横 8・縦 16 段で繰り返す
-        j = yy // H
-        t = (yy % H) / H
-        x = xx + (j % 2) * W / 2
-        i = (x // W).astype(int)
-        f = (x / W) % 1
+        # 2 階の普通席: 横長の三角形が上向き・下向きに交互に並ぶ。柄は横 6 組・縦 4 段の繰り返しで、座面の近接写真から 1 周期を読み取った。
+        # 底辺 37.5 mm、1 段 14 mm（写真では座席の幅 450 mm に約 11.5 組）
+        j, t = yy * 64 // n, (yy * 64 / n) % 1
+        x = xx * 24 / n                                     # 三角形の底辺を 1 とした横の位置
+        half = np.array([0, .5, 0, 0])[j % 4]               # 2 段目だけ半分ずれる
+        i, f = np.floor(x - half + .5).astype(int), (x - half + .5) % 1
         up = np.abs(f - .5) < .5 * t                        # 上向きの三角形の中
-        i2 = np.where(up, 2 * i, 2 * ((x + W / 2) // W).astype(int) + 1)
-        tab = rng.choice(len(pal), (16, 2 * per), p=prob)
-        a = pal[tab[j % 16, i2 % (2 * per)]]
+        i2 = np.floor(x - half).astype(int)
+        U, D = (np.array([[CLOTH_KEY.index(c) for c in r] for r in q]) for q in (CLOTH_UP, CLOTH_DOWN))
+        k = np.where(up, U[j % 4, i % 6], D[j % 4, i2 % 6])
+        a = np.array(CLOTH_COL, float)[k]
+        a = a * np.where((k > 0) & (yy * 384 // n % 2 == 0), .86, 1.04)[..., None]       # 色糸の細い横縞
     else:
         cell = 32
         rng = np.random.default_rng(444 if kind == "seat_green" else 25)

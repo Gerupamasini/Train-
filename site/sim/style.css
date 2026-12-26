@@ -56,6 +56,7 @@ input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--accent);
   border-bottom: 1px solid var(--line);
 }
 .topbar h1 { margin: 0; font-size: 16px; font-weight: 700; white-space: nowrap; }
+.topbar #line { max-width: 34vw; }
 .topbar nav { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 .topbar a { padding: 6px 4px; color: var(--accent); text-decoration: none; white-space: nowrap; }
 .topbar a:hover { text-decoration: underline; }
@@ -179,6 +180,19 @@ dialog td { padding: 4px 0; }
 dialog form { margin-top: 16px; text-align: right; }
 kbd { padding: 1px 6px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; background: var(--panel-2); font: inherit; font-size: 13px; }
 
+#credit {
+  position: fixed;
+  left: max(12px, env(safe-area-inset-left));
+  top: 58px;
+  max-width: min(320px, 30vw);
+  margin: 0;
+  color: #fff;
+  font-size: 11px;
+  line-height: 1.4;
+  text-shadow: 0 0 3px #000, 0 0 3px #000;
+  pointer-events: none;
+}
+
 #loading { position: fixed; inset: 0; display: grid; place-items: center; background: var(--bg); text-align: center; }
 #loading progress { width: min(320px, 70vw); accent-color: var(--accent); }
 #loading p { max-width: 80vw; }
@@ -186,6 +200,8 @@ kbd { padding: 1px 6px; border: 1px solid var(--line); border-bottom-width: 2px;
 @media (max-width: 960px) {
   .topbar { gap: 10px; }
   .topbar h1 { display: none; }
+  .topbar #line { max-width: 26vw; }
+  #credit { top: 104px; max-width: 60vw; font-size: 10px; }
   .hud { flex-wrap: wrap; justify-content: center; }
   .gauge { order: -1; width: 200px; padding: 8px 10px; }
   .info, .control { width: calc(50% - 6px); padding: 10px; }
@@ -204,7 +220,7 @@ kbd { padding: 1px 6px; border: 1px solid var(--line); border-bottom-width: 2px;
   .speed { margin: 0; }
   .speed output { font-size: 30px; }
   .lamps { justify-content: flex-end; flex-wrap: wrap; }
-  .info { width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 0 6px; order: -2; }
+  .info { width: 100%; display: grid; grid-template-columns: 1fr 1fr 76px; gap: 0 6px; order: -2; }
   .info .field { margin: 0; }
   .info .field > span, .info dl > div:nth-child(n + 4), .info dl > div:nth-child(2) { display: none; }
   .info dl { grid-column: 1 / -1; margin-top: 6px; gap: 2px; font-size: 13px; }

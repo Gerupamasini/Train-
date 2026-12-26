@@ -9,6 +9,7 @@ import { TrackView } from "./track-view.js";
 import { LandView } from "./land-view.js";
 import { TrainView } from "./car-view.js";
 import { Sun, loadSky } from "./sky.js";
+import { Scenery } from "./scenery.js";
 
 export const QUALITY = {
   low: { name: "低", ratio: 1, shadow: 1024, tree: 700, near: 45, track: 0.6, grass: false, cars: 0 },
@@ -45,8 +46,8 @@ export class World {
     this.inside = null; // {train, car}: 車内のカメラ
   }
 
-  /** 素材を読む。catalog は models.json */
-  async load(catalog, base, onProgress) {
+  /** 素材を読む。catalog は models.json、real は実在の路線の景色（routes.js の land。架空の路線では null） */
+  async load(catalog, base, onProgress, real = null) {
     this.catalog = catalog;
     this.base = base;
     const url = (id, key) => {
@@ -83,7 +84,8 @@ export class World {
     const kits = { narrow, standard, slab, turnout, viaduct, catenary, station, tunnel, misc };
     for (const k of Object.values(kits)) for (const m of k.materials.values()) if (m.map) m.map.anisotropy = m.map === null ? 1 : Math.min(8, max);
     this.tracks = new TrackView(this.scene, kits, this.ground);
-    this.land = new LandView(this.scene, this.ground, { textures: { grass: g, normal: n, forest: f, soil: s }, trees: [{ ...sugi, tint: [2.3, 2.4, 1.9] }, { ...broad, tint: [1.7, 1.7, 1.5] }], grass: grassT.full });
+    this.land = new LandView(this.scene, this.ground, { textures: { grass: g, normal: n, forest: f, soil: s }, trees: [{ ...sugi, tint: [2.3, 2.4, 1.9] }, { ...broad, tint: [1.7, 1.7, 1.5] }], grass: grassT.full, real });
+    if (real) this.scenery = new Scenery(this.scene, real.scenery, url);
     this.setQuality(this.quality);
   }
 
@@ -105,6 +107,7 @@ export class World {
       this.land.trees.grassOn = Q.grass;
       this.land.trees.last.x = 1e9;
       this.tracks.scale = Q.track;
+      if (this.scenery) this.scenery.scale = Q.track;
     }
     this.resize();
   }
@@ -143,7 +146,7 @@ export class World {
     if (!def || !edge) return "線路の上に置いてください";
     if (!fits(def, edge.kind)) return `${def.name}は${def.gauge === "narrow" ? "在来線（狭軌）" : "新幹線（標準軌）"}の線路にだけ置けます`;
     const units = def.units.includes(d.units) ? d.units : def.defaultUnits;
-    const t = new Train(this.net, def, { model: d.model, variant: d.variant, units, edge, s: d.s, dir: d.dir || 1 });
+    const t = new Train(this.net, def, { model: d.model, variant: d.variant, units, edge, s: d.s, dir: d.dir || 1, shuttle: Boolean(d.shuttle) });
     if (!t.fitsTrack()) return "線路の長さが足りません";
     if (this.trains.some((o) => t.route.items.some((q) => overlap(t.occupied(q.edge), o.occupied(q.edge))))) return "ほかの列車と重なります";
     t.cab = d.cab || 1;
@@ -164,40 +167,67 @@ export class World {
     return t;
   }
 
-  /** 形式ごとの塗装の一覧 */
+  /** 形式ごとの塗装の一覧。両数だけが違うモデル（layout つき）は除く */
   variantsOf(model) {
-    return this.catalog.models.find((m) => m.id === model)?.variants || [];
+    return (this.catalog.models.find((m) => m.id === model)?.variants || []).filter((v) => !v.layout);
   }
 
-  _view(t, p) {
-    return new TrainView(this.scene, t, { full: this.base + p.full.url, lite: this.base + (p.lite || p.full).url });
+  /** 塗装 p・両数 units の表示。両数ごとに別の GLB がある形式では、その両数のものを使う */
+  _view(t, p, units = t.units) {
+    const key = t.def.files?.[units];
+    if (key) p = this.catalog.models.find((m) => m.id === t.model).variants.find((v) => v.key === p.key + key);
+    if (!p) throw new Error(`${t.def.name} ${units} 両のモデルが models.json にありません`);
+    return new TrainView(this.scene, t, { full: this.base + p.full.url, lite: this.base + (p.lite || p.full).url }, units);
   }
 
-  /** 列車の塗装を替える。新しいモデルを読み終えてから入れ替えるので、走行中でも列車は消えない */
-  async setVariant(t, key) {
-    const p = this.variantsOf(t.model).find((q) => q.key === key);
-    if (!p || t.variant === key) return false;
-    const before = [t.variant, t.variantName];
-    t.variant = p.key;
-    t.variantName = p.name;
-    const w = this._view(t, p);
-    // 読んでいる間に、別の塗装に替えられたり列車が撤去されたりしていないか
-    const current = () => t.variant === key && this.views.has(t);
+  /** 両数を替えたときの編成の中心。ほかの列車や行き止まりで置けなければ null */
+  _placeFor(t, units) {
+    const others = this.trains.filter((o) => o !== t);
+    return t.placeFor(units, (u, half) => !others.some((o) => t.route.items.some((q) => overlap(t.occupied(q.edge, u, half), o.occupied(q.edge)))));
+  }
+
+  /**
+   * 列車の塗装と両数を替える。新しいモデルを読み終えてから入れ替えるので、走行中でも列車は消えない。
+   * 読んでいる間は t.want に替える先が入る。替えたら true、途中で別の指定に替わったら false、置けないときは理由の文字列を返す
+   */
+  async change(t, d) {
+    const now = { variant: t.variant, units: t.units }, want = { ...(t.want || now), ...d };
+    t.want = null; // 読んでいる途中のものは取りやめる
+    const p = this.variantsOf(t.model).find((q) => q.key === want.variant);
+    if (!p || (want.variant === now.variant && want.units === now.units)) return false;
+    const resize = want.units !== now.units;
+    const blocked = `${want.units} 両にする場所がありません。前後の空いた線路で替えてください`;
+    if (resize && this._placeFor(t, want.units) === null) return blocked;
+    const w = this._view(t, p, want.units);
+    t.want = want;
+    const current = () => t.want === want && this.views.has(t);
     try {
       await w.ready;
       if (current() && this.views.get(t).models[0]) await w.loadFull();
     } catch (e) {
       w.dispose();
-      if (current()) [t.variant, t.variantName] = before;
+      if (!current()) return false;
+      t.want = null;
       throw e;
     }
     if (!current()) {
       w.dispose();
       return false;
     }
+    t.want = null;
+    if (resize) {
+      const u = this._placeFor(t, want.units); // 読んでいる間に動いているので、もう一度調べる
+      if (u === null) {
+        w.dispose();
+        return blocked;
+      }
+      t.setUnits(want.units, u);
+    }
+    t.variant = p.key;
+    t.variantName = p.name;
     const old = this.views.get(t);
-    w.placeLike(old);
     this.views.set(t, w);
+    this._show(t, w); // 車両の位置を先に決める（車内のカメラが飛ばないように）
     old.dispose();
     return true;
   }
@@ -236,17 +266,21 @@ export class World {
     this.time += dt;
   }
 
+  _show(t, v) {
+    const inside = this.inside?.train === t, cars = QUALITY[this.quality].cars;
+    v.detail = cars;
+    v.update(this.camera.position, this.time, { inside: inside ? this.inside.car : -1, full: cars > 0 || inside });
+  }
+
   /** 描画の準備。focus: 影の中心、size: 影の範囲、speed: カメラの速さ (m/s) */
   prepare(focus, size, speed, budget = 6) {
-    const cam = this.camera.position, Q = QUALITY[this.quality];
-    for (const [t, v] of this.views) {
-      v.detail = Q.cars;
-      v.update(cam, this.time, { inside: this.inside?.train === t ? this.inside.car : -1, full: Q.cars > 0 || this.inside?.train === t });
-    }
+    const cam = this.camera.position;
+    for (const [t, v] of this.views) this._show(t, v);
     const a = this.tracks.update(cam, budget);
     const b = this.land.update(cam, budget, speed);
+    const c = this.scenery ? this.scenery.update(cam) : 0;
     this.sun.follow(focus, size);
-    return a || b > 2;
+    return a || b > 2 || c > 0;
   }
 
   render() {

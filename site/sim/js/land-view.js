@@ -1,6 +1,6 @@
 // 地面と草木の描画
 import * as THREE from "three";
-import { land, natural, noise } from "./ground.js";
+import { land, natural, noise, realTerrain } from "./ground.js";
 
 const N = 32; // 1 枚の格子の数
 const LEAF = 64; // いちばん細かい 1 枚の大きさ (m)
@@ -16,7 +16,12 @@ varying vec4 vMix;
 varying vec3 vWorld;
 uniform sampler2D tForest, tSoil;
 uniform vec4 uPortal[8];
-uniform vec2 uPortalY[8];
+uniform vec3 uPortalY[8]; // 高さ、坑内の半幅、手前が高架のとき床版の分だけ下まで抜く深さ
+#ifdef PHOTO
+uniform sampler2D tPhoto;
+uniform vec4 uPhoto; // 左上の x, z、1 / 大きさ、1 画素の大きさ (m)
+uniform vec4 uOpen;  // 隣に写真がない辺（西・東・北・南）
+#endif
 float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
   return mix(mix(h21(i), h21(i+vec2(1,0)), f.x), mix(h21(i+vec2(0,1)), h21(i+vec2(1,1)), f.x), f.y); }
@@ -52,11 +57,11 @@ const FRAG_COLOR = `
     vec2 d = vWorld.xz - uPortal[i].xy;
     float a = d.x * uPortal[i].z + d.y * uPortal[i].w, b = abs(-d.x * uPortal[i].w + d.y * uPortal[i].z);
     float up = vWorld.y - uPortalY[i].x;
-    if (a < -3.6 || a > 9.0 || b > 5.2 || up < -0.45 || up > 9.0) continue;
+    if (a < -3.6 || a > 9.0 || b > 5.2 || up < -0.45 - uPortalY[i].z || up > 9.0) continue;
     // 手前は本来の切土より上だけ、壁の厚みの中は全部、奥は坑内だけを抜く
-    if (a < 0.0 ? up > (b < 1.55 ? -0.3 : 0.25) + max(0.0, b - 2.95) * 0.85 : (a < 1.2 || b < uPortalY[i].y)) discard;
+    if (a < 0.0 ? up > (b < 1.55 ? -0.3 : 0.25) - uPortalY[i].z + max(0.0, b - 2.95) * 0.85 : (a < 1.2 || b < uPortalY[i].y)) discard;
   }
-  vec2 w = vWorld.xz;
+  vec2 w = mod(vWorld.xz, 8192.0); // 原点から遠くても模様が崩れないように
   float dist = length(vViewPosition);
   vec3 g1 = texture2D(map, w / 3.1).rgb, g2 = texture2D(map, w.yx / 23.0 + 0.37).rgb;
   float patchy = vn(w / 9.0) * 0.6 + vn(w / 41.0) * 0.4;
@@ -71,17 +76,114 @@ const FRAG_COLOR = `
   if (vMix.x > 0.01) col = mix(col, fieldColor(w, grass, map, bank), smoothstep(0.35, 0.65, vMix.x));
   float s = clamp(vMix.z + (g1.g - 0.35) * -0.9 * vMix.z, 0.0, 1.0);
   col = mix(col, soil, smoothstep(0.25, 0.8, s));
+  col = mix(col, vec3(0.30, 0.29, 0.275) * (0.8 + 0.4 * vn(w / 11.0)), clamp(-vMix.x, 0.0, 1.0) * (1.0 - s));
+  col = mix(col, vec3(0.045, 0.085, 0.095), clamp(vMix.w, 0.0, 1.0));
+#ifdef PHOTO
+  vec2 q = (vWorld.xz - uPhoto.xy) * uPhoto.z;
+  vec4 e4 = vec4(q.x, 1.0 - q.x, q.y, 1.0 - q.y) / (uPhoto.z * 90.0);
+  e4 = mix(vec4(1.0), smoothstep(0.0, 1.0, e4), uOpen);
+  vec3 ph = texture2D(tPhoto, vec2(q.x, 1.0 - q.y)).rgb;
+  ph = pow(max(ph - 0.012, 0.0), vec3(1.18)) * vec3(1.10, 1.03, 0.95); // 空気のかすみを抜く
+  // 近くでは、写真の画素より細かい濃淡を足す。木の下は林床にする
+  float close = 1.0 - smoothstep(uPhoto.w * 60.0, uPhoto.w * 420.0, dist);
+  float green = clamp((ph.g * 2.0 - ph.r - ph.b) * 14.0, 0.0, 1.0);
+  float lumG = dot(g1, vec3(0.3333)) * 3.4, lumS = dot(texture2D(tSoil, w / 2.7).rgb, vec3(0.3333)) * 3.2;
+  ph *= mix(1.0, mix(0.55 + 0.45 * lumS, 0.25 + 0.75 * lumG, green), close * 0.85);
+  ph = mix(ph, floorC * 0.8, vMix.y * (1.0 - smoothstep(60.0, 260.0, dist)) * 0.8);
+  float near = smoothstep(0.25, 0.8, s);
+  col = mix(col, vec3(dot(col, vec3(0.3333))) * vec3(1.06, 1.0, 0.92), 0.7); // 線路ぎわは砕石まじりの灰色の土
+  col = mix(col, mix(ph, col, near), min(min(e4.x, e4.y), min(e4.z, e4.w)));
+#endif
   diffuseColor.rgb = col;
 }
 `;
 
+/** 空中写真のタイル。見えている地面の分だけ読み、古いものから捨てる */
+class Photos {
+  constructor({ photo, base }, mat, uniforms) {
+    this.base = base;
+    this.mat = mat;
+    this.uniforms = uniforms;
+    this.levels = photo.map((L) => {
+      const set = new Set(L.tiles.map(([i, j]) => `${i}_${j}`));
+      return { size: L.size, map: new Map(L.tiles.map(([i, j]) => [`${i}_${j}`, { size: L.size, i, j, open: [[-1, 0], [1, 0], [0, -1], [0, 1]].map(([a, b]) => (set.has(`${i + a}_${j + b}`) ? 0 : 1)), mat: null, state: 0, used: 0 }])) };
+    }).sort((a, b) => a.size - b.size);
+    this.biggest = this.levels.at(-1);
+    this.max = 110;
+    this.frame = 0;
+    this.pending = 0;
+  }
+
+  /** 地面の 1 枚 n に貼る材質。細かい写真がまだなら粗いもの、写真がなければ null */
+  material(n) {
+    for (const L of this.levels) {
+      if (L.size < n.size) continue;
+      const t = L.map.get(`${Math.floor(n.x / L.size)}_${Math.floor(n.z / L.size)}`);
+      if (!t) continue;
+      t.used = this.frame;
+      if (!t.state) this._load(t);
+      if (t.state === 2) return t.mat;
+    }
+    return null;
+  }
+
+  /** n より小さい写真のタイルが n の中にあるか（大きな 1 枚のまま描かず、分けるべきか） */
+  inside(n) {
+    const s = this.biggest.size;
+    if (n.size <= s) return false;
+    if (n.photo === undefined) {
+      n.photo = false;
+      for (let i = n.x / s; i < (n.x + n.size) / s; i++) for (let j = n.z / s; j < (n.z + n.size) / s; j++) n.photo ||= this.biggest.map.has(`${i}_${j}`);
+    }
+    return n.photo;
+  }
+
+  _load(t) {
+    if (this.pending > 5) return;
+    t.state = 1;
+    this.pending++;
+    new THREE.TextureLoader().load(`${this.base}${t.size}/${t.i}_${t.j}.webp`, (tex) => {
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 8;
+      const m = this.mat.clone();
+      const u = { tPhoto: { value: tex }, uPhoto: { value: new THREE.Vector4(t.i * t.size, t.j * t.size, 1 / t.size, t.size / tex.image.width) }, uOpen: { value: new THREE.Vector4(...t.open) } };
+      m.defines = { ...m.defines, PHOTO: 1 };
+      m.onBeforeCompile = (s) => {
+        this.mat.onBeforeCompile(s);
+        Object.assign(s.uniforms, u);
+      };
+      m.customProgramCacheKey = () => "terrain-photo";
+      t.mat = m;
+      t.tex = tex;
+      t.state = 2;
+      this.pending--;
+    }, undefined, () => {
+      t.state = 3; // 読めない写真は、ないものとして扱う
+      this.pending--;
+    });
+  }
+
+  update() {
+    this.frame++;
+    if (this.frame % 90) return;
+    const on = this.levels.flatMap((L) => [...L.map.values()].filter((t) => t.state === 2)).sort((a, b) => a.used - b.used);
+    while (on.length > this.max && on[0].used < this.frame - 60) {
+      const t = on.shift();
+      t.mat.dispose();
+      t.tex.dispose();
+      t.mat = t.tex = null;
+      t.state = 0;
+    }
+  }
+}
+
 class Terrain {
-  constructor(scene, ground, tex) {
+  constructor(scene, ground, tex, real) {
     this.ground = ground;
     this.root = new THREE.Group();
     scene.add(this.root);
     this.nodes = new Map();
-    this.portals = { uPortal: { value: Array.from({ length: 8 }, () => new THREE.Vector4(1e7, 1e7, 1, 0)) }, uPortalY: { value: Array.from({ length: 8 }, () => new THREE.Vector2()) } };
+    this.portals = { uPortal: { value: Array.from({ length: 8 }, () => new THREE.Vector4(1e7, 1e7, 1, 0)) }, uPortalY: { value: Array.from({ length: 8 }, () => new THREE.Vector3()) } };
     const m = (this.mat = new THREE.MeshStandardMaterial({ map: tex.grass, normalMap: tex.normal, roughness: 0.95, metalness: 0 }));
     m.normalScale.set(0.7, 0.7);
     m.onBeforeCompile = (s) => {
@@ -92,6 +194,7 @@ class Terrain {
         vMapUv = wp.xz / 3.1; vNormalMapUv = wp.xz / 3.1;`);
       s.fragmentShader = FRAG_HEAD + s.fragmentShader.replace("#include <map_fragment>", FRAG_COLOR);
     };
+    this.photos = real ? new Photos(real, m, this.portals) : null;
     this.index = this._index();
     this.count = 0;
   }
@@ -121,14 +224,16 @@ class Terrain {
   _build(node) {
     const { x: X, z: Z, size } = node, c = size / N, M = N + 1;
     const W = N + 3, H = (this._h ||= new Float64Array(W * W)), G = this.ground;
-    const near = (this._n ||= new Float32Array(W * W)), work = (this._w ||= new Float32Array(W * W));
+    const near = (this._n ||= new Float32Array(W * W)), work = (this._w ||= new Float32Array(W * W)), soil = (this._s ||= new Float32Array(W * W)), roof = (this._r ||= new Float32Array(W * W));
     const o = {};
     let lo = Infinity, hi = -Infinity;
     for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
       const k = j * W + i;
       H[k] = G.height(X + (i - 1) * c, Z + (j - 1) * c, c > 2.5 ? c : 0, o);
       near[k] = o.near;
+      soil[k] = o.soil;
       work[k] = o.work;
+      roof[k] = o.roof;
     }
     const nv = M * M + this.ring.length;
     const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), mix = new Float32Array(nv * 4);
@@ -146,18 +251,22 @@ class Terrain {
       nor[v * 3 + 2] = nz * l;
       const q = land(X + i * c, Z + j * c), clear = Math.min(1, near[k] / 9);
       const cut = Math.min(1, Math.abs(work[k]) / 1.2);
-      mix[v * 4] = q.field * (near[k] < 1000 ? Math.min(1, Math.max(0, near[k] - 3) / 2) * (1 - cut) : 1);
+      const real = q.built !== undefined;
+      mix[v * 4] = q.built > 0.5 ? -q.built : q.field * (near[k] < 1000 ? Math.min(1, Math.max(0, near[k] - 3) / 2) * (1 - cut) : 1);
       mix[v * 4 + 1] = q.forest * clear * (1 - cut);
-      mix[v * 4 + 2] = near[k] < 1000 ? Math.max(0, 1 - near[k] / 1.6) * 0.9 + 0.1 * cut : Math.max(0, (1 - l) * 1.6 - 0.35);
-      mix[v * 4 + 3] = 1;
+      mix[v * 4 + 2] = soil[k] < 1000 ? Math.max(0, 1 - soil[k] / 1.6) * 0.9 + 0.1 * cut : real ? 0 : Math.max(0, (1 - l) * 1.6 - 0.35);
+      mix[v * 4 + 3] = q.water || 0;
     }
     const base = M * M, drop = c * 1.5 + 0.5;
     this.ring.forEach((r, k) => {
       const v = base + k;
       for (let a = 0; a < 3; a++) {
-        pos[v * 3 + a] = pos[r * 3 + a] - (a === 1 ? drop : 0);
+        pos[v * 3 + a] = pos[r * 3 + a];
         nor[v * 3 + a] = nor[r * 3 + a];
       }
+      // すき間を隠す垂れ幕。トンネルの中までは下ろさない
+      const top = roof[(Math.floor(r / M) + 1) * W + (r % M) + 1] - 0.8, h = pos[v * 3 + 1];
+      pos[v * 3 + 1] = Math.max(h - drop, Math.min(h, top));
       for (let a = 0; a < 4; a++) mix[v * 4 + a] = mix[r * 4 + a];
     });
     const g = new THREE.BufferGeometry();
@@ -210,7 +319,7 @@ class Terrain {
     const visit = (n) => {
       const d = dist(n);
       if (!n.mesh || n.stale) todo.push({ n, d: n.mesh ? d : d - n.size });
-      if (n.size > LEAF && d < n.size * 1.15 * scale) {
+      if (n.size > LEAF && (d < n.size * 1.15 * scale || (this.photos?.inside(n) && d < 7000))) {
         const s = n.size / 2;
         const kids = [this._node(s, n.i * 2, n.j * 2), this._node(s, n.i * 2 + 1, n.j * 2), this._node(s, n.i * 2, n.j * 2 + 1), this._node(s, n.i * 2 + 1, n.j * 2 + 1)];
         if (kids.every((q) => q.mesh)) {
@@ -219,8 +328,12 @@ class Terrain {
         }
         for (const q of kids) if (!q.mesh) todo.push({ n: q, d: dist(q) });
       }
-      if (n.mesh) n.mesh.visible = true;
+      if (n.mesh) {
+        n.mesh.visible = true;
+        if (this.photos) n.mesh.material = this.photos.material(n) || this.mat;
+      }
     };
+    this.photos?.update();
     const ci = Math.floor(cam.x / ROOT), cj = Math.floor(cam.z / ROOT);
     for (let j = cj - 2; j <= cj + 2; j++) for (let i = ci - 2; i <= ci + 2; i++) visit(this._node(ROOT, i, j));
     todo.sort((a, b) => a.d - b.d);
@@ -246,9 +359,9 @@ class Terrain {
       const p = ps[i];
       if (p) this.portals.uPortal.value[i].set(p.x, p.z, Math.cos(p.th), Math.sin(p.th));
       else this.portals.uPortal.value[i].set(1e7, 1e7, 1, 0);
-      if (p) this.portals.uPortalY.value[i].set(p.y, p.half);
+      if (p) this.portals.uPortalY.value[i].set(p.y, p.half, p.floor);
     }
-    return todo.length;
+    return todo.length + (this.photos?.pending || 0) * 2;
   }
 }
 
@@ -441,12 +554,13 @@ class Trees {
     else if (built || Math.hypot(cam.x - this.lastG.x, cam.z - this.lastG.z) > 5) {
       this.lastG.copy(cam);
       let n = 0;
-      const S = 0.95, r = 34, o = {};
+      const S = 0.95, r = 34, o = {}, real = realTerrain();
       const low = cam.y - this.ground.height(cam.x, cam.z) < 40;
       for (let j = Math.floor((cam.z - r) / S); low && j * S < cam.z + r; j++) for (let i = Math.floor((cam.x - r) / S); i * S < cam.x + r; i++) {
         const x = (i + hash(i, j, 11)) * S, z = (j + hash(i, j, 12)) * S;
         if ((x - cam.x) ** 2 + (z - cam.z) ** 2 > r * r || n >= 6000) continue;
         const h = hash(i, j, 13);
+        if (real && land(x, z).built > 0.2) continue;
         if (h > 0.4 + 0.55 * noise(x / 6, z / 6)) continue;
         const y = this.ground.height(x, z, 0, o);
         if (o.near < 0.5 || (o.near >= 1000 && land(x, z).field > 0.4)) continue;
@@ -464,8 +578,9 @@ class Trees {
 }
 
 export class LandView {
-  constructor(scene, ground, { textures, trees, grass }) {
-    this.terrain = new Terrain(scene, ground, textures);
+  /** real: 実在の路線の写真 {photo, base}（架空の路線では null） */
+  constructor(scene, ground, { textures, trees, grass, real = null }) {
+    this.terrain = new Terrain(scene, ground, textures, real);
     this.trees = new Trees(scene, ground, trees, grass);
   }
 

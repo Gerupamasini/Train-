@@ -1,9 +1,11 @@
-"""E4 系「Max」8 両編成を、開いている Blender ファイルに組み立てる。
+"""E4 系「Max」8 両編成と 16 両編成を、開いている Blender ファイルに組み立てる。
 
-  python3 blender/e4/build.py [yamabuki|toki]      書き出さずに確かめる
+  python3 blender/e4/build.py [yamabuki|toki] [16]      書き出さずに確かめる
 
-編成の中心が原点、+X が新潟方。1 両ごとに空オブジェクト Car<号車>_<形式> があり、その下に部品が付く。
-妻面・台車・座席・室内・先頭部は、同じ形のものがメッシュを共有する。
++X が新潟方。8 両編成は編成の中心、16 両編成は 2 本の編成の連結面が原点。
+1 両ごとに空オブジェクト Car<号車>_<形式> があり、その下に部品が付く。
+妻面・台車・座席・室内・先頭部は、同じ形のものがメッシュを共有する。2 本目の編成（9〜16 号車）も、
+車両番号と号車の表示のほかは 1 本目と同じメッシュを使う。
 """
 import copy
 import math
@@ -22,9 +24,11 @@ from mathutils import Matrix        # noqa: E402
 
 import body                         # noqa: E402
 import bogies                       # noqa: E402
+import coupler                      # noqa: E402
 import details                      # noqa: E402
 import interior                     # noqa: E402
 import materials                    # noqa: E402
+import motion                       # noqa: E402
 import roofgear                     # noqa: E402
 import seats                        # noqa: E402
 import spec as S                    # noqa: E402
@@ -73,19 +77,29 @@ def car_soups(no, shell, k=1.0):
 
 
 class Train:
-    """組み立て中の編成"""
+    """組み立て中の編成。cars は {号車: 空オブジェクト}。2 本つなぐときは、同じ部品を 9〜16 号車にも置く"""
 
-    def __init__(self, variant, coll, name):
-        self.coll, self.variant = coll, variant
-        self.root = bpy.data.objects.new(name, None)
-        coll.objects.link(self.root)
-        self.cars, self.meshes = {}, {}
-        for no, x in centres().items():
-            e = bpy.data.objects.new(f"Car{no}_{S.CARS[no]['form'].replace('-', '_')}", None)
-            coll.objects.link(e)
-            e.parent = self.root
-            e.matrix_local = Matrix.Translation((x, 0, 0)) @ (TURN if no == 1 else Matrix.Identity(4))
-            self.cars[no] = e
+    def __init__(self, variant, coll, name, sets=1):
+        self.coll, self.variant, self.sets = coll, variant, sets
+        self.root = self.empty(name, None)
+        self.cars, self.meshes, self.units = {}, {}, []
+        half = sum(S.CARS[n].get("head") and 25.70 or 25.00 for n in S.CARS) / 2 - S.COUPLE_FACE
+        for u in range(sets):
+            up = self.root
+            if sets > 1:                                     # 連結面が原点
+                self.last = Matrix.Translation((half * (2 * u - 1), 0, 0))
+                up = self.empty(f"Unit{u + 1}", self.root, self.last)
+            self.units.append(up)
+            for no, x in centres().items():
+                self.cars[no + 8 * u] = self.empty(f"Car{no + 8 * u}_{S.CARS[no]['form'].replace('-', '_')}", up,
+                                                   Matrix.Translation((x, 0, 0)) @ (TURN if no == 1 else Matrix.Identity(4)))
+
+    def empty(self, name, parent, matrix=None):
+        e = bpy.data.objects.new(name, None)
+        self.coll.objects.link(e)
+        e.parent = parent
+        e.matrix_local = matrix or Matrix.Identity(4)
+        return e
 
     def mesh(self, key, make, M):
         """メッシュを作って覚えておく。make は Soup か オブジェクトを返す"""
@@ -99,11 +113,40 @@ class Train:
         return self.meshes[key]
 
     def put(self, no, name, mesh, matrix=None):
-        o = bpy.data.objects.new(f"Car{no}_{name}", mesh)
-        self.coll.objects.link(o)
-        o.parent = self.cars[no]
-        o.matrix_local = matrix or Matrix.Identity(4)
-        return o
+        """no 号車（と no + 8 号車）に部品を置く。mesh は、編成ごとに違うものを返す関数でもよい"""
+        for u in range(self.sets):
+            o = bpy.data.objects.new(f"Car{no + 8 * u}_{name}", mesh(u) if callable(mesh) else mesh)
+            self.coll.objects.link(o)
+            o.parent = self.cars[no + 8 * u]
+            o.matrix_local = matrix or Matrix.Identity(4)
+
+    def marks(self, no, sh, glass, M):
+        """編成ごとに違うもの: 標記と、号車の表示"""
+        form = S.CAR["form"].replace("-", "_")
+        led = lambda u: textures.led_shift(glass.pick(lambda m: m == "led"), no, no + 8 * u)
+        self.put(no, "Decals", lambda u: self.mesh(f"Decals_{form}" + "_2" * u, lambda: details.decals(sh, self.variant, bool(u)), M))
+        self.put(no, "Led", lambda u: self.mesh(f"Led_{no + 8 * u}", lambda: led(u), M))
+
+    def nose(self, no, b, M, lite=False):
+        """動く部品: 連結器カバー（左右）と連結器"""
+        left = lambda: coupler.cover(b)
+        self.put(no, "CoverL", self.mesh("CoverL", left, M), coupler.cover_matrix(0))
+        self.put(no, "CoverR", self.mesh("CoverR", lambda: left().mirrored(), M), coupler.cover_matrix(0, True))
+        self.put(no, "Coupler", self.mesh("Coupler", lambda: coupler.coupler(lite), M), coupler.coupler_matrix(0))
+
+    def animate(self):
+        """動きを付け、静止しているときの姿にする（16 両編成は連結した姿）"""
+        part = lambda no: {n: self.coll.objects[f"Car{no}_{n}"] for n in ("CoverL", "CoverR", "Coupler")}
+        ends = (1, 8) if self.sets == 1 else (1, 16)
+        S.use(8)                                             # 先頭部の寸法で置く
+        for no in ends:
+            motion.heads(part(no), "Couplers", motion.REACH[1])
+            motion.pose(part(no), False)
+        if self.sets > 1:
+            for no in (8, 9):
+                motion.heads(part(no), "Couple", motion.CLOSE[1])
+                motion.pose(part(no), True)
+            motion.approach_unit(self.units[1], "Couple", self.last)
 
 
 def end_cut(e):
@@ -123,18 +166,18 @@ def jumpers(t, M):
         t.put(no, "Jumper", t.mesh("Jumper", roofgear.jumper, M), Matrix.Translation((-S.LENGTH / 2, 0, 0)))
 
 
-def start(variant, name, reuse):
-    """空の場面に、曲面・材質・8 両の親を用意する"""
+def start(variant, name, reuse, sets):
+    """空の場面に、曲面・材質・車両の親を用意する"""
     bl.reset_scene()
     sh = shells()
     M = materials.build(variant, textures.build(variant, sh, TEX, reuse))
     coll = bl.collection("E4")
-    return Train(variant, coll, name), M, sh, coll
+    return Train(variant, coll, name, sets), M, sh, coll
 
 
-def build(variant="toki", reuse=False):
-    """(編成, 材質, 曲面 {号車: Shell})"""
-    t, M, sh, coll = start(variant, "E4_Max_8cars", reuse)
+def build(variant="toki", reuse=False, sets=1):
+    """(編成, 材質, 曲面 {号車: Shell})。sets = つなぐ編成の数（1 = 8 両、2 = 16 両）"""
+    t, M, sh, coll = start(variant, f"E4_Max_{8 * sets}cars", reuse, sets)
     cut = lambda s: s.cut_x(S.X_TIP - S.CUT)
     gear = {}
     S.use(8)
@@ -148,13 +191,18 @@ def build(variant="toki", reuse=False):
         q, bs = car_soups(no, sh[no])
         q["skin"].merge(q.pop("fit"))
         form = S.CAR["form"].replace("-", "_")
+        t.marks(no, sh[no], q["glass"], M)
+        q["glass"] = q["glass"].pick(lambda m: m != "led")
+        if S.HEAD:
+            half = coupler.mouth(bs[0]) if "NoseBody" not in t.meshes else Soup()
+            q["skin"].merge(half).merge(half.mirrored())
+            t.nose(no, bs[0], M)
         for key, name in (("skin", "Body"), ("glass", "Glass")):
             rest = q[key]
             if S.HEAD:                                      # 先頭部は 2 両で共通
                 front, rest = cut(rest)
                 t.put(no, "Nose" + name, t.mesh("Nose" + name, lambda: front, M))
             t.put(no, name, t.mesh(f"{name}_{form}", lambda: rest, M))
-        t.put(no, "Decals", t.mesh(f"Decals_{form}", lambda: details.decals(sh[no], variant), M))
         for f, e, sg in S.ENDS:
             m = end_matrix(f, sg)
             end = "N" if sg < 0 else "T"
@@ -178,14 +226,16 @@ def build(variant="toki", reuse=False):
             m = t.mesh(f"Seats_{kind}_{nl}{nr}_{int(z * 100)}", lambda: seats.row(kind, nl, nr, interior.seat_yw(sh[no], z))[0], M)
             fl = {S.Z_FLOOR_UP: "Up", S.Z_FLOOR_LOW: "Low"}.get(z, "Flat")
             t.put(no, f"Seats{fl}_{i + 1:02d}", m, Matrix.Translation((S.X_TIP - d, 0, z)) @ (TURN if no == 1 else Matrix.Identity(4)))
-        for o in bogies.place(bogie, coll, f"Car{no}"):
-            if o.parent is None:
-                m = o.matrix_world.copy()
-                o.parent = t.cars[no]
-                o.matrix_local = m
+        for car in range(no, 8 * sets + 1, 8):
+            for o in bogies.place(bogie, coll, f"Car{car}"):
+                if o.parent is None:
+                    m = o.matrix_world.copy()
+                    o.parent = t.cars[car]
+                    o.matrix_local = m
     for no, name, key, m in gear["rooms"]:
         t.put(no, name, t.meshes[key], m)
     jumpers(t, M)
+    t.animate()
     bpy.context.view_layer.update()
     return t, M, sh
 
@@ -193,9 +243,9 @@ def build(variant="toki", reuse=False):
 DARK = {"glass_side": "glass_dark", "glass_cab": "glass_dark"}
 
 
-def build_light(variant="toki", reuse=False):
+def build_light(variant="toki", reuse=False, sets=1):
     """外装だけの軽量版 (LOD1)。車体は粗い格子で作り直し、部品は三角形を減らして共有する。窓は黒いガラス"""
-    t, M, sh, coll = start(variant, "E4_Max_8cars_LOD1", reuse)
+    t, M, sh, coll = start(variant, f"E4_Max_{8 * sets}cars_LOD1", reuse, sets)
 
     def thin(o, ratio, keep=True):
         m = o.modifiers.new("dec", "DECIMATE")
@@ -216,16 +266,19 @@ def build_light(variant="toki", reuse=False):
         gear[hollow] = t.mesh("EndGear" + ("_" + hollow if hollow else ""), lambda: light_gear(hollow), M)
     bogie = bogies.templates(coll, M)
     for no in (8, 1, 7, 2, 3, 4, 5, 6):
-        q, _bs = car_soups(no, sh[no], 2.0)
+        q, bs = car_soups(no, sh[no], 2.0)
         q["glass"].M = [np.array([DARK.get(m, m) for m in a], object) for a in q["glass"].M]
         form = S.CAR["form"].replace("-", "_")
         t.put(no, "Fittings", t.mesh(f"Fittings_{form}", lambda: thin(q["fit"].to_object("f", coll, M), .20), M))
-        rest = q["skin"].merge(q["glass"])
+        t.marks(no, sh[no], q["glass"], M)
+        rest = q["skin"].merge(q["glass"].pick(lambda m: m != "led"))
         if S.HEAD:
+            half = coupler.mouth(bs[0]) if "NoseBody" not in t.meshes else Soup()
+            rest.merge(half).merge(half.mirrored())
+            t.nose(no, bs[0], M, True)
             front, rest = rest.cut_x(S.X_TIP - S.CUT)
             t.put(no, "NoseBody", t.mesh("NoseBody", lambda: front, M))
         t.put(no, "Body", t.mesh(f"Body_{form}", lambda: rest, M))
-        t.put(no, "Decals", t.mesh(f"Decals_{form}", lambda: details.decals(sh[no], variant), M))
         for f, e, sg in S.ENDS:
             t.put(no, "EndGear" + ("N" if sg < 0 else "T"), gear[end_cut(e)], end_matrix(f, sg))
             if e.get("panta"):
@@ -247,6 +300,7 @@ def build_light(variant="toki", reuse=False):
         for i, d in enumerate(S.BOGIE_D):
             t.put(no, f"Bogie{i + 1}", t.mesh("Bogie_" + kind, one_bogie, M), parts.at((S.X_TIP - d, 0, 0), 180 * i))
     jumpers(t, M)
+    t.animate()
     bpy.context.view_layer.update()
     return t, M, sh
 
@@ -278,7 +332,7 @@ if __name__ == "__main__":
     import time
     t0 = time.time()
     v = next((a for a in sys.argv[1:] if a in S.VARIANTS), "toki")
-    t_, _m, _s = build(v)
+    t_, _m, _s = build(v, sets=2 if "16" in sys.argv else 1)
     objs_ = list(t_.root.children_recursive)
     lo_, hi_ = bounds(objs_)
     print("[e4]", v, len(objs_), "objects, triangles / draws", stats(objs_), "bounds", np.round(lo_, 3), np.round(hi_, 3), f"{time.time() - t0:.0f} s")

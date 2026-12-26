@@ -83,7 +83,7 @@ async function dissect(gltf, nodes) {
     if (name) {
       root = null;
       gltf.scene.traverse((o) => {
-        if (!root && !o.isMesh && (o.userData.name || o.name).startsWith(`${name}_`) && /^Car\d_E\d/.test(o.userData.name || o.name)) root = o;
+        if (!root && !o.isMesh && (o.userData.name || o.name).startsWith(`${name}_`) && /^Car\d+_E\d/.test(o.userData.name || o.name)) root = o;
       });
       if (!root) throw new Error(`車両 ${name} が見つかりません`);
     }
@@ -124,13 +124,13 @@ async function dissect(gltf, nodes) {
 
 const cache = new Map();
 
-/** 1 種類の車両（形式 + 塗装 + 詳細度）を読む */
-export function loadCars(url, def, onProgress) {
+/** 1 種類の車両（形式 + 塗装 + 両数 + 詳細度）を読む */
+export function loadCars(url, def, units, onProgress) {
   if (cache.has(url)) return cache.get(url);
-  const nodes = [...new Set(def.consist(def.defaultUnits).cars.map((c) => c.node))];
+  const nodes = [...new Set(def.consist(units).cars.map((c) => c.node))];
   const p = loadGLTF(url, onProgress).then(async (gltf) => {
     const cars = await dissect(gltf, nodes);
-    const spec = def.consist(def.defaultUnits).cars;
+    const spec = def.consist(units).cars;
     for (const [name, car] of cars) {
       const b = spec.find((c) => c.node === name).b;
       for (const k of [1, -1]) {
@@ -217,12 +217,13 @@ function meshes(draws, parent, lampList) {
 
 /** 列車 1 本の表示 */
 export class TrainView {
-  constructor(scene, train, urls) {
+  constructor(scene, train, urls, units = train.units) {
     this.train = train;
+    this.units = units;
     this.urls = urls; // {full, lite}
     this.root = new THREE.Group();
     scene.add(this.root);
-    this.cars = train.cars.map((c) => ({ c, lods: [null, null], shown: -1, matrix: new THREE.Matrix4(), pos: new THREE.Vector3() }));
+    this.cars = train.def.consist(units).cars.map((c) => ({ c, lods: [null, null], shown: -1, matrix: new THREE.Matrix4(), pos: new THREE.Vector3() }));
     this.models = [null, null];
     this.detail = 60; // この距離より近い車両を詳細版にする
     this.ready = this._load(1);
@@ -230,7 +231,7 @@ export class TrainView {
   }
 
   _load(i, onProgress) {
-    return loadCars(i ? this.urls.lite : this.urls.full, this.train.def, onProgress).then((m) => {
+    return loadCars(i ? this.urls.lite : this.urls.full, this.train.def, this.units, onProgress).then((m) => {
       this.models[i] = m;
     });
   }
@@ -239,14 +240,6 @@ export class TrainView {
   loadFull() {
     this.want0 = true;
     return this._load(0);
-  }
-
-  /** 前の表示と入れ替えるとき、車両の位置を引き継ぐ（車内のカメラが飛ばないように） */
-  placeLike(old) {
-    this.cars.forEach((c, n) => {
-      c.matrix.copy(old.cars[n].matrix);
-      c.pos.copy(old.cars[n].pos);
-    });
   }
 
   _make(car, i) {
@@ -275,12 +268,9 @@ export class TrainView {
     return g;
   }
 
-  /** cam: カメラの位置。inside: 車内から見ている車両の番号（-1 なら外から） */
-  update(cam, time, { inside = -1, full = true } = {}) {
-    const t = this.train;
-    const heading = t.heading;
-    const v = t.v;
-    let best = Infinity;
+  /** 各車両の位置と向きを、列車のいまの位置に合わせる。車内からの視点は、この後で決める */
+  place(time) {
+    const t = this.train, v = t.v;
     this.cars.forEach((car, n) => {
       const { c } = car;
       pose(t, t.u + c.c + c.sgn * c.b[0], A, X, UP);
@@ -294,6 +284,17 @@ export class TrainView {
       car.pos.y += 0.004 * sway * noise(w * 1.7, n);
       UP.addScaledVector(Z.crossVectors(X, UP), 0.0035 * sway * noise(w, n + 9.5)).normalize();
       basis(car.matrix, X, UP, car.pos);
+    });
+  }
+
+  /** cam: カメラの位置。inside: 車内から見ている車両の番号（-1 なら外から） */
+  update(cam, time, { inside = -1, full = true } = {}) {
+    const t = this.train;
+    const heading = t.heading;
+    let best = Infinity;
+    this.place(time);
+    this.cars.forEach((car, n) => {
+      const { c } = car;
       const d = Math.max(0, car.pos.distanceTo(cam) - 12);
       best = Math.min(best, d);
       let want = (n === inside || d < this.detail) && full && this.models[0] ? 0 : 1;
