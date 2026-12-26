@@ -123,7 +123,7 @@ export class Cameras {
         eye = def.eyeRear || def.eye;
         yaw = Math.PI;
       }
-      world.inside = { train: t, car };
+      world.inside = { train: t, car, seat };
       world.views.get(t).place(world.time);
       const m = world.views.get(t).matrixOf(car);
       cam.position.set(...eye).applyMatrix4(m);

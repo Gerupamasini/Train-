@@ -54,15 +54,22 @@
       <p class="stage-error" id="stage-error" role="alert" hidden></p>
 
       <div class="stage-tools">
-        <div class="motion" id="motion" role="group" aria-label="動かす" hidden>
-          <span class="motion-label">動かす</span>
-          <span class="views" id="motion-list"></span>
-          <input type="range" id="motion-at" min="0" max="1" step="0.002" value="0" aria-label="動きの途中で止める" disabled>
+        <div class="controls">
+          <div class="motion" id="motion" role="group" aria-label="動かす" hidden>
+            <span class="motion-label">動かす</span>
+            <span class="views" id="motion-list"></span>
+            <input type="range" id="motion-at" min="0" max="1" step="0.002" value="0" aria-label="動きの途中で止める" disabled>
+          </div>
+          <div class="motion" id="lights" role="group" aria-label="灯の点け方" hidden>
+            <span class="motion-label">灯</span>
+            <span class="views" id="lights-list"></span>
+          </div>
         </div>
         <div class="views" id="views" role="group" aria-label="視点"></div>
         <div class="toggles">
           <button type="button" class="chip" id="btn-rotate" aria-pressed="false">自動回転</button>
           <button type="button" class="chip" id="btn-sky" aria-pressed="false">背景: 空</button>
+          <button type="button" class="chip" id="btn-night" aria-pressed="false">夜</button>
           <button type="button" class="chip" id="btn-fullscreen">全画面</button>
         </div>
       </div>

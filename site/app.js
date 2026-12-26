@@ -12,6 +12,8 @@ const state = {
   variant: null, // model.variants の 1 件
   lite: false,
   sky: false,
+  night: false,
+  light: null, // 灯の点け方（カタログの lights の variant）
   view: 0,
   keepCamera: null, // 塗装・品質の切り替えで視点を保つ
   dims: null, // 読み込んだモデルの外形
@@ -114,6 +116,7 @@ function renderViews() {
 // カタログの actions: { clip, open, close, rest, view }
 //   clip = アニメーションの名前、open / close = 終わりへ / 始めへ動かすボタンの名前、
 //   rest = 動かす前の姿（0 = 始め、1 = 終わり）、view = 動かすときの視点の名前
+//   lights = {open, close}: 動かしている間の灯の点け方（終わりへ / 始めへ動かすとき）
 
 function resetMotion() {
   if (state.motion) cancelAnimationFrame(state.motion.raf);
@@ -161,6 +164,7 @@ function seekMotion(m, t) {
   viewer.currentTime = Math.min(m.t, m.end - 1e-3);
   $("motion-at").disabled = false;
   $("motion-at").value = m.t / m.end;
+  applyLights();
 }
 
 async function toggleMotion(a) {
@@ -187,10 +191,102 @@ $("motion-at").addEventListener("input", (e) => {
   if (!m) return;
   cancelAnimationFrame(m.raf);
   const x = Number(e.target.value);
-  seekMotion(m, x * m.end);
   m.to = x > 0.5 ? 1 : 0;
+  seekMotion(m, x * m.end);
   labelMotion(m.action, m.to);
 });
+
+// ---- 灯（GLB の材質の切り替え KHR_materials_variants） ----
+// カタログの lights: [{ variant, name, off }]
+//   variant = GLB の切り替えの名前、name = ボタンの名前、off = 消灯（動かしている間も灯を点けない）
+// 灯の位置と色は、GLB の目印から tools/build_site.py が variants[].lamps に書き出す。
+
+const glows = []; // 光のにじみ {spot, node, slot}
+
+/** 読み込んだモデルにある点け方のボタンを並べる */
+function renderLights() {
+  const has = viewer.availableVariants || [];
+  const list = (setting("lights") || []).filter((l) => has.includes(l.variant));
+  $("lights").hidden = !list.length;
+  $("lights-list").replaceChildren(
+    ...list.map((l) => el("button", { type: "button", class: "chip", "data-light": l.variant, onclick: () => ((state.light = l.variant), applyLights()) }, l.name)),
+  );
+  if (!list.some((l) => l.variant === state.light)) state.light = list.length ? list[0].variant : null;
+
+  for (const g of glows.splice(0)) g.node.remove();
+  const lamps = list.length && state.variant.lamps;
+  if (lamps) {
+    lamps.spots.forEach((spot, i) => {
+      const slot = `hotspot-lamp-${i}`, [r, g, b] = spot.color, red = r > 3 * g;
+      const node = el("div", { slot, class: "glow", "data-position": spot.at.join(" "), "data-normal": spot.dir.join(" ") }, el("i", { class: red ? "red" : "" }));
+      node.style.setProperty("--c", `${r} ${g} ${b}`);
+      viewer.append(node);
+      glows.push({ spot, node, slot, red, move: lamps.moves[spot.move] });
+    });
+  }
+  applyLights();
+}
+
+/** 動かしている部品の途中では、その動きに合った点け方にする（連結の前と後など） */
+function currentLight() {
+  const m = state.motion, during = m && m.t !== null && m.action.lights;
+  const off = (setting("lights") || []).some((l) => l.variant === state.light && l.off);
+  if (!during || off || Math.abs(m.t / m.end - (m.action.rest || 0)) < 1e-3) return state.light;
+  return m.to ? during.open : during.close;
+}
+
+function applyLights() {
+  if (!state.light) return;
+  const now = currentLight();
+  if (viewer.variantName !== now) viewer.variantName = now;
+  for (const b of document.querySelectorAll("#lights .chip")) b.setAttribute("aria-pressed", String(b.dataset.light === state.light));
+  const m = state.motion;
+  for (const g of glows) {
+    g.lit = g.spot.on.includes(now);
+    if (!g.move) continue;
+    // 灯の載った車両が動いている間は、にじみもいっしょに動かす
+    const keys = m && m.t !== null && m.action.clip === g.move.clip ? g.move.keys : null;
+    const at = [0, 1, 2].map((i) => g.spot.at[i] + (keys ? between(keys, m.t, i + 1) : 0));
+    if (g.at && at.every((v, i) => Math.abs(v - g.at[i]) < 1e-4)) continue;
+    g.at = at;
+    viewer.updateHotspot({ name: g.slot, position: at.map((v) => `${v}m`).join(" ") });
+  }
+  drawGlows();
+}
+
+function between(keys, t, i) {
+  const k = keys.findIndex((q) => q[0] >= t);
+  if (k <= 0) return keys[k < 0 ? keys.length - 1 : 0][i];
+  const [a, b] = [keys[k - 1], keys[k]];
+  return a[i] + ((b[i] - a[i]) * (t - a[0])) / (b[0] - a[0]);
+}
+
+/** にじみの大きさと濃さを、カメラとの距離と、光の向きとの角度から決める */
+function drawGlows() {
+  if (!glows.length) return;
+  const o = viewer.getCameraOrbit(), c = viewer.getCameraTarget();
+  const th = o.theta - viewer.turntableRotation; // 自動回転ではモデルのほうが回る
+  const eye = [c.x + o.radius * Math.sin(o.phi) * Math.sin(th), c.y + o.radius * Math.cos(o.phi), c.z + o.radius * Math.sin(o.phi) * Math.cos(th)];
+  const scale = viewer.clientHeight / 2 / Math.tan((viewer.getFieldOfView() * Math.PI) / 360); // 1 m 先の 1 m の画素数
+  for (const g of glows) {
+    let k = 0, px = 0;
+    if (g.lit) {
+      const v = eye.map((e, i) => e - (g.at || g.spot.at)[i]), d = Math.hypot(...v);
+      const cos = Math.max(0, v.reduce((s, x, i) => s + x * g.spot.dir[i], 0) / d);
+      const near = Math.min(1, Math.max(0, (d - 1) / 11)); // 近くでは弱めて、灯の中が見えるようにする
+      k = (g.red ? 0.8 * cos ** 1.5 : cos ** 2) * (0.35 + 0.65 * near);
+      const r = g.red ? 0.24 : 6.5 * g.spot.r;
+      px = Math.max((scale * r * (state.night ? 1.6 : 1)) / d, g.red ? 4 : 7);
+    }
+    const s = g.node.firstChild.style;
+    g.node.hidden = k < 0.02;
+    s.opacity = k.toFixed(3);
+    s.width = s.height = `${(2 * px).toFixed(1)}px`;
+  }
+}
+
+viewer.addEventListener("camera-change", drawGlows);
+new ResizeObserver(drawGlows).observe(viewer);
 
 function renderVariantState() {
   const v = state.variant;
@@ -262,6 +358,7 @@ function selectModel(id, variantKey) {
     state.view = 0;
     state.dims = null;
     renderModelPanel();
+    state.light = null;
     setExposure(m.exposure || 1);
     renderViews();
   } else if (state.variant.layout !== layout) {
@@ -330,6 +427,9 @@ function load() {
 
   resetMotion();
   viewer.animationName = null;
+  viewer.variantName = null;
+  $("lights").hidden = true;
+  for (const g of glows.splice(0)) g.node.remove();
   $("loading-fill").style.width = "0%";
   $("loading-text").textContent = `読み込み中… ${mb(file.bytes)}`;
   $("loading").hidden = false;
@@ -361,6 +461,7 @@ viewer.addEventListener("load", () => {
   state.dims = dims;
   renderFacts();
   renderMotion();
+  renderLights();
 });
 
 viewer.addEventListener("error", () => {
@@ -382,11 +483,31 @@ viewer.addEventListener("camera-change", (e) => {
 function setRotate(on) {
   viewer.autoRotate = on;
   $("btn-rotate").setAttribute("aria-pressed", String(on));
+  // 自動回転ではカメラが動かないので、にじみは自分で描き直す
+  const spin = () => {
+    if (!viewer.autoRotate) return;
+    drawGlows();
+    requestAnimationFrame(spin);
+  };
+  if (on) spin();
 }
 
 function setExposure(x) {
-  viewer.exposure = x;
   $("exposure").value = x;
+  applyExposure();
+}
+
+/** 夜は、まわりの光だけが弱くなったように見せる（灯は明るいので、暗くしても光って見える） */
+function applyExposure() {
+  viewer.exposure = Number($("exposure").value) * (state.night ? 0.12 : 1);
+}
+
+function setNight(on) {
+  state.night = on;
+  document.querySelector(".stage").classList.toggle("night", on);
+  $("btn-night").setAttribute("aria-pressed", String(on));
+  applyExposure();
+  drawGlows();
 }
 
 function setSky(on) {
@@ -399,6 +520,7 @@ function setSky(on) {
 
 $("btn-rotate").addEventListener("click", () => setRotate(!viewer.autoRotate));
 $("btn-sky").addEventListener("click", () => setSky(!state.sky));
+$("btn-night").addEventListener("click", () => setNight(!state.night));
 $("btn-fullscreen").addEventListener("click", () => {
   const stage = document.querySelector(".stage");
   if (document.fullscreenElement) document.exitFullscreen();
@@ -408,7 +530,7 @@ if (!document.fullscreenEnabled) $("btn-fullscreen").hidden = true;
 
 $("q-full").addEventListener("click", () => setLite(false));
 $("q-lite").addEventListener("click", () => setLite(true));
-$("exposure").addEventListener("input", (e) => (viewer.exposure = Number(e.target.value)));
+$("exposure").addEventListener("input", applyExposure);
 
 window.addEventListener("hashchange", () => {
   const h = readHash();

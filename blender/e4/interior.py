@@ -448,7 +448,7 @@ def cab(sh, s):
         q = np.array([c + pa[1] * a * (hw - .018) + pa[2] * b * .078 for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
         s.polygon(q, pn, None, "screen")
     for i in range(9):
-        disc(s, pt(yd - .84 - .04 * (i % 5), .35 + .25 * (i // 5)), pn, .010, ("lever", "tail", "seat_arm")[i % 3], 10, .008)
+        disc(s, pt(yd - .84 - .04 * (i % 5), .35 + .25 * (i // 5)), pn, .010, ("lever", "led_red", "seat_arm")[i % 3], 10, .008)
     # マスコン（左）とブレーキ（右）、時計、電話
     for y, dd in ((yd + .25, 4.851), (yd - .27, 4.851)):
         lathe(s, (X(dd), y, 2.385), UP, [(.032, 0), (.030, .02), (.013, .03), (.013, .10)], "lever", 16)

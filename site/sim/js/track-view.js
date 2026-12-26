@@ -14,6 +14,8 @@ const FINE = 14; // 締結装置まで描く区間の数の上限（駅のよう
 
 export class TrackView {
   constructor(scene, kits, ground) {
+    this.scene = scene;
+    this.dim = new Map(); // トンネルの中の材質
     this.kits = kits; // {narrow, standard, slab, turnout, viaduct, catenary, station, tunnel, misc}
     this.ground = ground;
     this.root = new THREE.Group();
@@ -104,6 +106,23 @@ export class TrackView {
     return todo.length > 1;
   }
 
+  /** トンネルの中の材質: 日光が届かず（影の計算の範囲の外でも）、まわりの光も弱い */
+  _inside(mat) {
+    if (!mat.isMeshStandardMaterial) return mat;
+    let m = this.dim.get(mat);
+    if (!m) {
+      m = mat.clone();
+      m.envMap = this.scene.environment;
+      m.envMapIntensity = 0.28;
+      m.onBeforeCompile = (s) => {
+        s.fragmentShader = s.fragmentShader.replace("#include <lights_fragment_begin>", THREE.ShaderChunk.lights_fragment_begin.replace("( NUM_DIR_LIGHTS > 0 )", "( 0 > 1 )"));
+      };
+      m.customProgramCacheKey = () => "tunnel";
+      this.dim.set(mat, m);
+    }
+    return m;
+  }
+
   _show(p, i) {
     p.shown = i;
     p.lods.forEach((g, k) => g && (g.visible = k === i));
@@ -124,6 +143,7 @@ export class TrackView {
       if (lod === 0) this._signs(b, p, extra);
     }
     const g = b.finish({ cast: lod < 2, receive: lod < 2 });
+    if (p.edge && [p.s0 + 1, (p.s0 + p.s1) / 2, p.s1 - 1].every((s) => inTunnel(structureAt(p.edge, s).type))) g.traverse((m) => m.isMesh && (m.material = this._inside(m.material)));
     for (const x of extra) {
       x.matrixAutoUpdate = false;
       x.updateMatrix();

@@ -20,10 +20,10 @@ import motion       # noqa: E402
 import scene        # noqa: E402
 import spec as S    # noqa: E402
 
-EXPOSURE = {"saloon": 1.0, "saloon_low": 0.5, "saloon_up": 0.4, "saloon_up3": 0.4, "saloon_flat": 0.7, "cab": 2.0, "bogie": 0.1, "vents": 1.2, "tail34": 0.6}     # 段数。ほかは -0.4
+EXPOSURE = {"saloon": 1.0, "saloon_low": 0.5, "saloon_up": 0.4, "saloon_up3": 0.4, "saloon_flat": 0.7, "cab": 2.0, "bogie": 0.1, "vents": 1.2, "tail34": 0.6, "tail": 0.3}     # 段数。ほかは -0.4
 SIZE = {"side": (1600, 460), "front": (900, 900), **{v: (1600, 330) for v in scene.VIEWS if v[:3] == "car"}}
 GALLERY = ("train", "front34", "nose", "front", "side", "tail34", "car7b", "car6b", "car5b", "car4b", "car3b", "car2b", "car1b", "joint", "vents", "panta", "roof",
-           "doors", "logo", "lamp", "nose_low", "nose_top", "bogie", "saloon", "saloon_up", "saloon_up3", "saloon_low", "saloon_flat", "cab", *scene.OPEN)
+           "doors", "logo", "lamp", "tail", "nose_low", "nose_top", "bogie", "saloon", "saloon_up", "saloon_up3", "saloon_low", "saloon_flat", "cab", *scene.OPEN)
 
 
 def main(argv):

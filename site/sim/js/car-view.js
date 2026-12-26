@@ -2,11 +2,7 @@
 import * as THREE from "three";
 import { loadGLTF } from "./kit.js";
 import { noise } from "./ground.js";
-
-const HEAD = /^(Headlight_(On|Off)|\w+_lens)$/, TAIL = /^(TailLight_(On|Off)|\w+_tail)$/;
-// 前照灯に合わせて光る、灯室の壁とレンズの縁
-const GLOW = /^\w+_(lens_rim|lamp_house)$/;
-const lampKind = (n) => (HEAD.test(n) ? "head" : TAIL.test(n) ? "tail" : GLOW.test(n) ? `glow-${n}` : "");
+import { LampGlow, lampSet, lampSpots } from "./lamps.js";
 
 /** 同じ材質の形を 1 つにまとめる。たくさん使い回している形（座席など）は InstancedMesh のままにする */
 function pack(items) {
@@ -16,12 +12,14 @@ function pack(items) {
   for (const it of items) {
     const g = it.mesh.geometry, mat = it.mesh.material;
     const tris = g.index.count / 3, n = uses.get(g);
-    let lamp = "";
-    const kind = lampKind(mat.name);
-    if (kind) {
+    let lamp = null, tag = "";
+    if (it.lamp) {
       g.computeBoundingBox();
-      const c = g.boundingBox.getCenter(new THREE.Vector3()).applyMatrix4(it.matrix);
-      if (Math.abs(c.x) > 4) lamp = `${kind}:${Math.sign(c.x)}`;
+      const c = g.boundingBox.getCenter(new THREE.Vector3()).applyMatrix4(it.matrix), end = Math.sign(c.x);
+      if (Math.abs(c.x) > 4) {
+        lamp = { end, mats: it.lamp.set(end) };
+        tag = `${it.lamp.kind}:${end}`;
+      }
     }
     if (!lamp && n >= 3 && tris * n > 3000 && it.matrix.determinant() > 0) {
       const k = `${g.uuid}|${mat.uuid}`;
@@ -29,7 +27,7 @@ function pack(items) {
       inst.get(k).list.push(it.matrix);
       continue;
     }
-    const k = `${mat.uuid}|${lamp}|${g.attributes.color ? "c" : ""}`;
+    const k = `${mat.uuid}|${tag}|${g.attributes.color ? "c" : ""}`;
     if (!groups.has(k)) groups.set(k, { mat, lamp, list: [] });
     groups.get(k).list.push({ g, m: it.matrix });
   }
@@ -68,7 +66,7 @@ function pack(items) {
     g.computeBoundingSphere();
     out.push({ g, mat, lamp });
   }
-  for (const { g, mat, list } of inst.values()) out.push({ g, mat, lamp: "", list });
+  for (const { g, mat, list } of inst.values()) out.push({ g, mat, lamp: null, list });
   return out;
 }
 
@@ -77,6 +75,7 @@ const pause = () => new Promise((r) => setTimeout(r, 0));
 /** GLB を、編成の中の車両ごとの部品に分ける */
 async function dissect(gltf, nodes) {
   gltf.scene.updateMatrixWorld(true);
+  const lamps = await lampSet(gltf);
   const cars = new Map();
   for (const name of nodes) {
     let root = gltf.scene;
@@ -87,7 +86,7 @@ async function dissect(gltf, nodes) {
       });
       if (!root) throw new Error(`車両 ${name} が見つかりません`);
     }
-    const inv = root.matrixWorld.clone().invert();
+    const inv = root.matrixWorld.clone().invert(), turned = root.matrixWorld.elements[0] < 0; // 逆向きにつないだ車両
     const body = [], bogies = new Map();
     root.traverse((o) => {
       if (!o.isMesh || !o.geometry.index) return;
@@ -100,7 +99,7 @@ async function dissect(gltf, nodes) {
       }
       // LOD1 では輪軸が台車の子でないことがあるので、位置で台車に割り当てる
       const at = (p) => new THREE.Vector3().setFromMatrixPosition(inv.clone().multiply(p.matrixWorld));
-      if (!wheel && !bogie) return void body.push({ mesh: o, matrix: m });
+      if (!wheel && !bogie) return void body.push({ mesh: o, matrix: m, lamp: lamps.of(o, turned) });
       const x = at(bogie || wheel).x;
       const k = x > 0 ? 1 : -1;
       if (!bogies.has(k)) bogies.set(k, { items: [], wheels: new Map() });
@@ -112,7 +111,7 @@ async function dissect(gltf, nodes) {
         g.wheels.get(w).items.push({ mesh: o, matrix: new THREE.Matrix4().makeTranslation(-c.x, -c.y, 0).multiply(m) });
       } else g.items.push({ mesh: o, matrix: m });
     });
-    const car = { body: pack(body), bogies: {} };
+    const car = { body: pack(body), bogies: {}, spots: lampSpots(root, inv, body) };
     await pause();
     for (const [k, g] of bogies) car.bogies[k] = { draws: g.items, wheels: [...g.wheels.values()].map((w) => ({ x: w.x, y: w.y, draws: pack(w.items) })) };
     cars.set(name, car);
@@ -142,37 +141,7 @@ export function loadCars(url, def, units, onProgress) {
         for (const w of g.wheels) w.x -= x;
       }
     }
-    const lamps = {};
-    gltf.scene.traverse((o) => {
-      if (!o.isMesh) return;
-      const n = o.material.name;
-      if (HEAD.test(n)) lamps[/Off$/.test(n) ? "headOff" : "headOn"] ||= o.material;
-      if (TAIL.test(n)) lamps[/_On$/.test(n) ? "tailOn" : "tailOff"] ||= o.material;
-      if (GLOW.test(n) && !lamps[`glow-${n}On`]) {
-        const off = o.material.clone();
-        off.emissive = new THREE.Color(0, 0, 0);
-        lamps[`glow-${n}On`] = o.material;
-        lamps[`glow-${n}Off`] = off;
-      }
-    });
-    const lit = (src, c, i) => {
-      const m = src.clone();
-      m.emissive = new THREE.Color(...c);
-      m.emissiveMap = null;
-      m.emissiveIntensity = i;
-      return m;
-    };
-    const h = lamps.headOn || lamps.headOff, t = lamps.tailOff || lamps.tailOn;
-    if (h) {
-      lamps.headOn = lit(h, [1, 0.93, 0.8], 26);
-      lamps.headOff ||= lit(h, [0, 0, 0], 0);
-      if (lamps.headOff.emissiveIntensity * lamps.headOff.emissive.r > 0.01) lamps.headOff = lit(h, [0, 0, 0], 0);
-    }
-    if (t) {
-      lamps.tailOn = lit(t, [1, 0.03, 0.015], 14);
-      lamps.tailOff = lit(t, [0, 0, 0], 0);
-    }
-    return { cars, lamps };
+    return { cars };
   });
   cache.set(url, p);
   p.catch(() => cache.delete(url));
@@ -210,7 +179,7 @@ function meshes(draws, parent, lampList) {
     m.castShadow = !glass;
     m.receiveShadow = !glass;
     if (glass) m.renderOrder = 2;
-    if (d.lamp) lampList.push({ m, kind: d.lamp.split(":")[0], end: Number(d.lamp.split(":")[1]) });
+    if (d.lamp) lampList.push({ m, ...d.lamp });
     parent.add(m);
   }
 }
@@ -223,6 +192,8 @@ export class TrainView {
     this.urls = urls; // {full, lite}
     this.root = new THREE.Group();
     scene.add(this.root);
+    this.glow = new LampGlow(scene);
+    this.dark = 0; // まわりの暗さ（にじみの強さ）
     this.cars = train.def.consist(units).cars.map((c) => ({ c, lods: [null, null], shown: -1, matrix: new THREE.Matrix4(), pos: new THREE.Vector3() }));
     this.models = [null, null];
     this.detail = 60; // この距離より近い車両を詳細版にする
@@ -315,15 +286,13 @@ export class TrainView {
           b.g.matrixWorldNeedsUpdate = true;
           for (const h of b.wheels) h.rotation.z = (-c.sgn * t.odo) / t.def.wheelR;
         }
-        const M = this.models[i].lamps, first = heading > 0 ? 0 : this.cars.length - 1, last = this.cars.length - 1 - first;
         for (const l of g.lamps) {
-          const out = l.end * c.sgn; // この灯具が向いている側（u の向き）
-          const on = l.kind !== "tail" ? n === first && out === heading : n === last && out === -heading;
-          const m = M[l.kind + (on ? "On" : "Off")];
+          const m = l.mats?.[this._lit(n, l.end * c.sgn)];
           if (m && l.m.material !== m) l.m.material = m;
         }
       });
     });
+    this._glow(cam, inside);
     this._clear(inside >= 0);
     this.root.visible = best < 3500;
     if (full && !this.want0 && (best < this.detail * 1.3 || inside >= 0)) {
@@ -331,6 +300,44 @@ export class TrainView {
       this.loading = true;
       this._load(0).catch((e) => console.warn(e)).finally(() => (this.loading = false));
     }
+  }
+
+  /** 車両 n の、u の向きで out の側（±1）の灯の点き方: 先頭が前照灯、いちばん後ろが尾灯 */
+  _lit(n, out) {
+    const h = this.train.heading, first = h > 0 ? 0 : this.cars.length - 1;
+    return n === first && out === h ? "head" : n === this.cars.length - 1 - first && out === -h ? "tail" : "off";
+  }
+
+  /** 点いている灯 {spot, p, dir} を順に渡す。p, dir は世界座標での位置と光の向き */
+  _spots(what, f) {
+    const src = (this.models[1] || this.models[0])?.cars;
+    if (!src) return;
+    for (const n of new Set([0, this.cars.length - 1])) {
+      const { c, matrix } = this.cars[n];
+      for (const spot of src.get(c.node).spots) {
+        if (this._lit(n, spot.end * c.sgn) !== spot.kind || (what && what !== spot.kind)) continue;
+        f(spot, A.copy(spot.p).applyMatrix4(matrix), B.setFromMatrixColumn(matrix, 0).multiplyScalar(spot.end), n);
+      }
+    }
+  }
+
+  _glow(cam, inside) {
+    this.glow.begin();
+    if (this.root.visible) this._spots(null, (spot, p, dir, n) => n !== inside && this.glow.add(p, dir, spot, cam, this.dark));
+    this.glow.end();
+  }
+
+  /** 点いている前照灯の中心と向き。まだ読み込んでいなければ false */
+  headlight(pos, dir) {
+    let n = 0;
+    pos.set(0, 0, 0);
+    this._spots("head", (_s, p, d) => {
+      pos.add(p);
+      dir.copy(d);
+      n++;
+    });
+    pos.divideScalar(n || 1);
+    return n > 0;
   }
 
   /** 車内から見るときは、窓ガラスの映り込みを弱める */
@@ -360,6 +367,7 @@ export class TrainView {
 
   dispose() {
     this.root.traverse((m) => m.isInstancedMesh && m.dispose());
+    this.glow.dispose();
     this.root.removeFromParent();
   }
 }
