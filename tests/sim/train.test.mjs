@@ -1,6 +1,7 @@
 // 走行計算の確認。  node --test tests/sim/*.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { Network } from "../../site/sim/js/network.js";
 import { Train } from "../../site/sim/js/train.js";
 import { VEHICLES } from "../../site/sim/js/vehicles.js";
@@ -72,6 +73,37 @@ test("自動運転は駅の停止位置に 50 cm 以内で止まり、発車す�
     run(t, 40);
     assert.ok(t.v > 3, `${id} が発車しない`);
   }
+});
+
+test("E4 系 16 両: 車両の並びが GLB と合い、駅の停止位置に止まる", () => {
+  const def = VEHICLES.e4, c16 = def.consist(16), c8 = def.consist(8);
+  assert.deepEqual(c16.cars.map((c) => c.node), Array.from({ length: 16 }, (_, i) => `Car${[16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1][i]}`));
+  near(c16.length, 402.1, 1e-6);
+  // 隣り合う車両の間は 0〜0.2 m。中央の連結部だけは、連結面が先端より 0.35 m 後ろにあるので、先端どうしが 0.7 m 重なる
+  const span = (q) => q.ends.map((e) => q.c + q.sgn * e).sort((x, y) => x - y);
+  const gaps = c16.cars.slice(1).map((q, i) => span(c16.cars[i])[0] - span(q)[1]);
+  for (const [i, g] of gaps.entries()) near(g, i === 7 ? -0.7 : 0.1, i === 7 ? 0.001 : 0.101, `${16 - i} 号車と ${15 - i} 号車の間`);
+  for (const [cars, file] of [[c16.cars, "e4_toki_16_lod1"], [c8.cars, "e4_toki_lod1"]]) {
+    const buf = readFileSync(new URL(`../../models/e4/game/${file}.glb`, import.meta.url));
+    const { nodes } = JSON.parse(buf.subarray(20, 20 + buf.readUInt32LE(12)).toString("utf8"));
+    const at = {}, walk = (i, x) => { const n = nodes[i], u = x + (n.translation?.[0] || 0); at[n.name] = u; if (!/^Car/.test(n.name)) (n.children || []).forEach((k) => walk(k, u)); };
+    const kids = new Set(nodes.flatMap((n) => n.children || []));
+    nodes.forEach((_, i) => { if (!kids.has(i)) walk(i, 0); });
+    for (const q of cars) {
+      const name = Object.keys(at).find((k) => k === q.node || k.startsWith(`${q.node}_`));
+      assert.ok(name, `${file} に ${q.node} が無い`);
+      near(at[name], q.c, 0.002, `${file} ${name}`);
+    }
+  }
+  const { net, e } = straight(16000, "slab");
+  net.addStation(e, 12000, { len: 420 });
+  const t = put(net, "e4", e, 420, 16);
+  t.auto = true;
+  t.setBrake(0);
+  let arrived = null;
+  for (let i = 0; i < 900 / 0.05 && !arrived; i++) { t.step(0.05); arrived = t.events.find((q) => q.type === "arrive"); }
+  assert.ok(arrived, `着かない（${t.kmh} km/h）`);
+  near(arrived.error, 0, 0.5);
 });
 
 test("自動運転で停車したあと、手動で戸を閉めて発車できる", () => {
@@ -153,4 +185,46 @@ test("走行中に線路を切っても位置が変わらない", () => {
   const q = t.route.frame(t.u + 10, {});
   near(p.x, q.x, 1e-6);
   near(Math.cos(p.th), Math.cos(q.th), 1e-9);
+});
+
+test("両数の切り替え: 先頭を変えずに後ろへ延び、つかえるときは前へ延びる", () => {
+  const { net, e } = straight(3000, "slab");
+  const t = put(net, "e4", e, 1000);
+  for (const cab of [1, -1]) {
+    t.cab = cab;
+    const lead = t.lead();
+    t.setUnits(16, t.placeFor(16));
+    near(t.lead(), lead, 1e-9, "先頭");
+    near(t.length, 402.1, 1e-9);
+    assert.equal(t.cars.length, 16);
+    near(t.mass, 856000, 1);
+    t.setUnits(8, t.placeFor(8));
+    near(t.lead(), lead, 1e-9, "先頭");
+  }
+  // 後ろが行き止まり
+  const s = put(net, "e4", e, 110);
+  s.setUnits(16, s.placeFor(16));
+  assert.ok(s.route.locate(s.u - s.half).s >= 0 && s.route.locate(s.u - s.half).over === 0);
+  // 後ろにほかの列車
+  const q = put(net, "e4", e, 1500);
+  assert.ok(q.placeFor(16, (u, half) => u - half > -120) > 0);
+  assert.equal(q.placeFor(16, () => false), null);
+  // 線路が足りない
+  const short = straight(300, "slab");
+  const r = put(short.net, "e4", short.e, 150);
+  assert.equal(r.placeFor(16), null);
+  near(r.u, 0, 1e-9);
+});
+
+test("両数の切り替え: 駅では停止位置に合ったままになる", () => {
+  for (const len of [230, 410]) {
+    const { net, e } = straight(3000, "slab");
+    net.addStation(e, 1500, { name: "駅", len, side: 1 });
+    const t = put(net, "e4", e, 1500);
+    for (const n of [16, 8]) {
+      t.setUnits(n, t.placeFor(n));
+      near(t.scan(400).stations[0].d, 0, 1e-6, `${n} 両`);
+    }
+    near(t.u, 0, 1e-6);
+  }
 });

@@ -1,18 +1,21 @@
-"""E4 系 8 両編成の検証（numpy / scipy だけ。bpy は使わない）。
+"""E4 系 8 両編成と 16 両編成の検証（numpy / scipy だけ。bpy は使わない）。
 
   python3 blender/e4/verify.py            全部（組ごとに同時に実行する）
-  python3 blender/e4/verify.py glb | size | side | skin | inside | photo      1 組だけ
+  python3 blender/e4/verify.py glb | size | side | marks | skin | inside | couple | photo      1 組だけ
 
 glb     書き出した GLB: 数値の異常、法線の長さ、裏返った面の割合
 size    寸法: 目標値（公表値。台車中心間と軸距は標準値）との差、車両どうしの重なり、座席の数と定員
 side    側ごとの部品: 窓・表示器・大扉・平屋の窓が、決めた側の決めた位置にあるか
+marks   標記: ロゴやマークの色の付いた所が、窓・表示器・通風口に重なっていないか
 skin    外板: GLB の塗装面が、写真計測で決めた曲面 (hull.py) からどれだけ離れているか
 inside  室内: 内装と座席が、外板の外や台車の空間へはみ出していないか
+couple  連結: 16 両編成の寸法・座席・号車、カバーと連結器の動きの途中で部品がぶつからないか、連結面が合うか
 photo   写真: 曲面・カメラと、写真で読み取った点との差（photo.py）
 問題があれば終了コード 1 を返す。
 """
 import json
 import os
+import re
 import struct
 import subprocess
 import sys
@@ -55,10 +58,18 @@ class Glb:
                        back(self.acc(q["attributes"]["NORMAL"])), self.acc(q["indices"]).astype(int).reshape(-1, 3))
 
 
-    def cars(self):
-        """{号車: [(部品名, 4x4 行列, メッシュの番号)]}。行列は車両自身の座標（Blender と同じ向き）へのもの"""
-        J = self.j["nodes"]
+    def cars(self, pose=None):
+        """{号車: [(部品名, 4x4 行列, メッシュの番号)]}。行列は車両自身の座標（Blender と同じ向き）へのもの。
+        pose = (アニメーションの名前, 時刻) なら、その時の姿。self.at に、編成の座標での車両の置き方が入る"""
+        J = [dict(n) for n in self.j["nodes"]]
         C = np.array([[1, 0, 0, 0], [0, 0, -1, 0], [0, 1, 0, 0], [0, 0, 0, 1.0]])       # glTF → Blender
+        if pose:
+            a = next(a for a in self.j["animations"] if a["name"] == pose[0])
+            for c in a["channels"]:
+                q = a["samplers"][c["sampler"]]
+                t, v = self.acc(q["input"]), self.acc(q["output"])
+                x = np.array([np.interp(pose[1], t, v[:, i]) for i in range(v.shape[1])])
+                J[c["target"]["node"]][c["target"]["path"]] = x / np.linalg.norm(x) if c["target"]["path"] == "rotation" else x
 
         def local(n):
             m = np.eye(4)
@@ -67,20 +78,24 @@ class Glb:
                                   [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]]) * np.array(n.get("scale", (1, 1, 1)))
             m[:3, 3] = n.get("translation", (0, 0, 0))
             return m
-
-        def walk(i, m, out):
-            n = J[i]
-            if "mesh" in n:
-                out.append((n["name"], C @ m @ C.T, n["mesh"]))
-            for c in n.get("children", ()):
-                walk(c, m @ local(J[c]), out)
-            return out
         self.at, cars = {}, {}
-        for i, n in enumerate(J):
-            if n["name"].startswith("Car") and "mesh" not in n and "children" in n and n["name"][3].isdigit() and n["name"][4:].startswith("_E4"):
-                no = int(n["name"][3])
-                self.at[no] = C @ local(n) @ C.T
-                cars[no] = walk(i, np.eye(4), [])
+
+        def walk(i, world, m, out):
+            """world = 編成の座標への行列。車両の中では、m = 車両の座標への行列"""
+            n = J[i]
+            car = re.fullmatch(r"Car(\d+)_E4.*", n["name"]) if "mesh" not in n else None
+            world = world @ local(n)
+            if car:
+                self.at[int(car[1])], m = C @ world @ C.T, np.eye(4)
+                out = cars[int(car[1])] = []
+            elif m is not None:
+                m = m @ local(n)
+                if "mesh" in n:
+                    out.append((n["name"], C @ m @ C.T, n["mesh"]))
+            for c in n.get("children", ()):
+                walk(c, world, m, out)
+        for i in self.j["scenes"][self.j.get("scene", 0)]["nodes"]:
+            walk(i, np.eye(4), None, None)
         return cars
 
     def mesh(self, k):
@@ -117,6 +132,23 @@ def row(n, a, b, tol, unit="mm"):
     return abs(a - b) > tol
 
 
+def seat_count(g, cars, show):
+    """(座席の合計, 定員と違う車両の数)。座席のメッシュの名前 Seats_<種類>_<左右の人数>_<高さ> から数える"""
+    total, wrong = 0, 0
+    for no in sorted(cars):
+        n, c = {}, S.CARS[(no - 1) % 8 + 1]
+        for name, _m, k in cars[no]:
+            q = g.j["meshes"][k]["name"].split("_")
+            if q[0] == "Seats":
+                fl = name.split("Seats")[1].split("_")[0]
+                n[fl] = n.get(fl, 0) + sum(map(int, q[2]))
+        t = sum(n.values())
+        total, wrong = total + t, wrong + (t != c["seats"])
+        if show or t != c["seats"]:
+            print(f"  {no} 号車 {c['form']:9s} 座席 {t:3d}（2 階 {n.get('Up', 0)}、1 階 {n.get('Low', 0)}、平屋 {n.get('Flat', 0)}）" + ("" if t == c["seats"] else f"  定員 {c['seats']} と違う"))
+    return total, wrong
+
+
 def check_size(g):
     cars, fail = g.cars(), 0
     x = {no: g.at[no][0, 3] for no in cars}
@@ -148,19 +180,8 @@ def check_size(g):
     fail += row("台車中心間", 17500, 1000 * np.abs(b[:, 0] - b[:, 1]).max(), 1)
     a = np.sort(axle)
     fail += row("車軸の数", 32, len(a), 0, "本") + row("軸距", 2500, 1000 * (a[1::2] - a[::2]).max(), 1)
-    total = 0
-    for no in sorted(cars):
-        n = {}
-        for name, _m, k in cars[no]:
-            q = g.j["meshes"][k]["name"].split("_")
-            if q[0] == "Seats":
-                fl = name.split("Seats")[1].split("_")[0]
-                n[fl] = n.get(fl, 0) + sum(map(int, q[2]))
-        t = sum(n.values())
-        total += t
-        fail += t != S.CARS[no]["seats"]
-        print(f"  {no} 号車 {S.CARS[no]['form']:9s} 座席 {t:3d}（2 階 {n.get('Up', 0)}、1 階 {n.get('Low', 0)}、平屋 {n.get('Flat', 0)}）" + ("" if t == S.CARS[no]["seats"] else f"  定員 {S.CARS[no]['seats']} と違う"))
-    return fail + row("編成の座席の数", 817, total, 0, "席")
+    total, wrong = seat_count(g, cars, True)
+    return fail + wrong + row("編成の座席の数", 817, total, 0, "席")
 
 
 def check_side(g):
@@ -170,7 +191,7 @@ def check_side(g):
         S.use(no)
         glass, line = [], []
         for name, m, k in cars[no]:
-            for mat, P, I in g.mesh(k) if name.endswith(("Glass", "Body")) else ():
+            for mat, P, I in g.mesh(k) if name.endswith(("Glass", "Body", "Led")) else ():
                 c = move(m, P)[I].mean(1)
                 (glass if mat in ("glass_side", "led") else line if mat in ("gap", "gasket") else []).append(c)
         glass, line = np.concatenate(glass), np.concatenate(line)
@@ -191,6 +212,105 @@ def check_side(g):
                     bad.append(f"{no} 号車 {side} 側 大扉 {x0:.2f} が" + ("ない" if own(s) else "余分にある"))
     print(f"  {n} か所を調べた。違い {len(bad)} 件", *bad, sep="\n    " if bad else "  ")
     return bool(bad)
+
+
+def check_marks(g, variant):
+    """標記の色の付いた点（画像の不透明な所）と、窓・表示器・通風口の四角"""
+    from PIL import Image
+    A = np.asarray(Image.open(os.path.join(ROOT, "models", "e4", "textures", f"e4_{variant}_mark.png")).getchannel("A"))
+    w = np.array([(i, j, 24 - i - j) for i in range(25) for j in range(25 - i)]) / 24
+    bad, n = [], 0
+    for no, parts in sorted(g.cars().items()):
+        S.use((no - 1) % 8 + 1)
+        for name, m, k in parts:
+            if not name.endswith("_Decals"):
+                continue
+            q = g.j["meshes"][k]["primitives"][0]
+            I = g.acc(q["indices"]).astype(int).reshape(-1, 3)
+            P = (w @ move(m, g.mesh(k)[0][1])[I]).reshape(-1, 3)
+            uv = (w @ g.acc(q["attributes"]["TEXCOORD_0"]).astype(float)[I]).reshape(-1, 2)            # glTF の v は下向き
+            on = A[np.clip((uv[:, 1] * A.shape[0]).astype(int), 0, A.shape[0] - 1), np.clip((uv[:, 0] * A.shape[1]).astype(int), 0, A.shape[1] - 1)] > 100
+            n += int(on.sum())
+            d, y, z = S.X_TIP - P[on, 0], P[on, 1], P[on, 2]
+            for sg, side in ((1, S.LEFT), (-1, "ab".replace(S.LEFT, ""))):
+                box = [(*b[:4], "窓") for b in S.WINDOWS if b[6] in ("*", side, "L" if sg > 0 else "R")] + [(*b[:4], "表示器") for b in S.LEDS] + [(*b[:4], "通風口") for b, *_ in S.VENTS]
+                for x0, x1, z0, z1, what in box:
+                    c = (y * sg > .5) & (d > x0) & (d < x1) & (z > z0) & (z < z1)
+                    if c.any():
+                        bad.append(f"{no} 号車 {side} 側 {what} {x0:.2f}〜{x1:.2f} に標記が {int(c.sum())} 点重なる")
+    print(f"  {variant}: 標記の点 {n} を調べた。重なり {len(bad)} 件", *bad, sep="\n    " if bad else "  ")
+    return bool(bad)
+
+
+def points(g, k, h, skip=()):
+    """メッシュ k の表面の点（間隔はおよそ h）"""
+    out, rng = [], np.random.default_rng(1)
+    for mat, P, I in g.mesh(k):
+        if mat in skip:
+            continue
+        T = P[I]
+        a = np.linalg.norm(np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]), axis=1) / 2
+        i = np.repeat(np.arange(len(T)), np.maximum(1, np.ceil(2 * a / h ** 2)).astype(int))
+        u = rng.random((len(i), 2))
+        u[u.sum(1) > 1] = 1 - u[u.sum(1) > 1]
+        out += [P, T[i, 0] + (T[i, 1] - T[i, 0]) * u[:, :1] + (T[i, 2] - T[i, 0]) * u[:, 1:]]
+    return np.concatenate(out)
+
+
+def check_couple(path):
+    """連結の装置と 16 両編成"""
+    from scipy.spatial import cKDTree
+    fail, G = 0, {(n, x): Glb(path("toki", ("_16" if n == 16 else "") + x)) for n in (8, 16) for x in ("", "_lod1")}
+    for (n, x), g in G.items():
+        names = [a["name"] for a in g.j.get("animations", [])]
+        ok = sorted(names) == (["Couplers"] if n == 8 else ["Couple", "Couplers"])
+        fail += not ok
+        print(f"  {n} 両{'（軽量版）' if x else '（詳細版）'} 動き {', '.join(names) or 'なし'}" + ("" if ok else "  ← 違う"))
+    g = G[16, ""]
+    cars = g.cars()
+    x, half = {no: g.at[no][0, 3] for no in cars}, lambda no: (25.70 if no % 8 in (0, 1) else 25.00) / 2
+    total, wrong = seat_count(g, cars, False)
+    fail += row("車両の数", 16, len(cars), 0, "両") + row("編成の長さ", 402100, 1000 * (x[16] + half(16) - x[1] + half(1)), 2) + wrong + row("座席の数", 1634, total, 0, "席")
+    leds = {no: {g.j["meshes"][k]["name"] for name, _m, k in cars[no] if name.endswith("_Led")} for no in cars}
+    bad = [no for no in cars if leds[no] != {f"Led_{no}"}]
+    fail += bool(bad)
+    print("  号車の表示: 1〜16 号車が別々" if not bad else f"  号車の表示が違う: {bad}")
+    # カバーと連結器の動き。先頭車の座標で、外板（曲面）・反対側のカバー・連結器との余裕を測る
+    S.use(8)
+    h, d, T = hull.load(), {}, 4.4
+    at = lambda q, no: {name.split("_")[-1]: (m, k) for name, m, k in q[no]}
+    part = at(cars, 8)
+    L, R_, K = (points(g, part[n][1], .015) for n in ("CoverL", "CoverR", "Coupler"))
+    paint = np.concatenate([P for mat, P, _i in g.mesh(part["CoverL"][1]) if mat in ("white", "blue", "band")])
+    # 開口の前は空いているので、車体の外板がある所（開口の縁より後ろ）だけを見る
+    ang = lambda p: np.degrees(np.arctan2(p[:, 2] - 1.04, np.abs(p[:, 1])))
+    nose = np.concatenate([P for mat, P, _i in g.mesh(part["NoseBody"][1]) if mat in ("white", "blue", "band")])
+    nose, bins = nose[S.X_TIP - nose[:, 0] < 1.5], np.arange(-90, 91, 3.0)
+    edge = np.array([(S.X_TIP - nose[np.abs(ang(nose) - c) < 3, 0]).min() for c in bins])
+    for t in np.linspace(0, T, 45):
+        q = at(G[8, ""].cars(("Couplers", t)), 8)
+        a, b, c = move(q["CoverL"][0], L), move(q["CoverR"][0], R_), move(q["Coupler"][0], K)
+        p = move(q["CoverL"][0], paint)
+        k = S.X_TIP - p[:, 0] > np.interp(ang(p), bins, edge) + .006          # 6 mm = 縁の位置を角度ごとに読む誤差
+        d.setdefault("外板の外へ出る量（最大）", []).append(-h.inside(S.X_TIP - p[k, 0], p[k, 1], p[k, 2]).min() if k.any() else -1)
+        d.setdefault("中央の面を越える量（最大）", []).append(max(-a[:, 1].min(), b[:, 1].max()))
+        d.setdefault("カバーと連結器の間（最小）", []).append(-min(cKDTree(c).query(e)[0].min() for e in (a, b)))
+    for name, lim in (("外板の外へ出る量（最大）", 1.0), ("中央の面を越える量（最大）", 1.0), ("カバーと連結器の間（最小）", -30.0)):
+        v = 1000 * max(d[name])
+        fail += v > lim
+        print(f"  {name:16s} {abs(v) if lim < 0 else max(v, 0):6.1f} mm" + ("  ← 大きい" if v > lim else ""))
+    # 連結した姿: 8 号車と 9 号車
+    skip = lambda no: [move(g.at[no] @ m, points(g, k, .02)) for name, m, k in cars[no] if name.split("_")[-1] in ("NoseBody", "CoverL", "CoverR")]
+    face = [move(g.at[no] @ at(cars, no)["Coupler"][0], np.zeros((1, 3)))[0, 0] for no in (8, 9)]
+    a, b = (np.concatenate([p[np.abs(p[:, 0]) < 1.2] for p in skip(no)]) for no in (8, 9))
+    fail += row("連結面のずれ", 0, 1000 * abs(face[0] - face[1]), .5)
+    gap = 1000 * cKDTree(a).query(b)[0].min()
+    fail += gap < 40
+    print(f"  8・9 号車の車体の間（最小） {gap:.0f} mm" + ("  ← 近い" if gap < 40 else ""))
+    # 近づく動きは、連結の前に部品どうしが重ならない
+    end = g.cars(("Couple", 10.0)) and g.at[9][0, 3]
+    g.cars(("Couple", 0.0))
+    return fail + row("連結の動きの始まりの間隔", 12000, 1000 * (g.at[9][0, 3] - x[9]), 1) + row("連結の動きの終わりのずれ", 0, 1000 * (end - x[9]), .5)
 
 
 def section_d(d):
@@ -216,7 +336,7 @@ def check_skin(g):
         S.use(no)
         out = []
         for name, m, k in cars[no]:
-            for mat, P, I in g.mesh(k) if name.endswith(("_Body", "_NoseBody")) else ():
+            for mat, P, I in g.mesh(k) if name.endswith(("_Body", "_NoseBody", "_CoverL", "_CoverR")) else ():
                 if mat not in ("white", "blue", "band"):
                     continue
                 T = move(m, P)[I]
@@ -270,18 +390,24 @@ def check_interior(g):
     return fail
 
 
-GROUPS = ("glb", "size", "side", "skin", "inside", "photo")
+GROUPS = ("glb", "size", "side", "marks", "skin", "inside", "couple", "photo")
 
 
 def run(what):
     path = lambda v, lod="": os.path.join(ROOT, "models", "e4", "game", f"e4_{v}{lod}.glb")
     if what == "glb":
         print("GLB")
-        return sum([check_mesh(Glb(path(v, lod))) for v in S.VARIANTS for lod in ("", "_lod1")])
+        return sum([check_mesh(Glb(path(v, lod))) for v in S.VARIANTS for lod in ("", "_lod1", "_16", "_16_lod1")])
     if what == "photo":
         print("計測した曲面と写真")
         photo.report(np.array(photo.PH["solution"]))
         return 0
+    if what == "marks":
+        print("標記と窓")
+        return sum([check_marks(Glb(path(v, lod)), v) for v in S.VARIANTS for lod in ("", "_16")])
+    if what == "couple":
+        print("連結と動き")
+        return check_couple(path)
     title, f = {"size": ("寸法と定員", check_size), "side": ("側ごとの部品", check_side), "skin": ("外板と計測した曲面", check_skin), "inside": ("室内", check_interior)}[what]
     print(title)
     return f(Glb(path("toki")))

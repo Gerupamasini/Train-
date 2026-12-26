@@ -6,11 +6,11 @@ import { Editor, escape } from "./editor.js";
 import { Sound } from "./sound.js";
 import { KINDS, Network } from "./network.js";
 import { VEHICLES } from "./vehicles.js";
-import { defaultLine } from "./default-line.js";
+import { FIRST, ROUTES, openRoute } from "./routes.js";
 import { clamp } from "./curve.js";
 
 const $ = (id) => document.getElementById(id);
-const STORE = "train-sim-v1", PREFS = "train-sim-prefs";
+const PREFS = "train-sim-prefs";
 const store = {
   get(k) {
     try {
@@ -29,8 +29,12 @@ const store = {
 const canvas = $("view");
 const prefs = { quality: matchMedia("(pointer: coarse)").matches ? "low" : "mid", volume: 0.7, guard: true, ...store.get(PREFS) };
 const savePrefs = () => store.set(PREFS, prefs);
+// 路線: URL の ?line= が優先。なければ前に開いていた路線
+const asked = new URLSearchParams(location.search).get("line");
+const LINE = ROUTES[asked] ? asked : ROUTES[prefs.line] ? prefs.line : FIRST;
+const STORE = ROUTES[LINE].store;
 
-let world, cams, editor, sound, train = null, mode = "drive", dirty = false;
+let route, world, cams, editor, sound, train = null, mode = "drive", dirty = false;
 
 // ---- 知らせ -----------------------------------------------------------------
 
@@ -68,7 +72,11 @@ async function boot() {
   const res = await fetch("../models.json");
   if (!res.ok) throw new Error("models.json がありません（tools/build_site.py で組み立ててください）");
   const catalog = await res.json();
-  await world.load(catalog, "../", (p) => ($("load-bar").value = p));
+  $("load-text").textContent = `「${ROUTES[LINE].name}」を読み込んでいます`;
+  route = await openRoute(LINE);
+  await world.load(catalog, "../", (p) => ($("load-bar").value = p), route.land);
+  prefs.line = LINE;
+  savePrefs();
   world.onError = () => toast("車両のモデルを読み込めませんでした", "bad");
   sound = new Sound();
   sound.volume = prefs.volume;
@@ -111,7 +119,7 @@ async function boot() {
 }
 
 function first() {
-  const { net, trains } = defaultLine();
+  const { net, trains } = route.start();
   world.setNetwork(net);
   for (const t of trains) {
     const r = world.addTrain(t);
@@ -345,6 +353,14 @@ function refreshLists() {
   world.trains.forEach((t, i) => s.add(new Option(`${i + 1}. ${t.def.name}（${t.variantName}）${t.units} 両`, i)));
   s.disabled = !world.trains.length;
   if (train) s.value = world.trains.indexOf(train);
+  const list = train ? world.variantsOf(train.model) : [];
+  $("livery").replaceChildren(...list.map((v) => new Option(v.name, v.key)));
+  $("livery").disabled = list.length < 2;
+  if (train) $("livery").value = (train.want || train).variant;
+  const units = train?.def.units || [];
+  $("units").replaceChildren(...units.map((n) => new Option(`${n} ${train.def.unitName}`, n)));
+  $("units").disabled = units.length < 2;
+  if (train) $("units").value = (train.want || train).units;
   $("undo").disabled = !editor?.undoList.length;
   $("redo").disabled = !editor?.redoList.length;
 }
@@ -399,7 +415,33 @@ function setupPanels(catalog) {
     }
     hud();
   });
-  $("train").addEventListener("change", (e) => select(world.trains[Number(e.target.value)]));
+  // 選んだあとは選択欄から離れ、すぐにキーで運転できるようにする
+  $("train").addEventListener("change", (e) => {
+    e.target.blur();
+    select(world.trains[Number(e.target.value)]);
+  });
+  // 塗装・両数を替える。what は知らせに使う呼び名
+  const change = async (e, d, what) => {
+    e.target.blur();
+    const t = train;
+    try {
+      const done = world.change(t, d);
+      refreshLists();
+      if (t.want) toast(`${t.def.name}の${what}を替えています`);
+      const r = await done;
+      if (typeof r === "string") toast(r, "bad");
+      else if (r) {
+        toast(`${t.def.name}を「${t.variantName}」${t.units} ${t.def.unitName}にしました`);
+        dirty = true;
+      }
+    } catch (err) {
+      console.warn(err);
+      toast(`この${what}のモデルを読み込めませんでした`, "bad");
+    }
+    refreshLists();
+  };
+  $("livery").addEventListener("change", (e) => change(e, { variant: e.target.value }, "塗装"));
+  $("units").addEventListener("change", (e) => change(e, { units: Number(e.target.value) }, "両数"));
 
   // 編集
   document.querySelectorAll("[data-tool]").forEach((b) => b.addEventListener("click", () => {
@@ -430,9 +472,9 @@ function setupPanels(catalog) {
   $("st-side").addEventListener("change", (e) => (st.side = Number(e.target.value)));
   const tr = editor.opt.train;
   const fill = () => {
-    const def = VEHICLES[tr.model], m = catalog.models.find((q) => q.id === tr.model);
-    $("tr-variant").replaceChildren(...m.variants.map((v) => new Option(v.name, v.key)));
-    tr.variant = m.variants[0].key;
+    const def = VEHICLES[tr.model], variants = world.variantsOf(tr.model);
+    $("tr-variant").replaceChildren(...variants.map((v) => new Option(v.name, v.key)));
+    tr.variant = variants[0].key;
     $("tr-units").replaceChildren(...def.units.map((n) => new Option(`${n} ${def.unitName}`, n)));
     tr.units = def.defaultUnits;
     $("tr-units").value = tr.units;
@@ -474,6 +516,17 @@ function setupPanels(catalog) {
       toast("この路線ファイルは読み込めません", "bad");
     }
   });
+
+  // 路線を替えるときは、いまの路線を保存してからページを開き直す
+  $("line").replaceChildren(...Object.entries(ROUTES).map(([k, v]) => new Option(v.name, k)));
+  $("line").value = LINE;
+  $("line").addEventListener("change", (e) => {
+    const u = new URL(location.href);
+    u.searchParams.set("line", e.target.value);
+    location.href = u.href;
+  });
+  $("credit").textContent = ROUTES[LINE].credit || "";
+  $("credit").hidden = !ROUTES[LINE].credit;
 
   // 設定
   $("open-help").addEventListener("click", () => $("help").showModal());
