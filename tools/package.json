@@ -1,0 +1,9 @@
+{
+  "name": "train-site-tools",
+  "private": true,
+  "description": "サイトの組み立て（tools/build_site.py --compress）で使う道具",
+  "type": "module",
+  "dependencies": {
+    "meshoptimizer": "1.3.0"
+  }
+}

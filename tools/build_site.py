@@ -11,9 +11,12 @@
   カタログにないモデルも、ファイル名から名前をつけて表示します。
   `"parts": true` のモデルは、カタログに書いた種類だけをビューアに並べます（残りは
   シミュレーターが使う部品で、`models.json` に `"part": true` を付けて出します）。
+- `--compress` を付けると、サイトに載せる GLB を小さくします（`tools/compress_glb.mjs`。Node.js と、
+  はじめに `npm ci --prefix tools` が要ります）。`models/` の GLB は変えません。
+  公開するサイトは、この形です。ダウンロードのボタンは、リポジトリにある元の GLB を渡します。
 
 使い方:
-    python3 tools/build_site.py --out _site
+    python3 tools/build_site.py --out _site [--compress]
     python3 -m http.server -d _site
 """
 
@@ -28,6 +31,7 @@ import shutil
 import struct
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -37,6 +41,8 @@ GLB_RE = re.compile(r"^models/([^/]+)/game/([^/]+)\.glb$")
 LOD1_SUFFIX = "_lod1"
 # site/ のうち出力しないファイル
 SITE_EXCLUDE = {"catalog.json"}
+COMPRESS = ROOT / "tools" / "compress_glb.mjs"
+PAGES_LIMIT = 1_000_000_000  # GitHub Pages に載せられる大きさ
 
 
 def git(*args: str) -> str:
@@ -218,7 +224,15 @@ def lamps(path: Path) -> dict | None:
     return {"spots": out, "moves": moves} if out else None
 
 
-def build(out: Path, default_branch: str, use_branches: bool) -> dict:
+def compress(path: Path) -> int:
+    """GLB をその場で小さくする。画像は隣の tex/ に出す。返り値は、読み込みに要るバイト数（画像を含む）"""
+    r = subprocess.run(["node", str(COMPRESS), str(path), str(path), str(path.parent / "tex")], capture_output=True, text=True)
+    if r.returncode:
+        raise RuntimeError(f"{path.name} を圧縮できません\n{r.stderr}")
+    return int(r.stdout)
+
+
+def build(out: Path, default_branch: str, use_branches: bool, small: bool = False) -> dict:
     catalog = json.loads((SITE / "catalog.json").read_text(encoding="utf-8"))
     entries = {m["id"]: m for m in catalog["models"]}
 
@@ -239,7 +253,7 @@ def build(out: Path, default_branch: str, use_branches: bool) -> dict:
         shutil.rmtree(out)
     shutil.copytree(SITE, out, ignore=lambda d, names: [n for n in names if n in SITE_EXCLUDE])
 
-    models = []
+    models, placed, repo = [], [], repo_url()
     for model in order:
         meta = entries.get(model, {})
         if meta.get("hidden"):
@@ -266,6 +280,9 @@ def build(out: Path, default_branch: str, use_branches: bool) -> dict:
                     url = f"models/{model}/{name}.glb"
                     copy_glb(files[name], out / url)
                     v[lod] = {"url": url, "bytes": files[name].size}
+                    if small and repo:
+                        v[lod]["raw"] = {"url": f"{repo}/raw/{src.commit}/models/{model}/game/{name}.glb", "bytes": files[name].size}
+                    placed.append((out / url, v[lod]))
             if "lights" in meta and "full" in v:
                 v["lamps"] = lamps(out / v["full"]["url"])
             if "full" not in v:  # LOD1 だけのときは軽量版を詳細版として出す
@@ -284,6 +301,11 @@ def build(out: Path, default_branch: str, use_branches: bool) -> dict:
         }
         models.append(entry)
 
+    if small:
+        with ThreadPoolExecutor(os.cpu_count()) as pool:
+            for (_path, f), n in zip(placed, pool.map(compress, [p for p, _f in placed])):
+                f["bytes"] = n
+
     env = None
     if catalog.get("environment"):
         hdr = ROOT / catalog["environment"]
@@ -295,7 +317,7 @@ def build(out: Path, default_branch: str, use_branches: bool) -> dict:
     data = {
         "title": catalog.get("title"),
         "generated": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
-        "repository": repo_url(),
+        "repository": repo,
         "environment": env,
         "models": models,
     }
@@ -310,16 +332,22 @@ def main() -> int:
     ap.add_argument("--out", type=Path, default=ROOT / "_site", help="出力先（既存の中身は消します）")
     ap.add_argument("--default-branch", help="既定ブランチの名前（省略時は origin/HEAD から）")
     ap.add_argument("--no-branches", action="store_true", help="作業ツリーのモデルだけを使う")
+    ap.add_argument("--compress", action="store_true", help="GLB を小さくする（公開するサイトと同じ形）")
     args = ap.parse_args()
+    if args.compress and not (shutil.which("node") and (COMPRESS.parent / "node_modules" / "meshoptimizer").is_dir()):
+        print("--compress には Node.js と、`npm ci --prefix tools` が要ります", file=sys.stderr)
+        return 1
 
-    data = build(args.out.resolve(), default_branch_name(args.default_branch), not args.no_branches)
-    total = 0
+    out = args.out.resolve()
+    data = build(out, default_branch_name(args.default_branch), not args.no_branches, args.compress)
     for m in data["models"]:
-        size = sum(f["bytes"] for v in m["variants"] for f in (v.get("full"), v.get("lite")) if f)
-        total += size
+        size = sum(p.stat().st_size for p in (out / "models" / m["id"]).rglob("*") if p.is_file())
         where = "既定ブランチ" if m["source"]["default"] else f"ブランチ {m['source']['branch']}"
         print(f"{m['id']:<10} {len(m['variants'])} 種  {size / 1e6:7.1f} MB  {where}")
-    print(f"合計 {total / 1e6:.1f} MB -> {args.out}")
+    total = sum(p.stat().st_size for p in out.rglob("*") if p.is_file())
+    print(f"サイト全体 {total / 1e6:.1f} MB（GitHub Pages の上限は {PAGES_LIMIT / 1e6:.0f} MB） -> {args.out}")
+    if total > 0.85 * PAGES_LIMIT:
+        print("::warning::サイトが GitHub Pages の上限に近づいています")
     if not data["models"]:
         print("モデルが見つかりません", file=sys.stderr)
         return 1

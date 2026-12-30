@@ -50,6 +50,25 @@ Blender のスクリプトで組み立てる乗り物の 3D モデルです。
   - `"hidden": true` にすると、そのモデルを表示しません。
   - `"parts": true` にすると、カタログに書いた種類だけを並べます。残りはシミュレーターが使う部品として、一覧（`models.json`）にだけ入れます。
 
+### サイトに載せる GLB の圧縮
+
+GitHub Pages に載せられるのは 1 GB までなので、公開するときは GLB を小さくします（`tools/compress_glb.mjs`）。リポジトリの `models/` の GLB は変えません。
+
+- 形は、座標を 1/16384 m（誤差 0.03 mm）、法線を 1/4096、UV を 1/16384 の刻みに丸めてから、[meshopt](https://github.com/zeux/meshoptimizer)（glTF の拡張 `EXT_meshopt_compression`）で圧縮します。三角形の数、ノード、材質、動きは変わりません。
+- 画像は GLB の外の `tex/` に出し、塗装や詳細版・軽量版で同じものは 1 つを共有します。画像そのものは変わりません。
+- 「GLB をダウンロード」のボタンは、ほかのソフトでも開ける、圧縮前の GLB（リポジトリにあるもの）を渡します。
+- 書き出した GLB はその場で復元して比べ、合わなければサイトの組み立てを止めます。サイト全体が 850 MB を超えると警告を出します。
+
+圧縮で中身が変わらないことのテスト（`GLB=models` を付けると、すべての GLB を調べます）:
+
+```bash
+npm ci --prefix tools
+```
+
+```bash
+node --test tests/tools/*.test.mjs
+```
+
 ### 手元で確認する
 
 ```bash
@@ -60,7 +79,7 @@ python3 tools/build_site.py --out _site
 python3 -m http.server -d _site 8000
 ```
 
-http://localhost:8000/ を開きます。`--no-branches` をつけると、作業ツリーのモデルだけを使います。
+http://localhost:8000/ を開きます。`--no-branches` をつけると、作業ツリーのモデルだけを使います。`--compress` をつけると、公開するサイトと同じ圧縮した GLB になります（先に `npm ci --prefix tools` が要ります）。
 
 ## トレインシミュレーター
 

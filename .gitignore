@@ -3,3 +3,4 @@ __pycache__/
 *.blend1
 /tmp/
 _site/
+node_modules/

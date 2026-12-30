@@ -3,8 +3,9 @@
 // 部品は名前で引く。同じ部品が並んでいるだけの見本配置なので、最初の 1 つの形だけを使う。
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 
-const loader = new GLTFLoader();
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder); // 公開しているサイトの GLB は圧縮してある
 export const loadGLTF = (url, onProgress) => new Promise((ok, ng) => loader.load(url, ok, onProgress, (e) => ng(new Error(`${url} を読み込めません: ${e?.message || e}`))));
 
 const baseName = (n) => n.replace(/_LOD1/, "").replace(/([._]\d+)+$/, "").replace(/(Rail_[LR])\d+$/, "$1");

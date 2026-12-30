@@ -27,10 +27,13 @@ jobs:
         with:
           fetch-depth: 0 # 全ブランチを取得して、ほかのブランチのモデルも探す
 
+      - name: Install the GLB compressor
+        run: npm ci --prefix tools --ignore-scripts --no-audit --no-fund
+
       - name: Build site
         env:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch || github.ref_name }}
-        run: python3 tools/build_site.py --out _site --default-branch "$DEFAULT_BRANCH"
+        run: python3 tools/build_site.py --out _site --compress --default-branch "$DEFAULT_BRANCH"
 
       - uses: actions/upload-pages-artifact@v4
         if: github.event_name != 'pull_request'

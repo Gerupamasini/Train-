@@ -309,10 +309,11 @@ function renderVariantState() {
   }
 
   const file = currentFile();
-  const dl = $("download");
-  dl.href = file.url;
-  dl.setAttribute("download", file.url.split("/").pop());
-  dl.textContent = `GLB をダウンロード（${mb(file.bytes)}）`;
+  // 公開しているサイトの GLB は圧縮してあるので、ほかのソフトでも開ける元のファイル（raw）を渡す
+  const dl = $("download"), raw = file.raw || file;
+  dl.href = raw.url;
+  dl.setAttribute("download", raw.url.split("/").pop());
+  dl.textContent = `GLB をダウンロード（${mb(raw.bytes)}）`;
   renderFacts();
 }
 
