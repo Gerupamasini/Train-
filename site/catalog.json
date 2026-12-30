@@ -46,7 +46,7 @@
       "name": "E5 系新幹線",
       "subtitle": "JR 東日本・U 編成（10 両）",
       "kind": "新幹線",
-      "description": "東北新幹線「はやぶさ」の量産車 U 編成 10 両（全長 253 m、座席 731 席）です。約 15 m ある先頭形状は、7 枚の写真からカメラの位置と曲面を同時に解いて求めました。塗り分け、前面窓、灯具、先頭車の扉と窓、シンボルマークも実車の写真で測っています。普通車・グリーン車・グランクラスの客室、運転台、台車つき。中間車の窓割りの一部、パンタグラフの細部、室内の寸法は推定です。",
+      "description": "東北新幹線「はやぶさ」の量産車 U 編成 10 両（全長 253 m、座席 731 席）です。約 15 m ある先頭形状は、正面・斜め・真横・見下ろしなど 13 枚の写真から、カメラの位置と曲面を同時に解いて求めました。塗り分け、前面窓、灯具、先頭車の扉と窓、シンボルマークも実車の写真で測っています。普通車・グリーン車・グランクラスの客室、運転台、台車つき。中間車の窓割りの一部、パンタグラフの細部、室内の寸法は推定です。",
       "variants": [
         { "key": "u", "name": "常盤グリーンと飛雲ホワイト、はやてピンクの帯（U 編成）", "note": "10 両・実車 U3 編成" }
       ],
@@ -67,7 +67,7 @@
         { "name": "8 号車", "orbit": "0deg 88deg 31m", "target": "-62.5m 2.3m 0m", "fov": "45deg" },
         { "name": "9 号車（グリーン車）", "orbit": "0deg 88deg 31m", "target": "-87.5m 2.3m 0m", "fov": "45deg" },
         { "name": "10 号車（グランクラス）", "orbit": "0deg 88deg 31m", "target": "-113.25m 2.3m 0m", "fov": "45deg" },
-        { "name": "前面窓", "orbit": "68deg 66deg 6m", "target": "118.3m 2.6m 0m", "fov": "38deg" },
+        { "name": "前面窓", "orbit": "68deg 66deg 6m", "target": "119.8m 2.6m 0m", "fov": "38deg" },
         { "name": "シンボルマーク", "orbit": "0deg 88deg 6m", "target": "101.5m 2.45m 1.6m", "fov": "38deg" },
         { "name": "パンタグラフと防音板", "orbit": "40deg 62deg 11m", "target": "53.9m 4m 0m", "fov": "40deg" },
         { "name": "屋根", "orbit": "30deg 48deg 26m", "target": "53.9m 3.4m 0m", "fov": "40deg" },
@@ -75,7 +75,7 @@
         { "name": "普通車の客室", "orbit": "-90deg 83deg 3m", "target": "84m 2.33m 0m", "fov": "72deg", "interior": true },
         { "name": "グリーン車の客室", "orbit": "-90deg 83deg 3m", "target": "-89.5m 2.33m 0m", "fov": "72deg", "interior": true },
         { "name": "グランクラスの客室", "orbit": "90deg 83deg 3m", "target": "-106.85m 2.3m 0m", "fov": "72deg", "interior": true },
-        { "name": "運転台", "orbit": "-90deg 74deg 2m", "target": "117m 2.33m 0m", "fov": "78deg", "interior": true }
+        { "name": "運転台", "orbit": "-90deg 74deg 2m", "target": "118.5m 2.33m 0m", "fov": "78deg", "interior": true }
       ]
     },
     {
@@ -83,7 +83,7 @@
       "name": "E6 系新幹線",
       "subtitle": "JR 東日本・Z 編成（7 両）",
       "kind": "新幹線",
-      "description": "秋田新幹線「こまち」の量産車 Z 編成 7 両（全長 148.65 m、座席 336 席）です。約 13 m ある先頭形状は、5 枚の写真からカメラの位置と曲面を同時に解いて求めました。塗り分け、前面窓、頬の前照灯、乗務員扉も実車の写真で測っています。普通車・グリーン車の客室、運転台、台車つき。側面の「こまち」のロゴは、位置と図柄を確かめられなかったので付けていません。中間車の窓割りの一部、パンタグラフの細部、室内の寸法は推定です。",
+      "description": "秋田新幹線「こまち」の量産車 Z 編成 7 両（全長 148.65 m、座席 336 席）です。約 13 m ある先頭形状は、正面・斜め・真横・見下ろしなど 9 枚の写真から、カメラの位置と曲面を同時に解いて求めました。塗り分け、前面窓、頬の前照灯、乗務員扉も実車の写真で測っています。普通車・グリーン車の客室、運転台、台車つき。側面の「こまち」のロゴは、位置と図柄を確かめられなかったので付けていません。中間車の窓割りの一部、パンタグラフの細部、室内の寸法は推定です。",
       "variants": [
         { "key": "z", "name": "茜色と飛雲ホワイト（Z 編成）", "note": "7 両・実車 Z16 編成" }
       ],
@@ -101,14 +101,14 @@
         { "name": "15 号車", "orbit": "0deg 88deg 26m", "target": "-20.5m 2.3m 0m", "fov": "45deg" },
         { "name": "16 号車", "orbit": "0deg 88deg 26m", "target": "-41m 2.3m 0m", "fov": "45deg" },
         { "name": "17 号車", "orbit": "0deg 88deg 26m", "target": "-62.79m 2.3m 0m", "fov": "45deg" },
-        { "name": "前面窓", "orbit": "68deg 66deg 6m", "target": "68.12m 2.6m 0m", "fov": "38deg" },
+        { "name": "前面窓", "orbit": "68deg 66deg 6m", "target": "69.33m 2.6m 0m", "fov": "38deg" },
         { "name": "前照灯", "orbit": "62deg 74deg 3.6m", "target": "69.33m 2m 0.85m", "fov": "38deg" },
         { "name": "パンタグラフと防音板", "orbit": "40deg 62deg 11m", "target": "47.65m 4m 0m", "fov": "40deg" },
         { "name": "屋根", "orbit": "30deg 48deg 26m", "target": "47.65m 3.4m 0m", "fov": "40deg" },
         { "name": "車両の間", "orbit": "0deg 86deg 8m", "target": "30.75m 2.3m 0m", "fov": "38deg" },
         { "name": "普通車の客室", "orbit": "-90deg 83deg 3m", "target": "18.17m 2.33m 0m", "fov": "72deg", "interior": true },
         { "name": "グリーン車の客室", "orbit": "-90deg 83deg 3m", "target": "56.79m 2.33m 0m", "fov": "72deg", "interior": true },
-        { "name": "運転台", "orbit": "-90deg 74deg 2m", "target": "67.13m 2.18m 0m", "fov": "78deg", "interior": true }
+        { "name": "運転台", "orbit": "-90deg 74deg 2m", "target": "68.07m 2.27m 0m", "fov": "78deg", "interior": true }
       ]
     },
     {

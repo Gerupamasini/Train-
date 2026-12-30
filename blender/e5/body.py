@@ -246,7 +246,7 @@ class Builder:
 
     def cover_seam(self):
         """前頭カバー（連結器を納める左右 2 枚のふた）の継ぎ目と、中央の合わせ目"""
-        q = self.loop_seam("H", .012, .016)
+        q = self.loop_seam("H", .018, .016)
         P = self.sh.pos(q)
         tip = self.sh.G[0, 0, 2]                                                # 鼻先のごく近くは、線が面の上で急に曲がるので細かく取る
         z = np.linspace(P[0, 2] - .010, P[-1, 2] + .010, 60)
@@ -255,7 +255,7 @@ class Builder:
         c = c[c[:, 0] < np.interp(np.linspace(0, 1, len(c)), [0, 1], [q[0, 0], q[-1, 0]]) - .004]
         self.region(np.vstack([[(0.0, 0.0), (c[0, 0], 0.0)], c, [(c[-1, 0], 1.0), (0.0, 1.0)]]), ("mat", "gap", .0015), False)
         if "H2" in SHAPE["lines"]:
-            self.loop_seam("H2", .005, .008)
+            self.loop_seam("H2", .004, .005)
 
     def windscreen(self):
         """前面窓: 黒いゴム → 縁まで黒い 1 枚の曲面ガラス → 中の透明な窓（正面・灯室・左右の横窓）"""
@@ -312,9 +312,9 @@ class Builder:
 
     def under_nose(self):
         """鼻の下: 排障器を納める暗い口。面を少し奥へ下げ、材質を変える"""
-        d0, d1 = S.PLOW["d"][0] - .28, S.PLOW["d"][1] + .10
-        y = np.concatenate([np.linspace(0, S.PLOW["y"] - .22, 16), np.full(1, S.PLOW["y"] - .16)])
-        f = [(d0 + .30 * (v / S.PLOW["y"]) ** 2, v) for v in y] + [(d1, S.PLOW["y"] - .16)]
+        d1, y1 = S.PLOW["d"][1] + .10, S.PLOW["y"]
+        y = np.linspace(0, y1 - .12, 18)
+        f = [(S.plow_d(v) - .06, v) for v in y] + [(d1, y1 - .12)]
         q = np.array([(d, self.bottom(d, v)) for d, v in f])
         q[0, 1] = 1.0
         loop = np.vstack([q, [(d1, 1.0)]])
@@ -424,7 +424,7 @@ class Builder:
                         cut = [(a, x0), (x1, b)]
                 for p, q in cut:
                     if q - p > .06:
-                        d = np.linspace(p + .015, q - .015, max(2, int((q - p) / .6) + 2))
+                        d = np.linspace(p + .015, q - .015, max(2, int((q - p) / (.12 if S.HEAD and p < 9 else .6)) + 2))     # 先頭部は面が曲がるので細かく
                         self.patch.line(self.clip(sh.uv(sh.side(np.stack([d, d * 0 + z], 1)))))
 
     def louver(self, x0, x1, z0, z1, n=9):

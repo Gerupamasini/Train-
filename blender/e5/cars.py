@@ -61,6 +61,8 @@ def use(S, no, variant=None):
     S.WINDOWS = [rect(c, w, S.WIN_Z, S.WIN_R) for c, w in S.STYLE["windows"]] + [rect(c, w, S.WIN_Z, S.WIN_R) for c, w in S.STYLE["extra"]]
     a = S.GROOVE_D if S.HEAD else S.D0
     seams, louvers, hatches = skirt(S, a, S.D_END)
+    if S.HEAD:                                            # 先頭の 2 枚の板には吸気口がない [写真 M1・K1・K5]
+        louvers = [q for q in louvers if q[0] > a + 2.4]
     arches = []                                           # 台車は側面のカバーで隠れる。底だけを開ける
     for c in S.BOGIE_D:
         r = S.WHEELBASE / 2 + S.WHEEL_R + .16

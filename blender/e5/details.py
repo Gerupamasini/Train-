@@ -121,30 +121,29 @@ def wipers(sh, soup):
 
 
 def plow(b, soup):
-    """排障器 [推]: 鼻の下の暗い口の中に立つ、V 字の鋼の板。ボルトの列と、レール面近くの受け板"""
-    (d0, d1), y1, (z0, z1) = S.PLOW["d"], S.PLOW["y"], S.PLOW["z"]
-    m = 24
-    g = np.linspace(0, 1, m + 1)
-    d, y = d0 + (d1 - d0) * g ** 1.7, y1 * g
-    k = np.linspace(0, 1, 9)
-    P = np.array([np.stack([X(d - .16 * (1 - a) ** 2 + .05 * math.sin(math.pi * a)), y, z0 + (z1 + .12 - z0) * a + d * 0], 1) for a in k])
+    """排障器 [写真、厚みと奥は推]: 唇の切り欠きの奥から両脇へ下がる、浅い V 字の白い梁。車体と同じ色で、両脇にボルト穴が並ぶ"""
+    y1, (z0, z1) = S.PLOW["y"], S.PLOW["z"]
+    y = np.linspace(0, y1, 25)
+    d = S.plow_d(y)
+    k = np.linspace(0, 1, 7)
+    t = np.clip((y - .80) / (y1 - .80), 0, 1)
+    low = z0 + (z1 - .03 - z0) * t * t * (3 - 2 * t)                                    # 両端は外板の下端へせり上がって消える
+    P = np.array([np.stack([X(d + .07 * a), y, low + (z1 - low) * a], 1) for a in k])
+    w = np.linspace(.6, 1.6, 101)                                                        # 外板の外へ出る端は、すその内側へ寄せる
+    lim = np.array([w[np.maximum(np.argmin(b.sh.h.inside(np.full(101, a), w, np.full(101, z1 + .02)) > .03) - 1, 0)] for a in d])
+    P[..., 1] = np.minimum(P[..., 1], np.where(y > .8, np.maximum(lim, .8), 9.0))
     P[:, 0, 1] = 0
     grid(soup, P, "plow", np.array([1.0, .3, 0]))
     N = unit(np.cross(np.gradient(P, axis=1), np.gradient(P, axis=0)))
     N *= np.sign(N[..., :1].mean())
-    R = P - N * .016
-    i, j = [a.ravel() for a in np.mgrid[0:P.shape[0] - 1, 0:P.shape[1] - 1]]
-    for tri in ([(0, 0), (1, 0), (1, 1)], [(0, 0), (1, 1), (0, 1)]):
-        soup.add(np.stack([R[i + u, j + w] for u, w in tri], 1), -np.stack([N[i + u, j + w] for u, w in tri], 1), None, "under_dark")
-    soup.quads(P[0], R[0], -UP, None, "plow")
-    for a in (6, 9, 12, 15):
-        disc(soup, P[4, a], N[4, a], .024, "bolt", 14, .008, .006)
-    lo = P[0, 3:-2]
-    n = unit(N[0, 3:-2] * [1, 1, 0])
-    A, B = lo + n * .010, lo + n * .010 - [0, 0, .055]
-    soup.quads(A + [0, 0, .05], B, n, None, "steel_dark")
-    soup.quads(B, B - n * .05, -UP, None, "steel_dark")
-    soup.quads(A - n * .05 + [0, 0, .05], B - n * .05, -n, None, "steel_dark")
+    b0 = P[0] - [.16, 0, 0]                                            # 梁の底の面と、奥の面
+    soup.quads(P[0], b0, -UP, None, "plow")
+    soup.quads(b0, np.stack([b0[:, 0], b0[:, 1], b0[:, 2] * 0 + z1], 1), -N[0], None, "under_dark")
+    for c in (.45, .72):
+        for e in (-.105, -.035, .035, .105):
+            i = np.interp(c + e, y, np.arange(len(y)))
+            p = np.array([np.interp(c + e, y, P[2, :, a]) for a in range(3)])
+            disc(soup, p + N[2, int(round(i))] * .001, N[2, int(round(i))], .021, "under_dark", 14, .002, .002)
 
 
 # ---- 側面 -----------------------------------------------------------------------
@@ -189,7 +188,7 @@ def side(sh, soup, b):
         bolts(sh, soup, sh.side([(a, c) for a in (x0 + .045, x1 - .045) for c in (z0 + .040, z1 - .040)]), .011, h=.004)
     # 車体と床下カバーのすき間の縁の、細かく並ぶボルト [写真]
     for x0, x1, z0, z1 in b.gaps():
-        g = np.linspace(x0, x1, max(2, int((x1 - x0) / .6)))
+        g = b.rows(x0, x1)
         strip(sh, soup, np.stack([g, g * 0 + z1 + .008], 1), .012, .010, "alu")
         for p, n in zip(sh.pos(q_ := sh.side([(d, z0 - .020) for d in np.arange(x0 + .12, x1 - .05, .245)])), sh.nor(q_)):
             disc(soup, p, n, .010, "bolt", 6, .006)

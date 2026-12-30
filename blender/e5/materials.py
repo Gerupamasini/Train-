@@ -9,7 +9,7 @@ from lib import bl, parts
 P = {   # 役割: (sRGB の色, 粗さ, 金属, その他)
     # 塗装
     **{k: (c, 0.42 if k in ("silver", "belt") else 0.20, 0.35 if k in ("silver", "belt") else 0.0, dict(coat=1.0, tex=True)) for k, c in S.PAINTS.items()},
-    "plow": ((120, 122, 124), 0.5, 0.3, {}),
+    "plow": ((214, 217, 216), 0.38, 0.0, {}),
     "end_white": ((206, 207, 203), 0.5, 0.0, dict(coat=0.2)),
     # すき間、ゴム、金具
     "gap": ((12, 12, 13), 0.85, 0.0, {}),

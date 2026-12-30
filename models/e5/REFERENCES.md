@@ -18,8 +18,8 @@
 | --- | --- | --- |
 | 編成の長さ | 253 m [公] | 252.999 m |
 | 車両の長さ | 先頭車 26,500 mm、中間車 25,000 mm [公] | 同じ（車両間のすき間・重なり 0.0 mm） |
-| 全幅 | 3,350 mm [公] | 3,351.6 mm |
-| 全高 | 3,650 mm [公] | 3,650.7 mm（パンタグラフと防音板を除く） |
+| 全幅 | 3,350 mm [公] | 3,352.0 mm |
+| 全高 | 3,650 mm [公] | 3,648.3 mm（パンタグラフと防音板を除く） |
 | 台車中心間 | 17,500 mm [公] | 17,500.0 mm |
 | 固定軸距 | 2,500 mm [公] | 2,500.0 mm |
 | 車輪径 | 860 mm [公] | 861.1 mm（中心から 750 mm の円） |
@@ -37,23 +37,41 @@
 
 ## 先頭形状の写真計測
 
-公開されている線図が見つからないので、写真から求めました。輪郭・塗り分けの線・前頭カバーの継ぎ目・前面窓の外周・車両の連結面・窓の列（E5 系はホームの縁も）を写真から読み取り、
+公開されている線図が見つからないので、正面・斜め前・真横・見下ろしなど、いろいろな角度の写真から求めました。輪郭（手前の唇や天蓋の輪郭も）・上体の肩の稜線・塗り分けの線・前頭カバーの継ぎ目・前面窓の外周・車両の連結面・窓の列を写真から読み取り、
 **カメラの位置と車体の曲面を同時に**最小二乗で解いています（`blender/e5/photo.py`、曲面の式は `blender/e5/hull.py`）。
 縮尺は、公表値の全幅・全高・車両の長さ・座席の間隔で決めています。
 
-| 記号 | 写真（Wikimedia Commons） | 写っている向き・車両 | 輪郭 | 白の上端 | 帯の上端 | カバーの継ぎ目 | 前面窓 [画素] | 倍率 [画素/m] | 輪郭のずれの目安 |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| O1 | [`JRE-TEC-E5 omiya.JPG`](https://commons.wikimedia.org/wiki/File:JRE-TEC-E5_omiya.JPG) | 左前の横。E523-3（U3） | 10.36 | 2.16 | 5.27 | 4.95 | 5.44 | 236 | 44 mm |
-| O2 | [`Series-E5-U44 Hayabusa-2.jpg`](https://commons.wikimedia.org/wiki/File:Series-E5-U44_Hayabusa-2.jpg) | 左前。E523-44（U44） | 8.43 | 2.36 | 8.42 | 5.17 | 6.02 | 244 | 35 mm |
-| S2 | [`Shinkansen series E5 set U9 at Shin-Hakodate-Hokuto Station 2018-02-09 (25312601527).jpg`](https://commons.wikimedia.org/wiki/File:Shinkansen_series_E5_set_U9_at_Shin-Hakodate-Hokuto_Station_2018-02-09_%2825312601527%29.jpg) | 斜め前の近く。E514-9（U9） | 7.92 | 4.17 | 5.67 | 5.29 | 14.53 | 137 | 58 mm |
-| S1 | [`Shinkansen train Hayabusa 18.jpg`](https://commons.wikimedia.org/wiki/File:Shinkansen_train_Hayabusa_18.jpg) | 斜め前の近く。E514 形 | 6.70 | 5.52 | 5.77 | 8.69 | 15.63 | 209 | 32 mm |
-| S3 | [`E5 Shinkansen to Tokyo at Shin-Hakodate-Hokuto Station.jpg`](https://commons.wikimedia.org/wiki/File:E5_Shinkansen_to_Tokyo_at_Shin-Hakodate-Hokuto_Station.jpg) | 斜め前。E514-24（U24） | 9.76 | 5.31 | 7.95 | 7.16 | 6.44 | 274 | 36 mm |
-| N1 | [`Series-E5-U2 Hayabusa-30.jpg`](https://commons.wikimedia.org/wiki/File:Series-E5-U2_Hayabusa-30.jpg) | 右前の遠く。E523-2（U2） | 4.75 | 3.59 | 2.50 | 4.72 | 6.16 | 167 | 28 mm |
-| N2 | [`Shinkansen, the Hayabusa and the Super-Komachi super express.jpg`](https://commons.wikimedia.org/wiki/File:Shinkansen%2C_the_Hayabusa_and_the_Super-Komachi_super_express.jpg) | 斜め前の遠く。E523-13（U13） | 6.76 | 2.95 | 1.74 | 4.21 | 8.21 | 180 | 38 mm |
+曲面は、鼻先の「筒」、その下の唇の「すそ」、両脇の白い「張り出し」、運転台の両脇から後ろへ太くなる「上体」、前面窓を載せた「天蓋」の 5 つの立体を滑らかにつないだものです。
 
-- ずれは、求めた曲面を写真に投影した線と、読み取った点との差の二乗平均です。**計算に使ったのと同じ写真**での値で、実車の測定値や、計算に使わなかった写真との比較はしていません。
-- 書き出した外板の塗装面（吸気口の羽根と、奥まった扉の板を除く）は、面積の 99 % が求めた曲面から 1.3 mm 以内にあります（`verify.py`）。
-- 編成の違う 7 枚を 1 つの形で解いているので、塗り分けや継ぎ目には、編成ごとの違いも含まれます。
+| 記号 | 写真 | 写っている向き・車両 | 輪郭 | 白の上端 | カバーの継ぎ目 | 前面窓 [画素] | 倍率 [画素/m] | 輪郭のずれの目安 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| F1 | [Flickr 51797766830](https://www.flickr.com/photo.gne?id=51797766830) | 正面、望遠。U 編成（営業車） | 5.0 | 1.2 | 1.2 | 3.8 | 138 | 36 mm |
+| M3 | [Flickr 53794456521](https://www.flickr.com/photo.gne?id=53794456521) | 正面の近く、見下ろし。実物大の展示（E514 形） | 3.9 | 2.1 | 2.0 | 3.2 | 194 | 20 mm |
+| M1 | [Flickr 54789635791](https://www.flickr.com/photo.gne?id=54789635791) | 真横。同じ展示 | 3.1 | 0.8 | - | 1.6 | 76 | 40 mm |
+| M2 | [Flickr 53794868970](https://www.flickr.com/photo.gne?id=53794868970) | 斜め前。同じ展示 | 4.0 | 1.6 | 1.7 | 2.7 | 106 | 38 mm |
+| M4 | [Flickr 53510642644](https://www.flickr.com/photo.gne?id=53510642644) | 斜め前の近く。同じ展示 | 5.7 | 2.1 | 2.3 | 3.1 | 157 | 37 mm |
+| M5 | [Flickr 53510642639](https://www.flickr.com/photo.gne?id=53510642639) | 上から見下ろし。同じ展示 | 3.9 | 1.6 | 1.2 | 4.2 | 71 | 56 mm |
+| G1 | [Flickr 39650235241](https://www.flickr.com/photo.gne?id=39650235241) | 右側面。E5 系の先頭車 | 2.7 | 1.6 | 2.4 | 1.9 | 66 | 41 mm |
+| J1 | [`JRE E523-1.jpg`](https://ja.wikipedia.org/wiki/%E3%83%95%E3%82%A1%E3%82%A4%E3%83%AB%3AJRE_E523-1.jpg) | 左側面。E523-1（U1） | 7.4 | 3.0 | 2.2 | 3.6 | 133 | 56 mm |
+| O1 | [`JRE-TEC-E5 omiya.JPG`](https://commons.wikimedia.org/wiki/File:JRE-TEC-E5_omiya.JPG) | 左前の横。E523-3（U3） | 4.8 | 2.0 | 4.4 | 5.0 | 224 | 21 mm |
+| O2 | [`Series-E5-U44 Hayabusa-2.jpg`](https://commons.wikimedia.org/wiki/File:Series-E5-U44_Hayabusa-2.jpg) | 左前。E523-44（U44） | 5.0 | 1.9 | 4.5 | 4.9 | 231 | 22 mm |
+| N1 | [`Series-E5-U2 Hayabusa-30.jpg`](https://commons.wikimedia.org/wiki/File:Series-E5-U2_Hayabusa-30.jpg) | 右前の遠く。E523-2（U2） | 3.3 | 1.4 | 3.5 | 8.3 | 156 | 21 mm |
+| S1 | [`Shinkansen train Hayabusa 18.jpg`](https://commons.wikimedia.org/wiki/File:Shinkansen_train_Hayabusa_18.jpg) | 斜め前の近く。E514 形 | 7.7 | 4.8 | 3.0 | 4.9 | 190 | 40 mm |
+| S3 | [`E5 Shinkansen to Tokyo at Shin-Hakodate-Hokuto Station.jpg`](https://commons.wikimedia.org/wiki/File:E5_Shinkansen_to_Tokyo_at_Shin-Hakodate-Hokuto_Station.jpg) | 斜め前。E514-24（U24） | 6.6 | 5.1 | 3.6 | 24.0 | 253 | 26 mm |
+
+- ずれは、求めた曲面を写真に投影した線と、読み取った点との差の二乗平均です。実車そのものの測定値との比較ではありません。
+- 記号 O・N・S（E5 系）と R（E6 系）は前の版でも使った写真で、輪郭の読み取りが粗いため、重みを 0.35 に下げています。
+- 計算に**使わなかった**写真でも、カメラだけを合わせて比べました。ずれは次のとおりです。
+
+| 写真 | 白の上端 / カバーの継ぎ目 / 前面窓 のずれ [cm] |
+| --- | --- |
+| [`Series-E5-U15 Yamabiko-50.jpg`](https://commons.wikimedia.org/wiki/File:Series-E5-U15_Yamabiko-50.jpg) | 2 / 3 / 5 |
+| [Flickr 17157354773](https://www.flickr.com/photo.gne?id=17157354773) | 7 / 8 / 14 |
+
+- 書き出した外板の塗装面（吸気口の羽根と、奥まった扉の板を除く）は、面積の 99 % が求めた曲面から 1 mm 以内にあります（`verify.py`）。
+- 近くからの写真（M1〜M5）は、鉄道博物館にある E514 形の実物大の展示です。営業車の写真（F1・G1・J1 など）とも同じ形で合いました。
+- 張り出しの上の縁は、正面の写真では公表の全幅より片側 3〜5 cm 外に見えますが、公表の全幅 3,350 mm で頭打ちにしています。
+- 編成の違う写真を 1 つの形で解いているので、塗り分けや継ぎ目には、編成ごとの違いも含まれます。
 
 ## 部分ごとの根拠
 
@@ -61,14 +79,15 @@
 | --- | --- |
 | 塗り分け（常盤グリーン・飛雲ホワイト・はやてピンク）の線 | [写真]。色の数値は写真を見て決めた近似値 |
 | 前面窓、窓の中の前照灯 4 灯と尾灯、ワイパー、編成番号 | [写真] |
-| 先頭車の扉・乗務員扉・握り棒・窓・行先表示器の位置 | [写真] U3・U2・U13 |
+| 先頭車の扉・乗務員扉・握り棒・窓・行先表示器の位置 | [写真] U1・U3・U2 |
 | はやぶさのシンボルマーク | [写真] [`Logo Hayabusa.jpg`](https://commons.wikimedia.org/wiki/File:Logo_Hayabusa.jpg) の輪郭を読み、コードで描き直した。位置は U2・U3 の写真 |
 | グリーン車の四つ葉・号車札・点検ふた | [写真] [`E5 Shinkansen Green Car at Shin-Hakodate-Hokuto Station.jpg`](https://commons.wikimedia.org/wiki/File:E5_Shinkansen_Green_Car_at_Shin-Hakodate-Hokuto_Station.jpg) |
 | 中間車の扉の並び | 扉の数と並びは編成の資料、窓は席数と座席の間隔から割り付けた [推] |
 | パンタグラフ脇の防音板 | 形と、3 号車の新青森寄りにあることは [写真]。寸法は [推]。7 号車も同じ向きとした [推] |
 | パンタグラフの腕・台枠・碍子 | [推]（シングルアームで、上げた姿勢と畳んだ姿勢） |
 | 床下カバーの継ぎ目・吸気口 | 高さと形は [写真]、割り付けは [推] |
-| 鼻の下の排障器、台車の細部 | [推] |
+| 鼻の下の排障器 | 前の面の形と高さ、ボルト穴の並びは [写真]。厚みと奥は [推] |
+| 台車の細部 | [推] |
 | 客室・グランクラス・運転台 | 席の並びと間隔は [公]。形・寸法・柄は [推] |
 | 全周幌の色 | [写真] |
 

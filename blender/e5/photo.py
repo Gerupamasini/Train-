@@ -9,9 +9,11 @@
 座標: d = 先端からの距離（後ろが正）、y = 左、z = レール上面から [m]。カメラの x は -d。
 線の種類:
   S       輪郭（視線が曲面に接する）
+  O       手前の輪郭（天蓋、筒、すその唇など。奥にも車体が続いているところ）。視線の上で最初の山
   BL      白い部分の上端（高さ z を d の関数とする）。筒では緑との境、車体では帯の下端
   BU      帯の上端
   H       前頭カバーの継ぎ目、H2 = その後ろの細い継ぎ目（断面のまわりの角度 → d）
+  R       上体の肩の稜線（上を向いた面と横を向いた面の境）
   W       前面窓の外周（(y, z) 平面の閉曲線）
   joint   車両の連結面（d と側面が分かっている縦の線）。前後の縮尺を決める
   pitch   客室窓の列（間隔 = 座席の間隔）。前後の縮尺を決める
@@ -106,11 +108,12 @@ class Problem:
         q = (np.asarray(X, float) * [-1, 1, 1] - c[4:7]) @ R.T
         return np.exp(c[0]) * q[:, :2] / q[:, 2:] + np.array(size) / 2
 
-    def trace(self, x, h, k, uv, n=110):
+    def trace(self, x, h, k, uv, n=150):
         """視線に沿った曲面の値。(始点, 向き, T, 値)"""
         o, r, f = self.rays(x, k, uv)
         q = np.where(abs(r) < 1e-9, 1e-9, r)
         lo, hi = np.array([-.3, -1.95, .1]), np.array([40, 1.95, 4.0])
+        hi = np.where((abs(r[:, :1]) > .94 * np.linalg.norm(r, axis=1)[:, None]) * [1, 0, 0], self.S["end"] + 1, hi)       # 前から見た写真は、先頭部だけを細かく調べる
         a, b = (lo - o) / q, (hi - o) / q
         t0, t1 = np.maximum(np.minimum(a, b).max(1), .3), np.maximum(a, b).min(1)
         t1 = np.maximum(t1, t0 + .05)
@@ -129,7 +132,15 @@ class Problem:
             o, r, f, T, V = self.trace(x, h, k, uv)
             i = np.arange(len(uv))
             # 輪郭: 視線の上の最大値を 0 にする
-            j = np.clip(V.argmax(1), 1, V.shape[1] - 2)
+            j = V.argmax(1)
+            O = np.concatenate([np.full(len(a), t == "O") for t, a in obs])
+            if O.any():                                      # 最初の、はっきりした山
+                U = V[O]
+                m = np.maximum.accumulate(U, 1)
+                e = (m - U > .012) & (m > -.30)
+                e = np.where(e.any(1), e.argmax(1), U.shape[1] - 1)
+                j[O] = np.where(np.arange(U.shape[1])[None] <= e[:, None], U, -9).argmax(1)
+            j = np.clip(j, 1, V.shape[1] - 2)
             a, b, c = V[i, j - 1], V[i, j], V[i, j + 1]
             s = np.clip(.5 * (a - c) / np.minimum(a - 2 * b + c, -1e-9), -1, 1)
             dt = T[:, 1] - T[:, 0]
@@ -146,12 +157,21 @@ class Problem:
                 lo, hi = np.where(q, lo, m), np.where(q, m, hi)
             t = np.where(ok, hi, tp)
             X = o + r * t[:, None]
-            p0 = 0
+            p0, S0 = 0, h.k["Wu"][0]
             for typ, a in obs:
                 e = slice(p0, p0 + len(a))
                 p0 = e.stop
-                if typ == "S":
-                    out.append((k, "S", peak[e] * f / tp[e] * w))
+                if typ in ("S", "O"):
+                    out.append((k, typ, peak[e] * f / tp[e] * w))
+                    continue
+                if typ == "R":
+                    Q = o + r[e][:, None] * T[e][..., None]
+                    Y, Z = h.ridge(np.clip(Q[..., 0], S0, None))
+                    e2 = np.where((Q[..., 0] > S0) & (Q[..., 0] < 14.5), np.hypot(np.abs(Q[..., 1]) - Y, Q[..., 2] - Z), 9.0)
+                    m = e2.argmin(1)
+                    n = np.arange(len(m))
+                    tm = T[e][n, m]
+                    out.append((k, "R", np.clip(np.r_[np.abs(Q[n, m, 1]) - Y[n, m], Q[n, m, 2] - Z[n, m]], -.5, .5) * np.r_[f / tm, f / tm] * .5 * w))
                     continue
                 P, scale = X[e], f / t[e]
                 y, z, d = np.abs(P[:, 1]), P[:, 2], P[:, 0]
@@ -205,15 +225,14 @@ class Problem:
             e.append(np.diff(v, 2) / L.get("sigma", .3))
         for n, i, v, s in S["fix"]:
             e.append(np.array([(x[self.slices["c:" + n]][i] - v) / s]))
-        # 車体は後ろの一定断面から外へはみ出さない、窓の手前で細くならない
+        # 上体は後ろへ向かって太く高くなる一方。屋根の傾きは窓の上から後ろへゆるくなる
         d = np.linspace(0, S["end"], 60)
-        W = h.par("Wb", d)
-        e.append(np.maximum(np.diff(W) * -1, 0) / .003)
-        e.append(np.maximum(-np.diff(h.par("Tb", d)), 0) / .004)
-        e.append(np.maximum(-np.diff(h.par("TA", d)), 0) / .004)
-        # 屋根は、窓の上から後ろへ向かって傾きがゆるくなる一方
-        d = np.linspace(S["knots"]["Tb"][4], S["end"], 30)
-        e.append(np.maximum(np.diff(h.par("Tb", d), 2), 0) / .0008)
+        for n in ("Wu", "Tu", "TA"):
+            e.append(np.maximum(-np.diff(h.par(n, d)), 0) / .003)
+        for n in ("Wb", "WA", "Wu"):                         # 全幅（公表値）を超えない
+            e.append(np.maximum(h.par(n, d) - S["coef"]["Wb"][-1], 0) / .003)
+        d = np.linspace(S["crest"], S["end"], 30)
+        e.append(np.maximum(np.diff(h.par("Tu", d), 2), 0) / .0008)
         # くちばしは、上から見ても横から見てもふくらんだ形（へこまない）
         d = np.linspace(0, 1.7, 26)[:, None] ** 2 + .01
         for n, s in (("WA", 1), ("TA", 1), ("BA", -1)):
@@ -277,7 +296,7 @@ class Problem:
         for k, t, a in self.residual(x):
             if k:
                 tab.setdefault(k, {}).setdefault(t, []).append(a / self.ph[k].get("weight", 1.0))
-        kinds = ["S", "BL", "BU", "H", "H2", "W", "miss", "joint", "edge", "pitch"]
+        kinds = ["S", "O", "R", "BL", "BU", "H", "H2", "W", "miss", "joint", "edge", "pitch"]
         print("写真  " + "".join(f"{t:>8s}" for t in kinds) + "   [画素, 二乗平均]   倍率 [画素/m]")
         rows = {}
         for k, v in tab.items():
