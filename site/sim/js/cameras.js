@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { MapControls } from "three/addons/controls/MapControls.js";
 import { clamp } from "./curve.js";
-import { structureAt } from "./ground.js";
+import { inTunnel, structureAt } from "./ground.js";
 
 export const MODES = { cab: "運転台", chase: "追跡", side: "沿線", seat: "客室", free: "自由" };
 
@@ -146,14 +146,39 @@ export class Cameras {
       // カメラの方位は列車の向きにゆっくり追従する
       this.th = this.th === undefined || this.last !== t ? th : this.th + Math.atan2(Math.sin(th - this.th), Math.cos(th - this.th)) * Math.min(1, dt * 1.6);
       const y = this.th + a, r = this.dist * Math.cos(b);
-      cam.position.set(this.focus.x + Math.cos(y) * r, this.focus.y + this.dist * Math.sin(b), this.focus.z + Math.sin(y) * r);
-      const h = world.ground.height(cam.position.x, cam.position.z) + 0.9;
-      if (cam.position.y < h) cam.position.y = h;
+      let fore = Math.cos(a) * r, side = Math.sin(a) * r, up = this.dist * Math.sin(b);
+      // 上屋のある駅では、屋根や壁の外に出ないよう、線路のすぐ上・列車のわきまで寄る（高く見下ろすときは、そのまま）
+      const tube = this._tube(t, Math.abs(fore)), roof = up < 14 && !tube ? this._roof(t) : null;
+      // トンネルでは、カメラも中に入る。複線は上下線のあいだの架線より上（すれ違う列車に当たらない）、単線は列車の先で待つ
+      this.tube = tube?.wide ? (this.last === t && this.was === "chase" ? clamp((this.tube || 0) + dt, 0, 1) : 1) : clamp((this.tube || 0) - dt, 0, 1);
+      if (tube) this.mid = tube.side;
+      this.under = clamp((this.under || 0) + (roof ? 1 : -1) * dt * 0.8, 0, 1);
+      if (roof) this.away = roof.side;
+      if (this.tube) {
+        const k = this.tube * this.tube * (3 - 2 * this.tube);
+        side += (2.15 * this.mid - side) * k;
+        up += (3.5 - up) * k;
+        fore += (Math.sign(fore || -1) * clamp(Math.abs(fore), 14, 45) - fore) * k;
+      } else if (this.under) {
+        const k = this.under * this.under * (3 - 2 * this.under), s = 3.7 * this.away;
+        side += (s - side) * k;
+        up += (Math.min(up, 2.6) - up) * k;
+        if (Math.abs(fore) < 6) fore += ((fore < 0 ? -6 : 6) - fore) * k;
+      }
+      cam.position.set(this.focus.x + Math.cos(this.th) * fore - Math.sin(this.th) * side, this.focus.y + up, this.focus.z + Math.sin(this.th) * fore + Math.cos(this.th) * side);
+      if (tube && !tube.wide) {
+        t.route.frame(t.u + t.heading * (t.half + clamp(this.dist * 0.6, 12, 40)), F);
+        cam.position.set(F.x, F.y + 2.6, F.z);
+      } else if (this.tube < 0.9) {
+        const h = world.ground.height(cam.position.x, cam.position.z) + 0.9;
+        if (cam.position.y < h) cam.position.y = h;
+      }
       cam.lookAt(this.focus);
       this.shadow = clamp(this.dist * 1.3, 55, 260);
       this._fov("chase");
     }
     this.last = t;
+    this.was = this.mode;
     if (cam.near !== near) {
       cam.near = near;
       cam.updateProjectionMatrix();
@@ -161,6 +186,27 @@ export class Cameras {
     cam.updateMatrixWorld();
     this.speed = this.prev.distanceTo(cam.position) / Math.max(dt, 1e-3);
     this.prev.copy(cam.position);
+  }
+
+  /** 列車の中ほどが、モデルのある駅（own）のホームのあたりにいるか。ホームと反対の側（進む向きから見て +1 右 / -1 左）を返す */
+  _roof(t) {
+    const l = t.route.locate(t.u + t.heading * (t.half - Math.min(t.half, 22))), st = this.world.net.stationsOn(l.edge).find((q) => q.own && Math.abs(q.s - l.s) < q.len / 2 + 40);
+    return st ? { side: -st.side * l.dir * t.heading } : null;
+  }
+
+  /** 追跡カメラがトンネルに入る所か。列車の少し先（速さの 1.4 秒分）から、back (m) 後ろのカメラの所までのどこかがトンネルなら {wide: 複線か, side: 相手の線路の側} */
+  _tube(t, back) {
+    const u = t.u + t.heading * (t.half - Math.min(t.half, 22));
+    let out = null;
+    for (const d of [t.v * 1.4, 0, -Math.min(back, 45)]) {
+      if (!t.route.reach(u + t.heading * d)) continue;
+      const l = t.route.locate(u + t.heading * d);
+      if (!inTunnel(structureAt(l.edge, l.s).type)) continue;
+      out = { wide: Boolean(l.edge.pair), side: (l.edge.pair || 0) * l.dir * t.heading };
+      if (!out.wide) break;
+    }
+    t.route.trim(t.u - t.half, t.u + t.half);
+    return out;
   }
 
   _fov(m) {
@@ -175,13 +221,18 @@ export class Cameras {
     const lead = this._lead(t, V);
     if (!this.spot || lead.distanceTo(this.spot.p) > this.spot.far) {
       const ahead = clamp(60 + t.v * 5, 70, 420), d = t.heading;
-      let best = null;
+      let best = null, tube = null;
       for (let i = 0; i < 24; i++) {
         const u = t.lead() + d * (ahead + i * 23);
         if (!t.route.reach(u)) break;
         t.route.frame(u, F);
         const loc = t.route.locate(u);
-        if (structureAt(F.edge, loc.s).type === "tunnel") continue;
+        if (inTunnel(structureAt(F.edge, loc.s).type)) {
+          // 外へ出る所がないときは、トンネルの壁ぎわに立つ（複線では、相手の線路の向こう）
+          const o = F.edge.pair ? F.edge.pair * loc.dir * 6.6 : 2.4;
+          tube ||= { p: new THREE.Vector3(F.x - Math.sin(F.th) * o, F.y + 1.9, F.z + Math.cos(F.th) * o) };
+          continue;
+        }
         // 複線では、相手の線路がない側に立つ
         const side = F.edge.pair ? -F.edge.pair * loc.dir : i % 2 ? 1 : -1;
         const off = 9 + (i % 5) * 4.5;
@@ -192,6 +243,7 @@ export class Cameras {
         if (score < 2) break;
       }
       t.route.trim(t.u - t.half, t.u + t.half);
+      best ||= tube;
       if (!best) best = { p: lead.clone().add(W.set(12, 4, 12)) };
       this.spot = { p: best.p, far: Math.max(t.length + 120, ahead * 1.9 + 120) };
       if (lead.distanceTo(best.p) > this.spot.far) this.spot.far = lead.distanceTo(best.p) + 200;

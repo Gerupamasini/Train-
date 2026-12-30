@@ -28,6 +28,7 @@
       <button type="button" data-mode="build" aria-pressed="false">線路を引く</button>
     </div>
     <nav>
+      <button type="button" id="open-map">全体マップ</button>
       <button type="button" id="sound" aria-pressed="false">音 切</button>
       <button type="button" id="open-settings">設定</button>
       <button type="button" id="open-help">操作</button>
@@ -37,6 +38,18 @@
 
   <section class="cams drive-only" aria-label="カメラ">
     <div class="seg" id="cams" role="group"></div>
+  </section>
+
+  <section class="mini" id="mini" aria-label="ミニマップ">
+    <div class="mini-map">
+      <canvas id="mini-view"></canvas>
+      <div class="mini-keys">
+        <button type="button" data-mini="in" aria-label="ミニマップを拡大">＋</button>
+        <button type="button" data-mini="out" aria-label="ミニマップを縮小">−</button>
+        <button type="button" data-mini="up" aria-pressed="false" title="進む向きを上にする">向き</button>
+      </div>
+    </div>
+    <div class="mini-line"><canvas id="mini-strip"></canvas><p id="mini-text">—</p></div>
   </section>
 
   <section class="hud drive-only" aria-label="運転台">
@@ -143,7 +156,14 @@
       <tr><th><kbd>Q</kbd></th><td>前方の分岐を切り替える</td></tr>
       <tr><th><kbd>H</kbd></th><td>警笛</td></tr>
       <tr><th><kbd>1</kbd>〜<kbd>5</kbd></th><td>カメラ: 運転台・追跡・沿線・客室・自由</td></tr>
+      <tr><th><kbd>V</kbd></th><td>音の入・切</td></tr>
     </table>
+    <h3>地図</h3>
+    <table>
+      <tr><th><kbd>M</kbd></th><td>全体マップを開く・閉じる（ミニマップのクリックでも開く）</td></tr>
+      <tr><th><kbd>N</kbd></th><td>ミニマップの表示・非表示</td></tr>
+    </table>
+    <p>全体マップでは、ドラッグで移動、ホイール（2 本指）で拡大・縮小します。列車を選ぶと乗り換え、駅の「移動」を押すと、乗っている列車をその駅のホームへ移します。下の図は線路の縦断面（標高）です。</p>
     <h3>視点</h3>
     <p>ドラッグで見回し、ホイール（2 本指）で寄り引きします。「自由」と「線路を引く」では、左ドラッグで移動、右ドラッグで回転です。</p>
     <h3>線路を引く</h3>
@@ -160,9 +180,34 @@
     <label class="field"><span>画質</span><select id="quality"><option value="low">低（軽い）</option><option value="mid">中</option><option value="high">高（重い）</option></select></label>
     <label class="field"><span>時間の進み</span><select id="rate"><option value="1">等倍</option><option value="2">2 倍</option><option value="4">4 倍</option></select></label>
     <label class="field"><span>音量</span><input type="range" id="volume" min="0" max="1" step="0.05" value="0.7"></label>
+    <label class="check"><input type="checkbox" id="mini-on" checked> ミニマップを表示する</label>
     <label class="check"><input type="checkbox" id="guard" checked> 保安装置（制限速度と停止位置の手前で自動ブレーキ）</label>
     <p><button type="button" id="reset">はじめの路線に戻す</button></p>
     <form method="dialog"><button class="primary">閉じる</button></form>
+  </dialog>
+
+  <dialog id="map" aria-label="全体マップ">
+    <canvas id="map-view" tabindex="0" aria-label="路線の地図。矢印キーで移動、+ と − で拡大・縮小、0 で全体"></canvas>
+    <header>
+      <h2>全体マップ</h2>
+      <div class="map-keys">
+        <button type="button" data-map="whole">全線</button>
+        <button type="button" data-map="train">乗っている列車</button>
+        <button type="button" data-map="in" aria-label="拡大">＋</button>
+        <button type="button" data-map="out" aria-label="縮小">−</button>
+      </div>
+      <button type="button" data-map="close" class="primary">閉じる</button>
+    </header>
+    <aside>
+      <h3>駅</h3>
+      <ul id="map-stops"></ul>
+      <h3>列車</h3>
+      <ul id="map-trains"></ul>
+      <p class="hint" id="map-credit"></p>
+    </aside>
+    <canvas id="map-profile" aria-label="線路の縦断面図"></canvas>
+    <p id="map-tip" hidden></p>
+    <p id="map-note" role="status" hidden></p>
   </dialog>
 
   <p id="credit" hidden></p>

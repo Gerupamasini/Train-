@@ -8,6 +8,7 @@ import { KINDS, Network } from "./network.js";
 import { VEHICLES } from "./vehicles.js";
 import { FIRST, ROUTES, openRoute } from "./routes.js";
 import { clamp } from "./curve.js";
+import { Atlas, Backdrop, MiniMap, callName } from "./map.js";
 
 const $ = (id) => document.getElementById(id);
 const PREFS = "train-sim-prefs";
@@ -34,7 +35,7 @@ const asked = new URLSearchParams(location.search).get("line");
 const LINE = ROUTES[asked] ? asked : ROUTES[prefs.line] ? prefs.line : FIRST;
 const STORE = ROUTES[LINE].store;
 
-let route, world, cams, editor, sound, train = null, mode = "drive", dirty = false;
+let route, world, cams, editor, sound, mini, atlas, train = null, mode = "drive", dirty = false, settling = false;
 
 // ---- 知らせ -----------------------------------------------------------------
 
@@ -88,6 +89,16 @@ async function boot() {
       kindNote();
     },
   });
+  const back = new Backdrop(route.land?.map);
+  mini = new MiniMap($("mini-view"), $("mini-strip"), $("mini-text"), back, prefs);
+  atlas = new Atlas({ dialog: $("map"), canvas: $("map-view"), profile: $("map-profile"), tip: $("map-tip"), stops: $("map-stops"), trains: $("map-trains") }, back, {
+    ride: (t) => {
+      if (t === train) return atlas.close();
+      atlas.close();
+      go(t);
+    },
+    move,
+  });
   setupPanels(catalog);
   const saved = store.get(STORE);
   let ok = false;
@@ -103,19 +114,84 @@ async function boot() {
   if (!ok) first();
   setCam("chase");
   world.resize();
-  // 最初の景色がそろうまで作ってから見せる
-  $("load-text").textContent = "景色を作っています";
-  for (let i = 0; i < 400; i++) {
-    cams.update(train, 0.016);
-    const more = world.prepare(cams.focus, cams.shadow, 0, 40);
-    if (!more && i > 2) break;
-    if (i % 2 === 0) await new Promise((r) => setTimeout(r));
-  }
-  await Promise.race([Promise.all([...world.views.values()].map((v) => v.ready.catch(() => {}))), new Promise((r) => setTimeout(r, 15000))]);
-  $("loading").hidden = true;
-  canvas.focus({ preventScroll: true });
-  last = performance.now();
+  await scene("景色を作っています");
+  back.load(); // 地図の下地は、走り出してから読む
   requestAnimationFrame(loop);
+}
+
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** いまの視点のまわりの景色がそろうまで、走行を止めて待つ。通信が遅いときは、limit (ms) で切り上げて走りながら読む */
+async function scene(text, limit = 25000) {
+  settling = true;
+  $("load-text").textContent = text;
+  $("load-bar").removeAttribute("value");
+  $("loading").hidden = false;
+  try {
+    const end = performance.now() + limit;
+    for (let i = 0; performance.now() < end; i++) {
+      cams.update(mode === "drive" ? train : null, 0.016);
+      const more = world.prepare(cams.focus, cams.shadow, 0, 40);
+      if (!more && i > 2) break;
+      if (i % 2 === 0) await pause(world.loading ? 20 : 0);
+    }
+    const near = train ? [world.views.get(train)] : [...world.views.values()];
+    await Promise.race([Promise.all(near.map((v) => v.ready.catch(() => {}))), pause(15000)]);
+  } finally {
+    settling = false;
+    $("loading").hidden = true;
+    $("loading").classList.add("over");
+    canvas.focus({ preventScroll: true });
+    last = performance.now();
+  }
+}
+
+/** 列車 t に乗る。遠くの列車なら、そこの景色を読んでから見せる */
+async function go(t) {
+  const from = world.camera.position.clone();
+  select(t);
+  if (!train || mode !== "drive") return;
+  if (cams.mode === "free") setCam("chase");
+  cams.update(train, 0.016);
+  if (from.distanceTo(world.camera.position) > 2500) await scene(`${callName(train)}の走っている所へ移っています`);
+}
+
+/** 乗っている列車を駅 q へ移す */
+async function move(q) {
+  if (!train) return;
+  const r = world.moveTo(train, q.name, q);
+  if (typeof r === "string") return note(r);
+  atlas.close();
+  dirty = true;
+  if (mode === "build") setMode("drive");
+  cams.last = null; // 向きをゆっくり追わず、すぐに合わせる
+  cams.spot = null;
+  if (cams.mode === "free") setCam("chase");
+  await scene(`${q.name}へ移っています`);
+  hud();
+  const next = mini.course.ahead(train).stops.find((s) => !s.pass && s.d > 100);
+  toast(`${q.name}の${r.turned ? "反対向きの" : ""}ホームに着きました${next ? `。次は ${next.name} です` : ""}`);
+}
+
+let noteTimer;
+function note(text) {
+  $("map-note").textContent = text;
+  $("map-note").hidden = false;
+  clearTimeout(noteTimer);
+  noteTimer = setTimeout(() => ($("map-note").hidden = true), 3500);
+}
+
+function openMap() {
+  if (settling) return;
+  if (atlas.open) atlas.close();
+  else atlas.show(world, train);
+}
+
+function showMini(on = !prefs.mini) {
+  prefs.mini = on;
+  $("mini").hidden = !on;
+  $("mini-on").checked = on;
+  savePrefs();
 }
 
 function first() {
@@ -144,15 +220,20 @@ function restore(d) {
 let last = 0, hudAt = 0, saveAt = 0, slow = 0;
 function loop(now) {
   requestAnimationFrame(loop);
+  if (settling) return;
   const dt = Math.min(0.25, (now - last) / 1000);
   last = now;
   for (const t of world.trains) t.guard = prefs.guard;
   world.step(dt);
   events();
-  cams.update(mode === "drive" ? train : null, dt);
-  if (mode === "build") editor.frame();
-  world.prepare(cams.focus, cams.shadow, cams.speed, document.hidden ? 1 : 5);
-  world.render();
+  if (atlas.open) atlas.frame(now, train); // 全体マップを開いているあいだは、3D の描画を休む
+  else {
+    cams.update(mode === "drive" ? train : null, dt);
+    if (mode === "build") editor.frame();
+    world.prepare(cams.focus, cams.shadow, cams.speed, document.hidden ? 1 : 5);
+    world.render();
+    if (prefs.mini) mini.frame(now, world, train, mode === "build" || cams.mode === "free" ? cams.focus : null);
+  }
   if (train) sound.update(train, world.camera.position.distanceTo(world.views.get(train).cars[0].pos), Boolean(world.inside));
   else sound.update(null);
   if (now - hudAt > 90) {
@@ -272,8 +353,12 @@ function hud() {
   lamp("l-guard", "保安", t.guardBrake ? "warn" : t.guard ? "on" : "");
   lamp("l-door", t.doors ? "戸開" : "戸閉", t.doors ? "warn" : "on");
   // 走行計算の見通しより先（駅は 60 km、制限は 5 km）まで調べて表示する
-  const far = t.scan(60000), st = far.stations.find((q) => q.visit !== t.skip || q.d > 100), slowdown = far.limits.find((q) => q.v < lim && q.d > 0 && q.d < 5000);
-  $("next").textContent = st ? `${st.st.name}　${st.d < -0.5 ? `${dist(-st.d)} 行き過ぎ` : dist(st.d)}` : far.end ? `行き止まりまで ${dist(far.end.d)}` : "—";
+  const far = t.scan(60000), slowdown = far.limits.find((q) => q.v < lim && q.d > 0 && q.d < 5000);
+  // 駅: 分岐の開いている向きの先と、路線の順（まだ分岐が開いていない駅）の、近いほう
+  const plan = mini.course.sync(world.net, t.route.locate(t.lead()).edge, mini.back.ground).ahead(t).stops.filter((q) => q.d > 100);
+  const seen = far.stations.find((q) => !q.pass && (q.visit !== t.skip || q.d > 100)), planned = plan.find((q) => !q.pass);
+  const st = seen && !(planned && planned.d < seen.d - 300) ? seen : planned && { st: planned, d: planned.d }, through = plan.find((q) => q.pass && (!st || q.d < st.d));
+  $("next").textContent = (st ? `${st.st.name}　${st.d < -0.5 ? `${dist(-st.d)} 行き過ぎ` : dist(st.d)}` : far.end ? `行き止まりまで ${dist(far.end.d)}` : "—") + (through ? `（${through.st.name}は通過）` : "");
   $("ahead").textContent = slowdown ? `${slowdown.v} km/h　${dist(slowdown.d)} 先` : "なし";
   const b = nextTurnout();
   $("branch").textContent = b ? `${b.to.turnout ? "分岐側" : "直進側"}　${dist(b.d)}` : "—";
@@ -350,7 +435,7 @@ function refreshLists() {
   if (train && !world.trains.includes(train)) return select(null);
   const s = $("train");
   s.innerHTML = "";
-  world.trains.forEach((t, i) => s.add(new Option(`${i + 1}. ${t.def.name}（${t.variantName}）${t.units} 両`, i)));
+  world.trains.forEach((t, i) => s.add(new Option(`${i + 1}. ${t.service ? `${t.service}　` : ""}${t.def.name}（${t.variantName}）${t.units} 両`, i)));
   s.disabled = !world.trains.length;
   if (train) s.value = world.trains.indexOf(train);
   const list = train ? world.variantsOf(train.model) : [];
@@ -418,7 +503,7 @@ function setupPanels(catalog) {
   // 選んだあとは選択欄から離れ、すぐにキーで運転できるようにする
   $("train").addEventListener("change", (e) => {
     e.target.blur();
-    select(world.trains[Number(e.target.value)]);
+    go(world.trains[Number(e.target.value)]);
   });
   // 塗装・両数を替える。what は知らせに使う呼び名
   const change = async (e, d, what) => {
@@ -528,6 +613,35 @@ function setupPanels(catalog) {
   $("credit").textContent = ROUTES[LINE].credit || "";
   $("credit").hidden = !ROUTES[LINE].credit;
 
+  // 地図
+  $("map-credit").textContent = ROUTES[LINE].credit || "";
+  $("open-map").addEventListener("click", openMap);
+  $("mini-view").addEventListener("click", openMap);
+  $("mini-on").addEventListener("change", (e) => showMini(e.target.checked));
+  showMini(prefs.mini ?? true);
+  const turnMini = () => document.querySelector('[data-mini="up"]').setAttribute("aria-pressed", String(Boolean(prefs.mapUp)));
+  turnMini();
+  document.querySelectorAll("[data-mini]").forEach((b) => b.addEventListener("click", () => {
+    if (b.dataset.mini === "up") prefs.mapUp = !prefs.mapUp;
+    else mini.zoom(b.dataset.mini === "in" ? -1 : 1);
+    turnMini();
+    savePrefs();
+  }));
+  const maps = {
+    whole: () => atlas.whole(),
+    train: () => train && atlas.goto(train.route.frame(train.lead(), {}), Math.min(atlas.view.mpp, 8)),
+    in: () => atlas.zoom(0.6),
+    out: () => atlas.zoom(1 / 0.6),
+    close: () => atlas.close(),
+  };
+  document.querySelectorAll("[data-map]").forEach((b) => b.addEventListener("click", () => maps[b.dataset.map]()));
+  $("map").addEventListener("keydown", (e) => {
+    if (e.key.toLowerCase() !== "m" || e.ctrlKey || e.metaKey || e.altKey) return;
+    e.preventDefault();
+    e.stopPropagation();
+    atlas.close();
+  });
+
   // 設定
   $("open-help").addEventListener("click", () => $("help").showModal());
   $("open-settings").addEventListener("click", () => $("settings").showModal());
@@ -574,7 +688,10 @@ function setupPanels(catalog) {
     }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (k === "b") return setMode(mode === "build" ? "drive" : "build");
-    if (k === "m") return snd();
+    if (settling) return;
+    if (k === "m") return openMap();
+    if (k === "n") return showMini();
+    if (k === "v") return snd();
     if (mode === "build") {
       if (k === "escape") editor.cancel();
       return;
@@ -595,4 +712,4 @@ function setupPanels(catalog) {
 boot().catch(fail);
 
 // 動作確認用
-window.__sim = { get world() { return world; }, get cams() { return cams; }, get editor() { return editor; }, get train() { return train; }, setCam, setMode, select, THREE, escape };
+window.__sim = { get world() { return world; }, get cams() { return cams; }, get editor() { return editor; }, get train() { return train; }, get atlas() { return atlas; }, get settling() { return settling; }, go, move, setCam, setMode, select, THREE, escape };
