@@ -12,7 +12,7 @@ from lib.terrain import Terrain
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 T = json.load(open(os.path.join(HERE, "data", "tracks.json")))
-S0 = T["S0"]
+BASE = T["base"]                                           # 本線の始まりの距離
 _terrain = None
 
 
@@ -29,7 +29,7 @@ class Line:
     def __init__(self, name):
         a = np.array(T["lines"][name], float)
         self.name = name
-        self.l = a[:, 0] + (S0 if name in "DU" else 0)
+        self.l = a[:, 0] + BASE.get(name, 0)
         self.X, self.Y, self.z, self.th = a[:, 1], -a[:, 2], a[:, 3], -np.unwrap(a[:, 4])
 
     def at(self, l):

@@ -450,7 +450,7 @@ export class Editor {
       this.hooks.changed();
     } else if (h.station) {
       this._save();
-      net.stations.delete(h.station.id);
+      net.removeStation(h.station.id);
       net.version++;
       this._changed([h.edge]);
     } else if (h.edge) {

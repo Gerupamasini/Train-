@@ -65,3 +65,49 @@ def mast(name, coll, m, side, lod=0):
     for y in (Y + .95, Y + .45):
         p += _insulator(f"{name}_ins{y:.2f}", coll, (0, y, z + .04), (0, y, z + .36), m, lod)
     return bl.join(p, name)
+
+
+def gantry_column(name, coll, m, lod=0):
+    """門形の柱。y = 0 が柱の中心。"""
+    g = S.GANTRY
+    p = [bl.cyl(name + "_pole", coll, g["r"], g["top"] - g["foot"], (0, 0, (g["top"] + g["foot"]) / 2), "Z", 8 if lod else 20, m["steel"])]
+    if not lod:
+        p.append(bl.cyl(name + "_cap", coll, g["r"] * 1.05, .03, (0, 0, g["top"] + .015), "Z", 20, m["dark"]))
+        p.append(bl.box(name + "_plate", coll, (.62, .62, .04), (0, 0, g["foot"] + .02), m["dark"], bevel=.006, seg=1))
+        for z in g["beam"]:
+            p.append(bl.box(f"{name}_band{z:.2f}", coll, (.46, .46, .10), (0, 0, z), m["dark"], bevel=.01, seg=1))
+    return bl.join(p, name)
+
+
+def gantry_beam(name, coll, m, lod=0):
+    """門形の梁 1 m 分（y = -0.5〜0.5）。上弦 1 本・下弦 2 本の三角トラス。"""
+    g = S.GANTRY
+    z0, z1 = g["beam"]
+    h, n, k = g["half"], 4 if lod else 8, "steel"
+    p = [bl.cyl(f"{name}_c{i}", coll, .055, 1.0, (x, 0, z), "Y", n, m[k]) for i, (x, z) in enumerate(((0, z1), (-h, z0), (h, z0)))]
+    rod = lambda i, a, b: p.append(bl.curve_mesh(f"{name}_r{i}", coll, [a, b], .022, m[k], 3 if lod else 6))
+    for s in (-1, 1):
+        rod(f"a{s}", (s * h, -.5, z0), (0, 0, z1))
+        rod(f"b{s}", (0, 0, z1), (s * h, .5, z0))
+    if not lod:
+        rod("c", (-h, -.5, z0), (h, 0, z0))
+        rod("d", (h, 0, z0), (-h, .5, z0))
+    return bl.join(p, name)
+
+
+def gantry_drop(name, coll, m, lod=0):
+    """梁から吊る束と可動ブラケット。y = 0 は軌道中心、束は左。"""
+    g, q = S.GANTRY, S.MAST
+    Y, zc, zm = g["drop_y"], q["contact"], q["messenger"]
+    top, low = g["beam"][0], zc + .25
+    p = [bl.cyl(name + "_post", coll, .07, top - low, (0, Y, (top + low) / 2), "Z", 6 if lod else 12, m["steel"])]
+    tube = lambda n, pts, rad: p.append(bl.curve_mesh(f"{name}_{n}", coll, pts, rad, m["steel"], 4 if lod else 8))
+    z_top, z_low = zm + .12, zc + .35
+    p += _insulator(name + "_ins1", coll, (0, Y - .07, z_top), (0, Y - .52, z_top), m, lod)
+    p += _insulator(name + "_ins2", coll, (0, Y - .07, z_low), (0, Y - .48, z_low + .16), m, lod)
+    tube("pull", [(0, Y - .50, z_top), (0, -.25, z_top)], .024)
+    tube("strut", [(0, Y - .47, z_low + .16), (0, .02, z_top - .02)], .030)
+    tube("steady", [(0, .75, zc + .52), (0, .55, zc + .26), (0, 0, zc + .02)], .011)
+    if not lod:
+        p.append(bl.box(name + "_plate", coll, (.30, .30, .03), (0, Y, top + .01), m["dark"]))
+    return bl.join(p, name)

@@ -160,6 +160,20 @@ const CELL = 64, REACH = 46, STEP = 8;
 const CUT = 0.85, FILL = 1 / 1.5; // のり面の勾配（高さ / 水平）
 const key = (i, j) => i * 73856093 + j;
 
+/** a〜b を step (m) ごとに分ける。粗い区切りでは、両端の 40 m だけを STEP ごとにする */
+function marks(a, b, step) {
+  const out = [a], put = (to, h) => {
+    const p = out[out.length - 1], n = Math.max(1, Math.ceil((to - p) / h));
+    for (let i = 1; i <= n; i++) out.push(p + ((to - p) * i) / n);
+  };
+  if (step > STEP && b - a > 160) {
+    put(a + 40, STEP);
+    put(b - 40, step);
+    put(b, STEP);
+  } else put(b, step > STEP ? STEP : step);
+  return out;
+}
+
 export class Ground {
   constructor() {
     this.cells = new Map();
@@ -175,14 +189,15 @@ export class Ground {
       const F = FORMATION[e.kind], st = structures(e), W = 2.95;
       for (let i = 0; i < st.length; i++) {
         const { s0, s1, type } = st[i];
-        const n = Math.max(1, Math.ceil((s1 - s0) / STEP));
+        // 区切りは、地面を削る盛土・切土では細かく、高架とトンネルでは粗く（端のそばは細かく）
+        const cut = marks(s0, s1, type === "earth" ? STEP : Array.isArray(e.structure) && e.length > 3000 ? (inTunnel(type) ? 64 : 24) : STEP), n = cut.length - 1;
         for (let k = 0; k < n; k++) {
-          const a = s0 + ((s1 - s0) * k) / n, b = s0 + ((s1 - s0) * (k + 1)) / n;
+          const a = cut[k], b = cut[k + 1];
           e.path.at(a, p);
           e.path.at(b, q);
           let wl = W, wr = W;
-          for (const s of net.stations.values()) {
-            if (s.edge !== e.id || b < s.s - s.len / 2 - 1 || a > s.s + s.len / 2 + 1) continue;
+          for (const s of net.stationsOn(e)) {
+            if (b < s.s - s.len / 2 - 1 || a > s.s + s.len / 2 + 1) continue;
             const w = PLATFORM_EDGE[e.kind] + PLATFORM_WIDTH + 1.2;
             if (s.side > 0) wr = w;
             else wl = w;

@@ -16,8 +16,8 @@ Blender のスクリプトで組み立てる乗り物の 3D モデルです。
 | ヒューズ H-4 ハーキュリーズ（スプルース・グース） エバーグリーンの展示機 NX37602 | 完成 |
 | ルン級エクラノプラン（プロジェクト 903、MD-160） デルベントの展示機 | 完成 |
 | Mk45 5 インチ砲 Mod 4（海上自衛隊）/ Mod 2（米海軍） | 完成 |
-| 線路・沿線設備・樹木のキット（シミュレーター用） | 基礎版 |
-| 上越新幹線 越後湯沢〜浦佐・ガーラ湯沢の駅・高架橋・街並み（シミュレーター用） | 完成 |
+| 線路・沿線設備・樹木・沿線の建物のキット（シミュレーター用） | 基礎版 |
+| 上越新幹線 大宮〜新潟・ガーラ湯沢の駅・高架橋・街並み（シミュレーター用） | 完成 |
 | 新幹線 / 路面電車 / 蒸気機関車 | 予定 |
 
 ## Web ビューア（GitHub Pages）
@@ -77,12 +77,14 @@ http://localhost:8000/ を開きます。`--no-branches` をつけると、作�
 - **地形に合わせた構造物**: 地面からの高さに応じて、切土・盛土・高架橋・トンネルに自動で変わります。
 - **駅・列車・撤去・元に戻す**、路線の書き出しと読み込み（JSON）。路線はブラウザに自動で保存します。
 - **前照灯と尾灯**: 進む向きに合わせて、先頭が前照灯、いちばん後ろが赤い尾灯になり、間の先頭部は消えます。遠くからも光って見えます。トンネルの中は暗く、前照灯が線路と壁を照らします。
-- **カメラ**: 運転台・追跡・沿線・客室・自由。画質は 3 段階です。
+- **カメラ**: 運転台・追跡・沿線・客室・自由。追跡と沿線は、トンネルでは中に入って列車を写します。画質は 3 段階です。
+- **ミニマップ**: 運転中、画面の右上に、列車のまわりの地図と、いま路線のどこにいるかを出します。拡大・縮小でき、列車の向きに合わせて回せます。
+- **全体マップ**（`M`）: 全線の地図・縦断面・駅と列車の一覧です。駅の「移動」で、乗っている列車をその駅へ移せます。列車を選ぶと乗り換えます。
 
 路線は画面の左上で選びます。
 
 - **瑞野盆地（架空）**: はじめの路線。在来線の周回（瑞野・北瑞野、行き違い線つき）と、新幹線の複線の周回（新瑞野）に、列車が 4 本あります。
-- **[上越新幹線 越後湯沢〜浦佐・ガーラ湯沢](https://gerupamasini.github.io/Train-/sim/?line=joetsu)**: 実在の路線。くわしくは[下の節](#上越新幹線-越後湯沢浦佐ガーラ湯沢)にあります。
+- **[上越新幹線 大宮〜新潟・ガーラ湯沢](https://gerupamasini.github.io/Train-/sim/?line=joetsu)**: 実在の路線。くわしくは[下の節](#上越新幹線-大宮新潟ガーラ湯沢)にあります。
 
 ### 操作
 
@@ -94,6 +96,7 @@ http://localhost:8000/ を開きます。`--no-branches` をつけると、作�
 | `D` / `R` / `H` | 戸 / 折り返し / 警笛 |
 | `Q` | 前方の分岐を切り替える |
 | `1`〜`5` | カメラ |
+| `M` / `N` / `V` | 全体マップ / ミニマップの表示・非表示 / 音 |
 | `B` | 運転と線路の編集を切り替える |
 | `Esc` / `Ctrl`+`Z` / `Ctrl`+`Shift`+`Z` | 引きかけをやめる / 元に戻す / やり直す |
 
@@ -108,13 +111,15 @@ http://localhost:8000/ を開きます。`--no-branches` をつけると、作�
 | `curve.js` / `network.js` | 線形（直線・緩和曲線・円曲線・縦断）、線路網、分岐、駅、保存形式 |
 | `vehicles.js` / `train.js` | 車両の性能、運動方程式、自動運転、保安装置 |
 | `ground.js` | 地形、造成、構造物の判定 |
-| `routes.js` / `terrain.js` / `scenery.js` | 路線の選択、実在の地形（標高・土地利用）、路線専用の駅や街並みの表示 |
+| `routes.js` / `terrain.js` / `scenery.js` / `city.js` | 路線の選択、実在の地形（標高・土地利用）、路線専用の駅や街並み、沿線の建物の表示 |
+| `signals.js` / `relocate.js` | 列車を待たせる信号と進路、列車を別の駅へ移す |
+| `map-data.js` / `map.js` | 地図の計算（通しの経路・駅の並び）、ミニマップと全体マップの表示 |
 | `kit.js` / `track-view.js` / `turnout.js` | 部品キットを線形に沿って曲げて並べる |
 | `land-view.js` / `sky.js` / `car-view.js` / `lamps.js` | 地面と樹木、空と太陽、車両の表示、前照灯と尾灯 |
 | `world.js` / `cameras.js` / `editor.js` / `sound.js` / `main.js` | 全体の管理、カメラ、編集、音、画面 |
 | `default-line.js` | はじめの路線 |
 
-線路・高架橋・架線柱・ホーム・トンネル・樹木の形は、車両と同じく Blender のスクリプトで作った GLB です。
+線路・高架橋・架線柱・ホーム・トンネル・樹木・建物の形は、車両と同じく Blender のスクリプトで作った GLB です。
 
 ```bash
 python3 blender/track/export.py
@@ -128,22 +133,34 @@ python3 blender/wayside/export.py
 python3 blender/tree/export.py
 ```
 
+```bash
+python3 blender/building/export.py
+```
+
 テスト:
 
 ```bash
 node --test tests/sim/*.test.mjs
 ```
 
-### 上越新幹線 越後湯沢〜浦佐・ガーラ湯沢
+### 上越新幹線 大宮〜新潟・ガーラ湯沢
 
 ![越後湯沢駅 西口](models/joetsu/renders/joetsu_yuzawa_west.png)
 
-越後湯沢〜浦佐の 29.7 km と、ガーラ湯沢支線の 1.8 km、並んで走る上越線を、国土地理院の標高・地図・空中写真と OpenStreetMap から再現した路線です。
+上越新幹線の全線（大宮〜新潟、できた線形で 269.4 km）と、ガーラ湯沢支線の 1.8 km、越後湯沢〜浦佐で並んで走る上越線を、国土地理院の標高・地図・空中写真と OpenStreetMap から再現した路線です。
 
-- **線形**: 曲線・緩和曲線・勾配・トンネル・高架の位置は実際のものです。支線は本線の高架の真下をくぐってガーラ湯沢に着きます。
-- **越後湯沢駅**: 西口・東口の写真からカメラの位置を逆算して、壁の割り付けや屋根の高さを測りました。高架橋は 6 線とホームの広がりに合わせた形で、柱は実際の地面まで下ります。
-- **まわり**: 地形は標高データ（線路の近くは 2 m 間隔）、街並みは地図の輪郭から立てた約 4,200 棟、鉄塔と送電線も地図の位置です。
-- **列車**: E4 系「Max」が 3 本（とき、浦佐発の上り、ガーラ湯沢発）と、普通列車が 1 本。
+- **線形**: 曲線・緩和曲線・トンネル・高架の位置は実際のものです。勾配は、越後湯沢〜浦佐の塩沢トンネルは工事誌の値、ほかは標高データからの推定です。
+- **駅**: 大宮・熊谷・本庄早稲田・高崎・上毛高原・越後湯沢・浦佐・長岡・燕三条・新潟とガーラ湯沢。副本線や通過線の配線も実際に合わせました。
+  - 越後湯沢は、西口・東口の写真からカメラの位置を逆算して、壁の割り付けや屋根の高さを測りました。高架橋は 6 線とホームの広がりに合わせた形です。
+  - ガーラ湯沢と浦佐は、写真と空中写真から形と色を決めました。
+  - ほかの 8 駅は、空中写真と地図から上屋・駅舎の範囲と屋根の色を合わせました。高さや窓の割り付けは推定です。
+- **まわり**: 地形は標高データ（要所は 2 m、沿線は 8 m 間隔）、建物は地図の輪郭から立てました（約 16 万個）。地形・写真・建物は、列車のまわりの分だけを順に読みます。
+- **列車**: E4 系「Max」が 13 本（8 両と 16 両）と、普通列車が 1 本。各駅に停まる列車と通過する列車があり、駅の先で折り返して走り続けます。
+
+| | |
+| --- | --- |
+| ![全体マップ](models/joetsu/renders/sim_map.jpg) | ![大宮駅](models/joetsu/renders/sim_omiya.jpg) |
+| ![長岡駅](models/joetsu/renders/sim_nagaoka.jpg) | ![新潟駅](models/joetsu/renders/sim_niigata.jpg) |
 
 資料・測り方・推定した値・実際と違うところは [`models/joetsu/REFERENCES.md`](models/joetsu/REFERENCES.md) にあります。
 
@@ -162,11 +179,12 @@ python3 blender/joetsu/render.py
 | `spec.py` / `materials.py` / `parts.py` | 寸法と区間、材質と看板の画像、共通の部品 |
 | `yuzawa.py` / `yuzawa_east.py` | 越後湯沢駅の上屋・ホーム・西口 / 東口の駅舎・在来線ホーム・広場 |
 | `gala.py` / `urasa.py` | ガーラ湯沢駅、浦佐駅 |
+| `stations_spec.py` / `stations.py` | ほかの 8 駅の寸法と、上屋・ホーム・駅舎の組み立て |
 | `viaduct.py` / `shelter.py` | 高架橋と門形の架線柱、スノーシェルター |
-| `town.py` | 街並み（600 m 四方ごと） |
+| `town.py` | 越後湯沢〜浦佐の街並み（600 m 四方ごと） |
 | `data/` | 線路の中心線と建物の輪郭（`tools/joetsu/` が作る） |
 
-路線と地形のデータから作り直すとき（国土地理院などから約 140 MB を取得し、`~/.cache/joetsu` に置きます）:
+路線と地形のデータから作り直すとき（国土地理院などから約 1.2 GB を取得し、`~/.cache/joetsu` に置きます）:
 
 ```bash
 pip install numpy scipy pillow pyproj shapely rasterio mapbox-vector-tile
@@ -181,12 +199,18 @@ python3 tools/joetsu/route.py
 ```
 
 ```bash
-python3 tools/joetsu/land.py photo height cover index
+python3 tools/joetsu/land.py tone && python3 tools/joetsu/land.py photo && python3 tools/joetsu/land.py far && python3 tools/joetsu/land.py near && python3 tools/joetsu/land.py index
 ```
 
 ```bash
-python3 tools/joetsu/town.py
+python3 tools/joetsu/town.py && python3 tools/joetsu/city.py
 ```
+
+```bash
+python3 tools/joetsu/map.py
+```
+
+線形（`alignment.json`）も求め直すときは、`route.py` の前に `python3 tools/joetsu/fit.py` と `python3 tools/joetsu/profile.py` を動かします。
 
 ### 車両を足す
 
@@ -197,8 +221,8 @@ python3 tools/joetsu/town.py
 - 性能の値は `site/sim/js/vehicles.js` に **[公]**（公表値）と **[推]**（推定値）を分けて書いています。キハ 101 形の質量・加減速度・変速の切り替え速度、N700A の高速域の減速度、走行抵抗は推定値です。
   - 公表値の出典: [新幹線 N700 系電車](https://ja.wikipedia.org/wiki/新幹線N700系電車)、[新幹線 E4 系電車](https://ja.wikipedia.org/wiki/新幹線E4系電車)、[JR 東日本キハ 100 系気動車](https://ja.wikipedia.org/wiki/JR東日本キハ100系気動車)（いずれも Wikipedia）
 - N700A は先頭車のモデルしかないため、1 両か、背中合わせの 2 両で走ります。性能は 16 両編成の値を 1 両あたりに換算しています。
-- 線路と沿線設備の寸法には、資料で確認できていない推定値が多くあります（`models/track/REFERENCES.md`、`models/wayside/REFERENCES.md`）。
-- 信号機と閉そく、ダイヤ、乗客、天候と夜、ばねや車輪とレールの力まで計算した車両の揺れ、運転台の計器の動きはまだありません。音は録音ではなく合成です。
+- 線路と沿線設備の寸法には、資料で確認できていない推定値が多くあります（`models/track/REFERENCES.md`、`models/wayside/REFERENCES.md`、`models/building/REFERENCES.md`）。
+- 実物どおりの信号機と閉そく、ダイヤ、乗客、天候と夜、ばねや車輪とレールの力まで計算した車両の揺れ、運転台の計器の動きはまだありません。音は録音ではなく合成です。
 - 地面のテクスチャ（`site/sim/assets/`）は [Poly Haven](https://polyhaven.com/) の「Leafy Grass」「Forest Leaves 03」「Grass Ground」（CC0）です。
 
 ## キハ 101 形

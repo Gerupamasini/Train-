@@ -53,11 +53,28 @@ export function easeFor(kind) {
   };
 }
 
+const NONE = Object.freeze([]);
+
+/** 高架橋の床版の、線路 e の s での [左, 右]（-1 は高欄のある端） */
+export function deckAt(e, s) {
+  const l = e.deck;
+  if (!l?.length || s < l[0][0] - 1e-6 || s > l[l.length - 1][0] + 1e-6) return [-1, -1];
+  let a = 0, b = l.length - 1;
+  while (b - a > 1) {
+    const m = (a + b) >> 1;
+    if (l[m][0] <= s) a = m;
+    else b = m;
+  }
+  const p = l[a], q = l[b], u = q[0] > p[0] ? Math.min(1, Math.max(0, (s - p[0]) / (q[0] - p[0]))) : 0;
+  return [1, 2].map((i) => (p[i] < 0 || q[i] < 0 ? (u < 0.5 ? p[i] : q[i]) : p[i] + (q[i] - p[i]) * u));
+}
+
 export class Network {
   constructor() {
     this.nodes = new Map();
     this.edges = new Map();
     this.stations = new Map();
+    this.signals = []; // 自動運転の列車を待たせる所と、開く進路（signals.js）
     this.seq = 1;
     this.version = 0;
   }
@@ -74,14 +91,67 @@ export class Network {
     return n;
   }
 
-  /** 節点の片側に付いている線路（id 順） */
+  /** 節点の片側に付いている線路（id 順）。返した配列は書き換えない */
   at(node, side) {
-    const out = [];
-    for (const e of this.edges.values()) {
-      if (e.a === node.id && e.aSide === side) out.push(e);
-      if (e.b === node.id && e.bSide === side) out.push(e);
+    if (this._adjV !== this.version || this._adjN !== this.edges.size) {
+      this._adjV = this.version;
+      this._adjN = this.edges.size;
+      this._adj = new Map();
+      for (const e of this.edges.values()) for (const [n, s] of [[e.a, e.aSide], [e.b, e.bSide]]) {
+        const k = n + (s > 0 ? "+" : "-"), l = this._adj.get(k);
+        if (l) l.push(e);
+        else this._adj.set(k, [e]);
+      }
     }
-    return out;
+    return this._adj.get(node.id + (side > 0 ? "+" : "-")) || NONE;
+  }
+
+  /** 線路 e にある駅。返した配列は書き換えない */
+  stationsOn(e) {
+    if (!this._st) {
+      this._st = new Map();
+      for (const s of this.stations.values()) this._st.set(s.edge, [...(this._st.get(s.edge) || []), s]);
+    }
+    return this._st.get(e.id) || NONE;
+  }
+
+  /** 線路 e にある信号。返した配列は書き換えない */
+  signalsOn(e) {
+    if (!this._sg) {
+      this._sg = new Map();
+      for (const s of this.signals) this._sg.set(s.edge, [...(this._sg.get(s.edge) || []), s]);
+    }
+    return this._sg.get(e.id) || NONE;
+  }
+
+  /**
+   * 線路 e を dir の向きに走ってよいか。複線は左側通行（相手の線路が右に見える向き）。待避線や駅の構内のように相手のない線路では、
+   * その先 (reach m まで) で複線の正しい向きに出られるかを見る。単線ではどちらへも走れる
+   */
+  flows(e, dir, reach = 4000) {
+    if (e.pair) return e.pair * dir > 0;
+    const seen = new Set([e]), todo = [[e, dir, 0]];
+    let any = false;
+    while (todo.length) {
+      const [q, d, far] = todo.pop();
+      const node = this.nodes.get(d > 0 ? q.b : q.a), side = -(d > 0 ? q.bSide : q.aSide);
+      for (const n of this.at(node, side)) {
+        const nd = n.a === node.id && n.aSide === side ? 1 : -1;
+        if (n.pair) {
+          any = true;
+          if (n.pair * nd > 0) return true;
+        } else if (!seen.has(n) && far < reach) {
+          seen.add(n);
+          todo.push([n, nd, far + n.length]);
+        }
+      }
+    }
+    return !any;
+  }
+
+  removeStation(id) {
+    this.stations.delete(id);
+    this._st = null;
   }
 
   degree(node) {
@@ -97,16 +167,21 @@ export class Network {
    * 線路を張る。a から side 側へ出て segs をたどり、b に着く。
    * turnout: 分岐側（カントなし・電車線の柱なし）、pair: 複線の相手がいる側（+1 右 / -1 左 / 0 なし）
    * structure: "auto" / 種類 / [[s0, s1, 種類, 架線柱なし], ...]（ground.js の structures）、speed: 線路の最高速度 (km/h。省略すると種類ごとの値)
+   * zones: [[s0, s1, 速度], ...] 区間ごとの最高速度
+   * deck: [[s, 左, 右], ...] 高架橋の床版の、線路の中心から左右の端まで（-1 は高欄のある端）。点の間は直線でつなぐ
+   * spans: [[s0, s1, [橋脚の位置, ...]], ...] 川や谷を渡る、径間の長い桁の区間
+   * sup: [[s, 種類], ...] 電線の支持点（track-view.js の _supports）
    */
   addEdge(a, aSide, b, bSide, segs, opt = {}) {
     const e = {
       id: opt.id || this._id("e"), a: a.id, b: b.id, aSide, bSide, segs, kind: opt.kind || "narrow", turnout: Boolean(opt.turnout), pair: opt.pair || 0,
-      grades: opt.grades || null, structure: opt.structure || "auto", speed: opt.speed || 0,
+      grades: opt.grades || null, structure: opt.structure || "auto", speed: opt.speed || 0, zones: opt.zones || null, deck: opt.deck || null, sup: opt.sup || null, spans: opt.spans || null,
     };
     this.edges.set(e.id, e);
     this._path(e);
     for (const [n, s] of [[a, aSide], [b, bSide]]) if (!n.sw[s] || !this.edges.has(n.sw[s])) n.sw[s] = e.id;
     this.version++;
+    this._st = null;
     return e;
   }
 
@@ -129,15 +204,24 @@ export class Network {
   /** 線路の中の制限速度の区間 [{s0, s1, v}] */
   _limits(e) {
     const out = [];
+    const push = (s0, s1, v) => {
+      const last = out[out.length - 1];
+      if (last && last.v === v) last.s1 = s1;
+      else out.push({ s0, s1, v });
+    };
     let s = 0;
     for (const g of e.segs) {
       const k = Math.max(Math.abs(g.k0), Math.abs(g.k1));
       const c = e.turnout ? 0 : cantFor(e.kind, k);
-      const v = Math.max(15, Math.min(speedLimit(e.kind, k, c), e.speed || Infinity));
-      const last = out[out.length - 1];
-      if (last && last.v === v) last.s1 = s + g.L;
-      else out.push({ s0: s, s1: s + g.L, v });
-      s += g.L;
+      const v = Math.max(15, Math.min(speedLimit(e.kind, k, c), e.speed || Infinity)), end = s + g.L;
+      for (const [a, b, w] of e.zones || []) {
+        if (b <= s || a >= end) continue;
+        if (a > s) push(s, a, v);
+        push(Math.max(a, s), Math.min(b, end), Math.min(v, w));
+        s = Math.min(b, end);
+      }
+      if (end > s) push(s, end, v);
+      s = end;
     }
     return out;
   }
@@ -145,6 +229,7 @@ export class Network {
   removeEdge(e) {
     this.edges.delete(e.id);
     for (const st of [...this.stations.values()]) if (st.edge === e.id) this.stations.delete(st.id);
+    this._dropSignals(e.id);
     for (const id of [e.a, e.b]) {
       const n = this.nodes.get(id);
       if (!n) continue;
@@ -152,6 +237,14 @@ export class Network {
       else for (const s of [1, -1]) if (n.sw[s] === e.id) n.sw[s] = this.at(n, s)[0]?.id;
     }
     this.version++;
+    this._st = null;
+  }
+
+  /** 線路 id に関わる信号をなくす */
+  _dropSignals(id) {
+    if (!this.signals.length) return;
+    this.signals = this.signals.filter((g) => g.edge !== id && !g.routes.some((r) => r.clear.some((q) => q[0] === id) || r.set.some((q) => q[2] === id)));
+    this._sg = null;
   }
 
   /** 線路を s で切り、間に節点を入れる。端に近ければ既存の節点を返す */
@@ -164,9 +257,13 @@ export class Network {
     const [s1, s2] = splitSegs(e.segs, s), [g1, g2] = splitGrades(e.grades, s);
     const opt = { kind: e.kind, turnout: e.turnout, pair: e.pair, speed: e.speed };
     const cut = (a, b) => (Array.isArray(e.structure) ? e.structure.filter(([p, q]) => q > a + 1e-6 && p < b - 1e-6).map(([p, q, ...t]) => [Math.max(p, a) - a, Math.min(q, b) - a, ...t]) : e.structure);
+    const part = (l, a, b) => l && l.filter(([p, q]) => q > a + 1e-6 && p < b - 1e-6).map(([p, q, v]) => [Math.max(p, a) - a, Math.min(q, b) - a, v]);
+    const dots = (l, a, b) => l && l.filter(([p]) => p >= a && p <= b).map(([p, ...v]) => [p - a, ...v]);
+    const cuts = (a, b) => ({ structure: cut(a, b), zones: part(e.zones, a, b), sup: dots(e.sup, a, b), spans: e.spans && e.spans.filter(([p, q]) => q > a && p < b).map(([p, q, l]) => [p - a, q - a, l.map((v) => v - a)]), deck: e.deck && [[0, ...deckAt(e, a)], ...dots(e.deck, a, b), [b - a, ...deckAt(e, b)]] });
     this.edges.delete(e.id);
-    const e1 = this.addEdge(a, e.aSide, n, -1, s1, { ...opt, structure: cut(0, s), grades: g1 });
-    const e2 = this.addEdge(n, 1, b, e.bSide, s2, { ...opt, structure: cut(s, e.length), grades: g2 });
+    this._dropSignals(e.id);
+    const e1 = this.addEdge(a, e.aSide, n, -1, s1, { ...opt, ...cuts(0, s), grades: g1 });
+    const e2 = this.addEdge(n, 1, b, e.bSide, s2, { ...opt, ...cuts(s, e.length), grades: g2 });
     if (a.sw[e.aSide] === e.id) a.sw[e.aSide] = e1.id;
     if (b.sw[e.bSide] === e.id) b.sw[e.bSide] = e2.id;
     for (const st of this.stations.values()) {
@@ -177,6 +274,7 @@ export class Network {
         st.s -= s;
       }
     }
+    this._st = null;
     this.lastSplit = { from: e.id, s, first: e1.id, second: e2.id };
     this.onSplit?.(this.lastSplit); // 上にいる列車の経路を直すため
     return n;
@@ -184,7 +282,7 @@ export class Network {
 
   /** s のあたりにホームがかかっているか */
   stationAt(e, s, margin = 0) {
-    for (const st of this.stations.values()) if (st.edge === e.id && Math.abs(st.s - s) < st.len / 2 + margin) return st;
+    for (const st of this.stationsOn(e)) if (Math.abs(st.s - s) < st.len / 2 + margin) return st;
     return null;
   }
 
@@ -408,6 +506,7 @@ export class Network {
     s = Math.max(len / 2 + 0.5, Math.min(e.length - len / 2 - 0.5, s));
     const st = { id: this._id("s"), edge: e.id, s, len, side, name: name || `駅 ${this.stations.size + 1}` };
     this.stations.set(st.id, st);
+    this._st = null;
     this.version++;
     return st;
   }
@@ -421,10 +520,11 @@ export class Network {
       nodes: [...this.nodes.values()].map((n) => [n.id, r(n.x, 5), r(n.y, 5), r(n.z, 5), r(n.th, 10), r(n.g, 9), n.sw]),
       edges: [...this.edges.values()].map((e) => ({
         id: e.id, a: e.a, b: e.b, as: e.aSide, bs: e.bSide, kind: e.kind, turnout: e.turnout || undefined, pair: e.pair || undefined,
-        structure: e.structure === "auto" ? undefined : e.structure, speed: e.speed || undefined,
+        structure: e.structure === "auto" ? undefined : e.structure, speed: e.speed || undefined, zones: e.zones || undefined, deck: e.deck || undefined, sup: e.sup || undefined, spans: e.spans || undefined,
         segs: e.segs.map((g) => [r(g.L), r(g.k0, 12), r(g.k1, 12)]), grades: e.grades.map((g) => [r(g.L), r(g.g0, 9), r(g.g1, 9)]),
       })),
       stations: [...this.stations.values()],
+      signals: this.signals.length ? this.signals : undefined,
     };
   }
 
@@ -440,10 +540,12 @@ export class Network {
       if (!a || !b || !KINDS[e.kind]) throw new Error("路線データに足りない節点があります");
       const segs = e.segs.map(([L, k0, k1]) => ({ L, k0, k1 })), grades = e.grades.map(([L, g0, g1]) => ({ L, g0, g1 }));
       if (![...segs.flatMap(Object.values), ...grades.flatMap(Object.values)].every(Number.isFinite)) throw new Error("路線データの数値が壊れています");
-      net.addEdge(a, e.as, b, e.bs, segs, { id: e.id, kind: e.kind, turnout: e.turnout, pair: e.pair, structure: e.structure, speed: e.speed, grades });
+      net.addEdge(a, e.as, b, e.bs, segs, { id: e.id, kind: e.kind, turnout: e.turnout, pair: e.pair, structure: e.structure, speed: e.speed, zones: e.zones, deck: e.deck, sup: e.sup, spans: e.spans, grades });
     }
     for (const [id, , , , , , sw] of d.nodes) net.nodes.get(id).sw = { ...sw };
     for (const s of d.stations || []) if (net.edges.has(s.edge)) net.stations.set(s.id, { ...s });
+    net.signals = (d.signals || []).filter((g) => net.edges.has(g.edge) && g.routes.every((r) => r.clear.every((q) => net.edges.has(q[0])) && r.set.every((q) => net.nodes.has(q[0]) && net.edges.has(q[2]))));
+    net._st = net._sg = null;
     net.seq = d.seq || 1 + Math.max(0, ...[...net.nodes.keys(), ...net.edges.keys()].map((k) => parseInt(k.slice(1), 10) || 0));
     return net;
   }
