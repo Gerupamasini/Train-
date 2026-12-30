@@ -21,8 +21,15 @@ VARIANTS = {
 DECK = dict(edge=3.45, slab=.30, tip=.20, parapet_t=.18, parapet_h=1.30, beam_y=1.55, beam_w=.75, beam_h=1.00, walk=.12)
 PIER = dict(col=.80, pitch=10.0, cap_h=.90, cap_w=.70, footing=(2.2, 2.2, .6))
 
+# 川や谷を渡る長い径間: 箱桁と壁の橋脚（どちらも 1 線の左半分）
+GIRDER = dict(top=1.55, bottom=1.20, h=2.30, pitch=40.0)
+WALL = dict(y=2.30, x=1.05, head_y=3.10, head_h=1.30, head_x=1.35)
+
 # ---- 架線柱。z = 0 はレール上面、y = 0 は軌道中心。柱は左 ----
 MAST = dict(y=2.95, r=.160, top=7.60, foot=-.62, contact=5.00, messenger=5.95, stagger=.20, reach=2.62)
+
+# 門形: 3 線以上をまたぐ梁（三角トラス）と柱、梁から吊る腕。梁は 1 m 分を横へ並べる
+GANTRY = dict(r=.19, top=8.05, foot=-.62, beam=(7.45, 7.95), half=.26, drop_y=1.95)
 
 # ---- ホーム。z = 0 はホームの上面、y = 0 は縁端。+y が奥 ----
 PLATFORM = dict(w=4.6, coping=.60, nose=.10, tactile=(.80, 1.10), line=(.045, .135), wall=1.75, fence_h=1.15)

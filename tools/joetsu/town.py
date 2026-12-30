@@ -33,7 +33,7 @@ def area():
     out = []
     for k, a, b, w in AREA:
         q = np.array(T["lines"][k])
-        l = q[:, 0] + (T["S0"] if k == "D" else 0)
+        l = q[:, 0] + T["base"].get(k, 0)
         i = (l >= a) & (l <= b)
         out.append(LineString(q[i][:, 1:3]).buffer(w, cap_style="flat" if len(out) else "round"))
     return unary_union(out)

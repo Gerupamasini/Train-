@@ -18,6 +18,8 @@ for p in (HERE, os.path.dirname(HERE)):
 ROOT = os.path.dirname(os.path.dirname(HERE))
 OUT = os.path.join(ROOT, "models", "joetsu", "game")
 SCENERY = os.path.join(ROOT, "site", "sim", "routes", "joetsu", "scenery.json")
+from stations_spec import STATIONS      # noqa: E402
+
 PX = {0: 512, 1: 128}                                      # 画像の大きさの上限
 
 
@@ -46,7 +48,7 @@ def far(key):
     """詳細版にする距離と、見せる距離 (m)。"""
     if key.startswith("town"):
         return dict(near=250, far=7000)
-    return dict(near=350, far=9000) if key in ("yuzawa", "yuzawa_east", "gala", "urasa") else dict(near=300, far=6000)
+    return dict(near=350, far=9000) if key in ("yuzawa", "yuzawa_east", "gala", "urasa", *STATIONS) else dict(near=300, far=6000)
 
 
 if __name__ == "__main__":

@@ -2,14 +2,17 @@
 import * as THREE from "three";
 import { Network } from "./network.js";
 import { Train } from "./train.js";
+import { overlap, relocate } from "./relocate.js";
 import { VEHICLES, fits } from "./vehicles.js";
-import { Ground } from "./ground.js";
+import { Ground, realTerrain } from "./ground.js";
 import { loadKit, loadGLTF } from "./kit.js";
 import { TrackView } from "./track-view.js";
 import { LandView } from "./land-view.js";
 import { TrainView } from "./car-view.js";
 import { Sun, loadSky } from "./sky.js";
 import { Scenery } from "./scenery.js";
+import { Signals } from "./signals.js";
+import { City } from "./city.js";
 
 export const QUALITY = {
   low: { name: "低", ratio: 1, shadow: 1024, tree: 700, near: 45, track: 0.6, grass: false, cars: 0 },
@@ -44,6 +47,7 @@ export class World {
     this.time = 0;
     this.quality = "mid";
     this.inside = null; // {train, car}: 車内のカメラ
+    this.signals = new Signals((node) => this.tracks?.switched(node));
   }
 
   /** 素材を読む。catalog は models.json、real は実在の路線の景色（routes.js の land。架空の路線では null） */
@@ -56,7 +60,7 @@ export class World {
       return { full: base + v.full.url, lite: v.lite ? base + v.lite.url : null };
     };
     let done = 0;
-    const total = 16;
+    const total = real ? 17 : 16;
     const tick = (p) => p.then((x) => (onProgress(++done / total), x));
     const kit = (id, key) => tick(loadKit(url(id, key)));
     const tree = async (key) => {
@@ -78,6 +82,7 @@ export class World {
       tick(tree("sugi")), tick(tree("broadleaf")), tick(tree("grass")),
       tick(texture(`${A}grass.jpg`, true)), texture(`${A}grass_normal.jpg`, false), tick(texture(`${A}forest.jpg`, true)), tick(texture(`${A}soil.jpg`, true)),
     ]);
+    const building = real && await kit("building", "town");
     this.sun = new Sun(this.scene, sky.sun);
     this.scene.fog = new THREE.FogExp2(sky.haze, 0.00012);
     const max = this.renderer.capabilities.getMaxAnisotropy();
@@ -85,7 +90,12 @@ export class World {
     for (const k of Object.values(kits)) for (const m of k.materials.values()) if (m.map) m.map.anisotropy = m.map === null ? 1 : Math.min(8, max);
     this.tracks = new TrackView(this.scene, kits, this.ground);
     this.land = new LandView(this.scene, this.ground, { textures: { grass: g, normal: n, forest: f, soil: s }, trees: [{ ...sugi, tint: [2.3, 2.4, 1.9] }, { ...broad, tint: [1.7, 1.7, 1.5] }], grass: grassT.full, real });
-    if (real) this.scenery = new Scenery(this.scene, real.scenery, url);
+    if (real) {
+      this.scenery = new Scenery(this.scene, real.scenery, url);
+      this.tracks.gantries = real.gantries;
+      this.tracks.ready = (x, z) => realTerrain().ready(x, z);
+      this.city = new City(this.scene, building, real.city, real.readCity, this.ground, this.tracks.ready);
+    }
     this.setQuality(this.quality);
   }
 
@@ -108,6 +118,7 @@ export class World {
       this.land.trees.last.x = 1e9;
       this.tracks.scale = Q.track;
       if (this.scenery) this.scenery.scale = Q.track;
+      if (this.city) this.city.scale = Q.track;
     }
     this.resize();
   }
@@ -124,6 +135,7 @@ export class World {
   setNetwork(net) {
     for (const t of [...this.trains]) this.removeTrain(t);
     this.net = net;
+    this.signals.clear();
     net.onSplit = (q) => this.trains.forEach((t) => t.route.replace(q));
     this.changed(null);
   }
@@ -136,17 +148,14 @@ export class World {
     this.land?.dirty(box ? { x0: box.x0 - M, x1: box.x1 + M, z0: box.z0 - M, z1: box.z1 + M } : { x0: -1e9, x1: 1e9, z0: -1e9, z1: 1e9 });
   }
 
-  switched() {
-    this.tracks.sync(this.net);
-  }
-
   /** 列車を置く。置けなければ理由の文字列を返す */
   addTrain(d) {
     const def = VEHICLES[d.model], edge = this.net.edges.get(d.edge);
     if (!def || !edge) return "線路の上に置いてください";
     if (!fits(def, edge.kind)) return `${def.name}は${def.gauge === "narrow" ? "在来線（狭軌）" : "新幹線（標準軌）"}の線路にだけ置けます`;
     const units = def.units.includes(d.units) ? d.units : def.defaultUnits;
-    const t = new Train(this.net, def, { model: d.model, variant: d.variant, units, edge, s: d.s, dir: d.dir || 1, shuttle: Boolean(d.shuttle) });
+    const t = new Train(this.net, def, { model: d.model, variant: d.variant, units, edge, s: d.s, dir: d.dir || 1, shuttle: Boolean(d.shuttle), service: d.service, pass: d.pass });
+    t.signals = this.signals;
     if (!t.fitsTrack()) return "線路の長さが足りません";
     if (this.trains.some((o) => t.route.items.some((q) => overlap(t.occupied(q.edge), o.occupied(q.edge))))) return "ほかの列車と重なります";
     t.cab = d.cab || 1;
@@ -232,6 +241,11 @@ export class World {
     return true;
   }
 
+  /** 列車 t を駅 name のホームへ移す（relocate.js） */
+  moveTo(t, name, near = null) {
+    return relocate(this.net, this.trains, this.signals, t, name, near);
+  }
+
   removeTrain(t) {
     this.views.get(t)?.dispose();
     this.views.delete(t);
@@ -251,9 +265,10 @@ export class World {
       if (this.trainOn(e, ...near)) return false;
     }
     this.net.throwSwitch(node, side);
+    node.hand = this.time + 180; // 自動の進路に、すぐには戻させない
     // 切り替えた先を覚えている経路は、列車の後ろだけにする
     for (const t of this.trains) t.route.trim(t.u - t.half, t.u + t.half);
-    this.switched();
+    this.tracks.switched(node);
     return true;
   }
 
@@ -262,7 +277,11 @@ export class World {
   step(dt) {
     dt = Math.min(dt, 0.1) * this.speed;
     const n = Math.max(1, Math.ceil(dt / (1 / 40)));
-    for (let i = 0; i < n; i++) for (const t of this.trains) t.step(dt / n, this.trains);
+    this.signals.now = this.time;
+    for (let i = 0; i < n; i++) {
+      for (const t of this.trains) t.step(dt / n, this.trains);
+      this.signals.step(this.trains);
+    }
     this.time += dt;
   }
 
@@ -276,18 +295,27 @@ export class World {
   prepare(focus, size, speed, budget = 6) {
     const cam = this.camera.position;
     for (const [t, v] of this.views) this._show(t, v);
+    const wait = this._stream(cam, focus);
     const a = this.tracks.update(cam, budget);
     const b = this.land.update(cam, budget, speed);
-    const c = this.scenery ? this.scenery.update(cam) : 0;
+    const c = (this.scenery ? this.scenery.update(cam) : 0) + (this.city ? this.city.update(cam) : 0);
     this.sun.follow(focus, size);
-    return a || b > 2 || c > 0;
+    this.loading = wait > 0;
+    return a || b > 2 || c > 0 || wait > 0;
+  }
+
+  /** 実在の路線の地形を、カメラと注視点のまわりだけ順に読む。まだそろっていない近くのシートの数を返す */
+  _stream(cam, focus) {
+    const T = realTerrain();
+    if (!T) return 0;
+    const at = [{ x: cam.x, z: cam.z, far: 13000, near: 4200 }];
+    if (Math.hypot(focus.x - cam.x, focus.z - cam.z) < 5000) at.push({ x: focus.x, z: focus.z, far: 9000, near: 3000 });
+    const wait = T.want(at);
+    for (const b of T.changed.splice(0)) this.land.dirty({ x0: b.x0 - 64, x1: b.x1 + 64, z0: b.z0 - 64, z1: b.z1 + 64 });
+    return wait;
   }
 
   render() {
     this.renderer.render(this.scene, this.camera);
   }
-}
-
-function overlap(a, b) {
-  return a.some(([p, q]) => b.some(([r, s]) => p < s + 2 && q > r - 2));
 }

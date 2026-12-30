@@ -1,6 +1,8 @@
 """確認用レンダー（models/joetsu/renders/）。書き出した GLB を、シミュレーターと同じ配置で実際の地形の上に並べて写す。
 
   python3 blender/joetsu/render.py [名前...]      先に export.py を動かしておく
+
+大宮・熊谷・本庄早稲田・高崎・上毛高原・長岡・燕三条・新潟の駅は、高架橋をシミュレーターが部品キットから並べるので、ここでは写さない。
 """
 import json
 import os

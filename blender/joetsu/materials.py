@@ -122,6 +122,54 @@ def signs():
     return p, uv
 
 
+def signs2():
+    """大宮〜新潟の 8 駅の看板。(ファイル, 名前 → (u0, v0, u1, v1)) を返す。"""
+    import bpy
+    import glob
+    from stations_spec import STATIONS
+    f = glob.glob(os.path.join(bpy.utils.resource_path("LOCAL"), "datafiles", "fonts", "Noto Sans CJK*"))[0]
+    W, H = 2048, 1536
+    im = Image.new("RGB", (W, H), (240, 240, 238))
+    d = ImageDraw.Draw(im)
+    uv, jr, ink = {}, (0, 128, 66), (20, 20, 20)
+    box = lambda k, x, y, w, h: uv.__setitem__(k, (x / W, 1 - (y + h) / H, (x + w) / W, 1 - y / H))
+
+    def text(s, x, y, size, fill, anchor="mm", bold=0, width=None):
+        while width and size > 10 and d.textlength(s, ImageFont.truetype(f, size)) > width:
+            size -= 2
+        d.text((x, y), s, font=ImageFont.truetype(f, size), fill=fill, anchor=anchor, stroke_width=bold, stroke_fill=fill)
+
+    for i, (k, q) in enumerate(STATIONS.items()):
+        x, y = (i % 2) * 1024, (i // 2) * 232                # 駅名標（JR 東日本の新幹線の様式）
+        box("nb_" + k, x, y, 760, 230)
+        d.rectangle([x, y, x + 759, y + 229], fill=(248, 248, 246))
+        text(q["name"], x + 380, y + 62, 76, ink, "mm", 2)
+        text(q["kana"], x + 380, y + 122, 28, ink)
+        text(q["en"], x + 380, y + 156, 26, ink)
+        d.rectangle([x, y + 176, x + 759, y + 190], fill=(120, 184, 60))
+        d.rectangle([x + 330, y + 172, x + 430, y + 194], fill=jr)
+        text(q["prev"], x + 14, y + 210, 22, ink, "lm", width=350)
+        text(q["nxt"], x + 746, y + 210, 22, ink, "rm", width=350)
+        y = 940 + (i // 2) * 112                             # 駅舎の駅名
+        box("st_" + k, x, y, 1000, 110)
+        d.rectangle([x, y, x + 999, y + 109], fill=(246, 246, 244))
+        text("JR", x + 70, y + 54, 84, jr, "mm", 4)
+        text(q["name"] + "駅", x + 150, y + 54, 78, (30, 30, 30), "lm", 2, 460)
+        text(q["en"] + " Station", x + 985, y + 58, 38, (30, 30, 30), "rm", 1, 350)
+    box("led", 0, 1400, 760, 130)                            # 発車案内
+    d.rectangle([0, 1400, 759, 1529], fill=(62, 68, 74))
+    text("発車ごあんない  Departures", 380, 1418, 22, (238, 238, 234))
+    for i, (a, b) in enumerate((("Maxとき 3 1 4 号   東 京", "自由席  1 〜 5 号車"), ("Maxとき 3 1 3 号   新 潟", "自由席  1 〜 5 号車"))):
+        x = 16 + i * 376
+        d.rectangle([x, 1436, x + 352, 1520], fill=(12, 12, 12))
+        text(a, x + 12, 1458, 24, (255, 120, 30), "lm")
+        text(b, x + 12, 1496, 22, (120, 220, 60), "lm")
+    os.makedirs(TEX, exist_ok=True)
+    p = os.path.join(TEX, "signs2_basecolor.png")
+    _save(im, p)
+    return p, uv
+
+
 def paints():
     """塗装した面・家とビルの外壁の画像。"""
     import numpy as np
@@ -186,6 +234,16 @@ def sign_uv():
     return _uv
 
 
+_uv2 = None
+
+
+def sign2_uv():
+    global _uv2
+    if _uv2 is None:
+        _uv2 = signs2()
+    return _uv2[1]
+
+
 def build():
     import bpy
     f = [os.path.join(SHARED, f"concrete_{k}.png") for k in ("basecolor", "normal", "orm")]
@@ -204,4 +262,6 @@ def build():
         m[k].surface_render_method = "BLENDED"
     p, _ = sign_uv()
     m["signs"] = _image_mat("Joetsu_signs", p, (1, 1, 1), .45)
+    sign2_uv()
+    m["signs2"] = _image_mat("Joetsu_signs2", _uv2[0], (1, 1, 1), .45)
     return m

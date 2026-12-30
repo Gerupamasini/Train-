@@ -60,6 +60,16 @@ def build(variant, lod=0):
                 put(ci, (x, yc, 0), rot + PI)
                 put(cl, (x, yc + s * S.DECK["beam_y"], -zc), 0, (1, 1, h - zc))
                 put(ft, (x, yc + s * S.DECK["beam_y"], -h), 0)
+        # 長い径間の橋（1 線分の見本）
+        gi, wa, hd = V.girder("Girder", tmp, m, lod), V.wall("PierWall", tmp, m, lod), V.head("PierHead", tmp, m, lod)
+        g, w = S.GIRDER, S.WALL
+        root["girder"], root["girder_pitch"], root["wall_top"], root["wall_y"] = S.DECK["slab"] + g["h"], g["pitch"], S.DECK["slab"] + g["h"] + w["head_h"], w["y"]
+        for rot in (0, PI):
+            for i in range(4):
+                put(gi, (20 + i * S.MODULE if not rot else 30 - i * S.MODULE, 0, 0), rot)
+                put(do, (20 + i * S.MODULE if not rot else 30 - i * S.MODULE, 0, 0), rot)
+            put(hd, (25, 0, 0), rot)
+            put(wa, (25, 0, -root["wall_top"]), rot, (1, 1, 6.0))
     elif variant == "catenary":
         a, b = K.mast("MastPull", tmp, m, 1, lod), K.mast("MastPush", tmp, m, -1, lod)
         q = S.MAST
@@ -68,6 +78,13 @@ def build(variant, lod=0):
         root["feeder"] = [q["y"] + .95, q["y"] + .45, q["top"] - .35 + .36]
         put(a, (-3, 0, 0))
         put(b, (3, 0, 0))
+        gc, gb, gd = K.gantry_column("GantryColumn", tmp, m, lod), K.gantry_beam("GantryBeam", tmp, m, lod), K.gantry_drop("GantryDrop", tmp, m, lod)
+        for y in (-6, 6):
+            put(gc, (12, y, 0))
+        for i in range(12):
+            put(gb, (12, i - 5.5, 0))
+        for y in (-2.15, 2.15):
+            put(gd, (12, y, 0))
     elif variant == "station":
         b, e, cn = ST.body("Platform", tmp, m, lod), ST.end("PlatformEnd", tmp, m, lod), ST.canopy("Canopy", tmp, m, lod)
         bn, nb, nf = ST.bench("Bench", tmp, m, lod), ST.board("NameBoard", tmp, m, lod), ST.board_face("NameFace", tmp, m, lod)

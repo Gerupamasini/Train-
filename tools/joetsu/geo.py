@@ -5,6 +5,7 @@
 
 タイルは CACHE（環境変数 JOETSU_CACHE、省略時は ~/.cache/joetsu）に保存し、同じものは二度取りに行かない。
 """
+import json
 import math
 import os
 import threading
@@ -140,6 +141,21 @@ def photo(x, z, zoom=18):
     px, py = pixel(lat, lon, zoom)
     img, fx, fy = _mosaic("seamlessphoto", "jpg", zoom, px, py, lambda p: np.asarray(Image.open(p).convert("RGB")).astype(np.float32), 0)
     return _bilinear(img, fx, fy)
+
+
+_wc = None
+
+
+def worldcover(x, z):
+    """ESA WorldCover 2021 の種類（10 樹木 30 草地 40 耕地 50 市街地 60 裸地 80 水面）。"""
+    global _wc
+    if _wc is None:
+        _wc = np.load(os.path.join(CACHE, "worldcover.npy"), mmap_mode="r"), json.load(open(os.path.join(CACHE, "worldcover.json")))
+    a, t = _wc
+    lat, lon = latlon(x, z)
+    i = np.clip(((lon - t[2]) / t[0]).astype(int), 0, a.shape[1] - 1)
+    j = np.clip(((lat - t[5]) / t[4]).astype(int), 0, a.shape[0] - 1)
+    return a[j, i]
 
 
 def balance(im, z):

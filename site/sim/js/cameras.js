@@ -146,7 +146,18 @@ export class Cameras {
       // カメラの方位は列車の向きにゆっくり追従する
       this.th = this.th === undefined || this.last !== t ? th : this.th + Math.atan2(Math.sin(th - this.th), Math.cos(th - this.th)) * Math.min(1, dt * 1.6);
       const y = this.th + a, r = this.dist * Math.cos(b);
-      cam.position.set(this.focus.x + Math.cos(y) * r, this.focus.y + this.dist * Math.sin(b), this.focus.z + Math.sin(y) * r);
+      let fore = Math.cos(a) * r, side = Math.sin(a) * r, up = this.dist * Math.sin(b);
+      // 上屋のある駅では、屋根や壁の外に出ないよう、線路のすぐ上・列車のわきまで寄る（高く見下ろすときは、そのまま）
+      const roof = up < 14 ? this._roof(t) : null;
+      this.under = clamp((this.under || 0) + (roof ? 1 : -1) * dt * 0.8, 0, 1);
+      if (roof) this.away = roof.side;
+      if (this.under) {
+        const k = this.under * this.under * (3 - 2 * this.under), s = 3.7 * this.away;
+        side += (s - side) * k;
+        up += (Math.min(up, 2.6) - up) * k;
+        if (Math.abs(fore) < 6) fore += ((fore < 0 ? -6 : 6) - fore) * k;
+      }
+      cam.position.set(this.focus.x + Math.cos(this.th) * fore - Math.sin(this.th) * side, this.focus.y + up, this.focus.z + Math.sin(this.th) * fore + Math.cos(this.th) * side);
       const h = world.ground.height(cam.position.x, cam.position.z) + 0.9;
       if (cam.position.y < h) cam.position.y = h;
       cam.lookAt(this.focus);
@@ -161,6 +172,12 @@ export class Cameras {
     cam.updateMatrixWorld();
     this.speed = this.prev.distanceTo(cam.position) / Math.max(dt, 1e-3);
     this.prev.copy(cam.position);
+  }
+
+  /** 列車の中ほどが、モデルのある駅（own）のホームのあたりにいるか。ホームと反対の側（進む向きから見て +1 右 / -1 左）を返す */
+  _roof(t) {
+    const l = t.route.locate(t.u + t.heading * (t.half - Math.min(t.half, 22))), st = this.world.net.stationsOn(l.edge).find((q) => q.own && Math.abs(q.s - l.s) < q.len / 2 + 40);
+    return st ? { side: -st.side * l.dir * t.heading } : null;
   }
 
   _fov(m) {

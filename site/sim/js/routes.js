@@ -3,11 +3,12 @@ import { Network } from "./network.js";
 import { defaultLine } from "./default-line.js";
 import { RealTerrain, gunzip } from "./terrain.js";
 import { setTerrain } from "./ground.js";
+import { cityReader } from "./city.js";
 
 export const ROUTES = {
   mizuno: { name: "瑞野盆地（架空）", store: "train-sim-v1" },
   joetsu: {
-    name: "上越新幹線 越後湯沢〜浦佐・ガーラ湯沢", store: "train-sim-v1-joetsu", dir: "../routes/joetsu/",
+    name: "上越新幹線 大宮〜新潟・ガーラ湯沢", store: "train-sim-v2-joetsu", dir: "../routes/joetsu/",
     credit: "地形・写真: 国土地理院（基盤地図情報・地理院タイル）を加工、線路・建物: © OpenStreetMap contributors (ODbL)、土地利用: © ESA WorldCover 2021 (CC BY 4.0)",
   },
 };
@@ -27,10 +28,8 @@ export async function openRoute(id) {
     return { id, land: null, start: defaultLine };
   }
   const base = new URL(R.dir, import.meta.url).href;
-  const [route, land, scenery, height, cover] = await Promise.all([
-    get(`${base}route.json`, "json"), get(`${base}land.json`, "json"), get(`${base}scenery.json`, "json"),
-    get(`${base}height.bin.gz`, "arrayBuffer").then(gunzip), get(`${base}cover.bin.gz`, "arrayBuffer").then(gunzip),
-  ]);
-  setTerrain(new RealTerrain(land.height, height, { ...land.cover, data: cover }));
-  return { id, land: { photo: land.photo, base: `${base}photo/`, scenery }, start: () => ({ net: Network.fromJSON(route.net), trains: route.trains }) };
+  const [route, land, scenery, city] = await Promise.all(["route", "land", "scenery", "city"].map((n) => get(`${base}${n}.json`, "json")));
+  // 標高と土地利用は、走りながら順に読む（terrain.js の want）
+  setTerrain(new RealTerrain(land, (name) => get(`${base}land/${name}.bin.gz`, "arrayBuffer").then(gunzip)));
+  return { id, land: { photo: land.photo, base: `${base}photo/`, map: { photo: land.photo, base, map: () => get(`${base}map.json`, "json") }, scenery, city, readCity: cityReader(base, get), gantries: route.gantries || [] }, start: () => ({ net: Network.fromJSON(route.net), trains: route.trains }) };
 }
