@@ -1,7 +1,7 @@
-"""外装の部品: 灯具、ワイパー、排障器、屋根の黒い長方形、握り棒、水切り、台車まわりの覆い、連結面と全周幌、マーク。
+"""外装の部品: 灯具、ワイパー、排障器、屋根の黒い長方形、握り棒、水切り、台車まわりの覆い、車端の部品と全周幌、マーク。
 
-位置はすべて車体の曲面 (surf.Shell) と spec.py の寸法から決まる。左半分を作って鏡像にするものと、
-左右で違うもの（ワイパー、連結面、文字）を分けて返す。
+位置はすべて車体の曲面 (surf.Shell) と spec.py の寸法から決まる。1 両分は fittings、どの車端にも付く部品は end_gear、
+文字とマークは decals が作る。
 """
 import math
 
@@ -133,12 +133,12 @@ def plow(b, soup):
     f = lambda p: np.stack([np.interp(g, np.linspace(0, 1, len(p)), p[:, i]) for i in range(3)], 1)
     top, low = f(top), f(low)
     for p in (top, low):                                                                      # 後ろの端はスカートの内側に納める
-        k = p[:, 0] > 1.55
+        k = p[:, 0] > 1.59
         y = sh.pos(sh.side(np.stack([p[k, 0], np.maximum(p[k, 2], np.interp(p[k, 0], *np.array(S.FOOT).T) + .01)], 1)))[:, 1]
         p[k, 1] = np.minimum(p[k, 1], y - .010)
     # 上端は口の縁から始まり、いったん後ろへ凹んで、下端で前へ張り出す（上下に滑らかな 1 枚の面）
     lip = b.loops["mouth"]
-    lip = lip[lip[:, 0] < 2.05]
+    lip = lip[lip[:, 0] < 2.09]
     L = sh.pos(lip, -.012)
     L = np.stack([np.interp(g, np.linspace(0, 1, len(L)), v) for v in (S.X_TIP - L[:, 0], L[:, 1], L[:, 2])], 1)
     L[0, 1] = 0.0
@@ -191,13 +191,13 @@ def plow(b, soup):
     for k, s in ((0, -1), (-1, 1)):
         soup.quads(np.array([A[k], B[k]]), np.array([A[k], B[k]]) - n * .022, [0, s, 0], None, "steel_dark")
     # 板とスカートの内側をふさぐ暗い面（下からのぞいたとき、車内が見えないように）
-    d = np.concatenate([S.X_TIP - P[::3, 9, 0], np.linspace(2.12, 2.69, 6)])
+    d = np.concatenate([S.X_TIP - P[::3, 9, 0], np.linspace(2.16, 2.73, 6)])
     y = np.interp(d, S.X_TIP - P[:, 9, 0], P[:, 9, 1]) - .01
     z = np.interp(d, S.X_TIP - P[:, 9, 0], P[:, 9, 2])
-    k = d > 1.8
+    k = d > 1.84
     z[k] = np.maximum(z[k], .34)
     y[k] = np.minimum(y[k], sh.pos(sh.side(np.stack([d[k], z[k]], 1)))[:, 1] - .04)
-    k = d > 2.05
+    k = d > 2.09
     y[k] = sh.pos(sh.side(np.stack([d[k], z[k]], 1)))[:, 1] - .04
     E = np.stack([X(d), y, z], 1)
     soup.quads(E * [1, 0, 1], E, -UP, None, "under_dark")
@@ -250,46 +250,53 @@ def bump(sh, soup, box_, r, prof, mat):
 
 
 def side(sh, soup, b):
-    for d0, d1, z in S.DRIPS:                                                                 # 水切り: 両端の丸い細い棒
+    st = S.STYLE
+    drips = [(q["box"][0] - q["frame"] - .042, q["box"][1] + q["frame"] + .023, S.DRIP_Z + q["frame"]) for q in st["doors"]] + ([S.CREW_DRIP] if S.HEAD else [])
+    for d0, d1, z in drips:                                                                   # 水切り: 両端の丸い細い棒
         g = np.linspace(d0, d1, 7)
         q = sh.side(np.stack([g, g * 0 + z], 1))
         strip(sh, soup, np.stack([g, g * 0 + z], 1), .012, .013, "drip")
         bolts(sh, soup, q[[0, -1]], .006, "drip", .009)
-    # 敷居
-    for x0, x1, z0, _, _ in (S.DOOR_F, S.DOOR_R):
-        strip(sh, soup, [(x0 + .062, z0 - .010), (x1 - .062, z0 - .010)], .012, .004, "alu")
-    # 乗務員扉の握り棒: 逃げの中に立つ
-    _, _, z0, z1 = S.CREW_SLOT
-    for d in S.CREW_RAIL_D:
-        z = np.linspace(z0 + .012, z1 - .012, 12)
-        q = sh.side(np.stack([z * 0 + d, z], 1))
-        tube(soup, sh.pos(q, -.014), .0115, "alu", 12)
-        for a in (0, 5, -1):
-            p, n = sh.pos(q[[a]], -.014)[0], sh.nor(q[[a]])[0]
-            tube(soup, [p, p - n * .026], .007, "alu", 8)
+    for q in st["doors"]:                                                                     # 敷居
+        x0, x1, z0 = q["box"][:3]
+        strip(sh, soup, [(x0 + .062, z0 - .010 - q["frame"]), (x1 - .062, z0 - .010 - q["frame"])], .012, .004, "alu")
+    if S.HEAD:                                                                                # 乗務員扉の握り棒: 逃げの中に立つ
+        _, _, z0, z1 = S.CREW_SLOT
+        for d in S.CREW_RAIL_D:
+            z = np.linspace(z0 + .012, z1 - .012, 12)
+            q = sh.side(np.stack([z * 0 + d, z], 1))
+            tube(soup, sh.pos(q, -.014), .0115, "alu", 12)
+            for a in (0, 5, -1):
+                p, n = sh.pos(q[[a]], -.014)[0], sh.nor(q[[a]])[0]
+                tube(soup, [p, p - n * .026], .007, "alu", 8)
     # 車側灯
-    p, n, _, _ = frame(sh, sh.side([S.SIDE_LAMP]))
+    p, n, _, _ = frame(sh, sh.side([(st["lamp"]["S" if b.S["sea"] else "M"], S.SIDE_LAMP_Z)]))
     lathe(soup, p, n, [(.034, 0), (.034, .006), (.028, .010)], "gasket", 20)
     lathe(soup, p, n, [(.027, .008), (.025, .016), (.016, .023), (0, .026)], "side_lamp", 20)
     # 点検ふた: 上下の庇と、四隅のボルト
-    for x0, x1, z0, z1 in S.SIDE_COVERS:
+    z0, z1 = S.COVER_Z
+    for x0, x1 in st["covers"]:
         strip(sh, soup, [(x0 - .012, z1 + .010), (x1 + .012, z1 + .010)], .006, .010, "blue")
         bolts(sh, soup, sh.side([(a, c) for a in (x0 + .045, x1 - .045) for c in (z0 + .040, z1 - .040)]), .011, h=.004)
     # 車体とスカートのすき間の中の取り付けボルト
-    for x0, x1, z0, z1 in (S.GROOVE, S.GROOVE_END):
+    for x0, x1, z0, z1 in b.gaps():
         q = sh.side([(d, .5 * (z0 + z1)) for d in np.arange(x0 + .15, x1 - .05, .52)])
         for p, n in zip(sh.pos(q, -.032), sh.nor(q)):
             disc(soup, p, n, .011, "bolt", 8, .014, .002)
     # スカートの継ぎ目の両脇と、下端の縁のボルト
-    arch = lambda d: any(a[0][0] - .05 < d < a[-1][0] + .05 for a in (S.ARCH_F, S.ARCH_R))
-    lou = lambda d: any(a - .10 < d < c + .10 for a, c in S.LOUVERS)
-    for a in S.SKIRT_SEAMS:
+    arch = lambda d: any(a[0][0] - .05 < d < a[-1][0] + .05 for a in b.S["arches"])
+    lou = lambda d: any(a - .10 < d < c + .10 for a, c in b.S["louvers"])
+    for a in b.S["seams"] + b.S["steps"]:
         for e in (-.055, .055):
             if not arch(a + e) and not lou(a + e):
                 bolts(sh, soup, sh.side([(a + e, z) for z in (.690, .300)]), .009, h=.003)
     zf = .5 * sum(S.FLANGE_Z)
-    q = [d for d in np.arange(6.45, S.D_END - .1, .30) if not arch(d)]
+    q = [d for d in np.arange(6.45 if S.HEAD else S.D0 + .15, S.D_END - .1, .30) if not arch(d)]
     bolts(sh, soup, sh.near([(d, 1.60, zf + .035) for d in q]), .009, h=.003)
+    for x0, x1, z, rear in b.S["lids"]:                                                       # 車端のふたの下の、暗い角穴
+        c = .5 * (x0 + x1) + .06 * (1 if rear else -1)
+        q = sh.side(rrect(c - .05, c + .05, .29, .34, .006, 2))
+        soup.polygon(sh.pos(q, .0012), sh.nor(q).mean(0), None, "under_dark")
 
 
 # ---- 台車の空間 -------------------------------------------------------------------
@@ -314,6 +321,7 @@ def wells(sh, soup, b):
 
 
 # ---- 連結面 ----------------------------------------------------------------------
+# 連結面までは 0.25 m [写真 060]。どの車端も同じ形にして、メッシュを共有する
 GANG = (.40, 1.300, 3.200)                                 # 貫通口の半幅、下端、上端 [推]
 HOOD_T = .055                                              # 全周幌の厚み [推]
 HOOD_Z = (.985, 3.300)                                     # 側面の板の下端・上端 [写真 100]
@@ -346,7 +354,7 @@ def hood(sh, soup, stripe):
     ny, nz = (np.interp(z, o[k][::-1, 1], N[k][::-1, i]) for i in (1, 2))
     n2 = unit(np.stack([ny, nz], 1))
     # 断面: 車体の縁の押さえ → 板 → 連結面で内へ巻き込む (x, 外板からの深さ)
-    prof = [(xe, .000), (xe - .045, .000), (xe - .046, .010), (xe - .10, .010), (xe - .24, .014), (xe - .30, .022), (xe - .345, .040), (xe - .368, .068), (xf + .012, .110), (xf + .012, .170)]
+    prof = [(xe, .000), (xe - .038, .000), (xe - .039, .010), (xe - .075, .010), (xe - .150, .014), (xe - .190, .022), (xe - .216, .040), (xe - .230, .068), (xf + .012, .110), (xf + .012, .170)]
     F = np.array([np.c_[np.full(len(z), a), np.stack([y, z], 1) - n2 * w] for a, w in prof])
     M = np.where(z[:-1] >= zt - 1e-6, "hood_white", np.where(z[:-1] >= zb - 1e-6, "hood_" + stripe, "hood_blue"))
     dx = np.diff(np.array(prof), axis=0)
@@ -360,11 +368,11 @@ def hood(sh, soup, stripe):
     soup.quads(F[:-1, 0], F[1:, 0], -UP, None, "hood_blue")
     q = sh.side(np.stack([np.full(12, S.D_END - .001), np.linspace(z0 + .08, z1 - .06, 12)], 1))
     for p, n in zip(sh.pos(q), sh.nor(q)):
-        disc(soup, p + [-.024, 0, 0], n * [0, 1, 1], .007, "bolt", 8, .003)
+        disc(soup, p + [-.020, 0, 0], n * [0, 1, 1], .007, "bolt", 8, .003)
     # 肩から上: 白い縁、その内側の黒いゴム
     k = o[:, 1] >= z1 - .01
     P, n2 = o[k][::4], unit(N[k][::4, 1:])
-    R = [np.c_[np.full(len(P), a), P - n2 * w] for a, w in ((xe, .0), (xe - .105, .0), (xe - .105, .055), (xe - .24, .070), (xf, .062))]
+    R = [np.c_[np.full(len(P), a), P - n2 * w] for a, w in ((xe, .0), (xe - .070, .0), (xe - .070, .055), (xe - .160, .070), (xf, .062))]
     for i, (m, nn) in enumerate((("hood_white", 0), ("hood_white", 1), ("rubber", 0), ("rubber", 0))):
         soup.quads(R[i], R[i + 1], [-1, 0, 0] if nn else np.c_[np.zeros(len(P)), n2], None, m)
     soup.quads(R[-1], np.c_[np.full(len(P), xf), P - n2 * .16], [-1, 0, 0], None, "rubber")
@@ -386,7 +394,7 @@ def end(sh, soup, full):
         q = rrect(-hw - off, hw + off, g0 - off, g1 + off, r, 8)
         return np.c_[np.full(len(q), x), q]
     # 内幌（ゴムの蛇腹）と扉
-    prof = [(.15, .12, .0)] + [(.15 - .022 * (i % 2), .12, .022 * i) for i in range(1, 10)] + [(.13, .10, .215), (.05, .05, .215), (.05, .05, .0)]
+    prof = [(.15, .12, .0)] + [(.15 - .022 * (i % 2), .12, .0245 * i) for i in range(1, 10)] + [(.13, .10, .244), (.05, .05, .244), (.05, .05, .0)]
     L = [loop(a, r, xe - h) for a, r, h in prof]
     c = np.array([0, 0, .5 * (g0 + g1)])
     for i, (p, q) in enumerate(zip(L[:-1], L[1:])):
@@ -418,17 +426,27 @@ def end(sh, soup, full):
     for y in (.55, .75, .95):                              # 引き通しのケーブルと栓
         lathe(soup, (xe + .01, y, .86), [-1, 0, 0], [(.040, .06), (.040, .10), (.030, .11), (.030, .15), (0, .152)], "steel_dark", 14)
         k = np.linspace(0, 1, 12)
-        tube(soup, np.stack([xe - .10 - .13 * np.sin(k * np.pi / 2), np.full(12, y), .86 - .34 * np.sin(k * np.pi / 2) ** 1.5], 1), .021, "rubber", 8)
+        tube(soup, np.stack([xe - .10 - .12 * np.sin(k * np.pi / 2), np.full(12, y), .86 - .34 * np.sin(k * np.pi / 2) ** 1.5], 1), .021, "rubber", 8)
 
 
 def coupler(coll, M):
-    """密着連結器（後位）。連結面は全長 25.70 m の位置。高さは妻面の写真からの推定"""
-    xf, z = X(S.LENGTH), .93
-    return [bl.box("head", coll, (.30, .36, .34), (xf + .15, 0, z), M["coupling"], .018, 2),
-            bl.box("neck", coll, (.75, .20, .22), (xf + .62, 0, z), M["steel_dark"], .02, 2),
-            bl.revolve("cone", coll, [(0.0, -.135), (.045, -.125), (.070, -.06), (.080, 0.0)], (xf, .085, z), "X", 28, M["brake_disc"]),
-            bl.revolve("cup", coll, [(.086, -.002), (.080, -.002), (.066, .05), (.045, .12), (0.0, .125)], (xf, -.095, z), "X", 28, M["under_dark"]),
-            bl.cyl("pipe", coll, .030, .02, (xf - .002, 0, z + .125), "X", 16, M["alu"]), bl.cyl("pipe2", coll, .026, .02, (xf - .002, .0, z - .13), "X", 16, M["alu"])]
+    """密着連結器。原点 = 連結面の中心、-X を向く。高さは妻面の写真からの推定"""
+    z = .93
+    return [bl.box("head", coll, (.30, .36, .34), (.15, 0, z), M["coupling"], .018, 2),
+            bl.box("neck", coll, (.75, .20, .22), (.62, 0, z), M["steel_dark"], .02, 2),
+            bl.revolve("cone", coll, [(0.0, -.135), (.045, -.125), (.070, -.06), (.080, 0.0)], (0, .085, z), "X", 28, M["brake_disc"]),
+            bl.revolve("cup", coll, [(.086, -.002), (.080, -.002), (.066, .05), (.045, .12), (0.0, .125)], (0, -.095, z), "X", 28, M["under_dark"]),
+            bl.cyl("pipe", coll, .030, .02, (-.002, 0, z + .125), "X", 16, M["alu"]), bl.cyl("pipe2", coll, .026, .02, (-.002, .0, z - .13), "X", 16, M["alu"])]
+
+
+def end_gear(sh, stripe):
+    """車端に付く部品すべて。原点 = 連結面の中心・レール上面、車両は +X 側にある"""
+    half, full = Soup(), Soup()
+    hood(sh, half, stripe)
+    end(sh, half, full)
+    out = half.merge(half.mirrored()).merge(full)
+    out.P = [p - [X(S.LENGTH), 0, 0] for p in out.P]
+    return out
 
 
 # ---- マーク -----------------------------------------------------------------------
@@ -453,43 +471,58 @@ def decal(sh, soup, name, d0, d1, z0, z1, right, off=.0013, n=(1, 1)):
     put(soup, P, N, np.stack([u0 + (u1 - u0) * a, v0 + (v1 - v0) * (Z.ravel() - z0) / (z1 - z0)], 1), *n)
 
 
-def decals(sh, variant):
-    s, v = Soup(), S.VARIANTS[variant]
-    for right in (False, True):
-        for x0, x1, z0, z1 in S.CAR_NO:
-            decal(sh, s, "car_no", x0, x1, z0, z1, right, n=(1, 3))
-        for d, z in S.NOSMOKE:
-            decal(sh, s, "nosmoke", d - .052, d + .052, z - .052, z + .052, right, n=(1, 2))
-        decal(sh, s, "number", *S.CAR_MARK, right)
-        d, z = S.ROUND_MARK
-        decal(sh, s, "round", d - .035, d + .035, z - .035, z + .035, right)
-        x0, x1, z0, z1 = S.CREW_WIN[:4]
-        decal(sh, s, "unit", x0 + .080, x1 - .080, z0 + .045, z0 + .112, right, off=-S.CREW_DEEP - .0035)       # 乗務員扉の窓の下寄り
-    # エンブレムは右側面だけ。左側面は写真 155 で、扉と幌の間に何も付いていない
-    e = S.EMBLEM[v["emblem"]]
-    s0, s1, z0, z1 = e["box"]
-    f = lambda z: e["z0"] + e["k"] * (z - 2.6)
-    decal(sh, s, "emblem", e["d0"] - e["k"] * s1, e["d0"] - e["k"] * s0, f(z0), f(z1), True, .0016, (2, 44))
-    # 前面窓の内側の編成番号（車の右上）
-    u0, v0, u1, v1 = T.rect_uv("unit_front")
-    yc, zc, w, h = S.UNIT_MARK
-    Y, Z = np.meshgrid(np.linspace(-yc - w / 2, -yc + w / 2, 7), np.linspace(zc - h / 2, zc + h / 2, 3), indexing="ij")
-    q = sh.front(np.stack([Y.ravel(), Z.ravel()], 1))
-    P, N = (sh.pos(q) - sh.nor(q) * .0008) * [1, -1, 1], sh.nor(q) * [1, -1, 1]
-    put(s, P, N, np.stack([u0 + (u1 - u0) * (1 - (Y.ravel() + yc + w / 2) / w), v0 + (v1 - v0) * (Z.ravel() - zc + h / 2) / h], 1), 6, 2)
+def decals(sh):
+    """選ばれている車両の文字とマーク"""
+    s, st, no = Soup(), S.STYLE, S.NO
+    text = S.CAR["form"] if not S.HEAD else "JR " + S.CAR["form"]
+    w = T.MARK_W * len(text)
+    for side in "LR":
+        right, e = side == "R", S.SIDES[side]["emblem"]
+        for d, sg in st["plates"]:                                                          # 号車札と禁煙: 扉の脇
+            a, b = sorted((d + sg * .081, d + sg * (.081 + S.CAR_NO_W)))
+            decal(sh, s, f"no{no}", a, b, *S.CAR_NO_Z, right, n=(1, 3))
+            c = d + sg * .255
+            decal(sh, s, "nosmoke", c - .046, c + .046, S.NOSMOKE_Z - .046, S.NOSMOKE_Z + .046, right, n=(1, 2))
+        a = st["mark"] if S.HEAD else st["mark"] - w
+        decal(sh, s, f"mark{no}", a, a + w, *S.CAR_MARK_Z, right)
+        if "clover" in st:                                                                  # グリーン車の四つ葉
+            c = st["clover"]
+            decal(sh, s, "clover", c - .130, c + .130, 2.915, 3.195, right, n=(1, 5))
+        if S.HEAD:
+            x0, x1, z0, z1 = S.CREW_WIN[:4]
+            decal(sh, s, "unit", x0 + .100, x1 - .100, z0 + .050, z0 + .117, right, off=-S.CREW_DEEP - .0035)       # 乗務員扉の窓の下寄り
+        if S.FIRST:
+            d, z = S.ROUND_MARK
+            decal(sh, s, "round", d - .035, d + .035, z - .035, z + .035, right)
+        if e is not None:
+            m = S.EMBLEM[S.VARIANTS[S.VARIANT]["emblem"]]
+            k, (s0, s1, z0, z1) = m["k"] * (.93 if S.GREEN and right else 1.0), m["box"]
+            f = lambda z: m["z0"] + k * (z - 2.6)
+            a, b = sorted((e - k * s0, e - k * s1) if right else (e + k * s0, e + k * s1))
+            decal(sh, s, "emblem", a, b, f(z0), f(z1), right, .0016, (2, 44))
+    if S.HEAD:                                                                              # 前面窓の内側の編成番号（車の右上）
+        u0, v0, u1, v1 = T.rect_uv("unit_front")
+        yc, zc, w, h = S.UNIT_MARK
+        Y, Z = np.meshgrid(np.linspace(-yc - w / 2, -yc + w / 2, 7), np.linspace(zc - h / 2, zc + h / 2, 3), indexing="ij")
+        q = sh.front(np.stack([Y.ravel(), Z.ravel()], 1))
+        P, N = (sh.pos(q) - sh.nor(q) * .0008) * [1, -1, 1], sh.nor(q) * [1, -1, 1]
+        put(s, P, N, np.stack([u0 + (u1 - u0) * (1 - (Y.ravel() + yc + w / 2) / w), v0 + (v1 - v0) * (Z.ravel() - zc + h / 2) / h], 1), 6, 2)
     return s
 
 
-def build(b, variant):
-    """(左半分, 左右別のもの, マーク)"""
-    sh = b.sh
-    half, full = Soup(), Soup()
-    lamps(b, half)
-    plow(b, half)
-    side(sh, half, b)
-    wells(sh, half, b)
-    roof_pad(sh, half)
-    hood(sh, half, S.VARIANTS[variant]["stripe"])
-    end(sh, half, full)
-    wiper(sh, full)
-    return half, full, decals(sh, variant)
+def fittings(bl_, br):
+    """1 両の外装の部品（車端の部品と屋根上の機器を除く）。bl_, br = 左右の Builder"""
+    sh, out = bl_.sh, Soup()
+    for b in (bl_, br):
+        half = Soup()
+        side(sh, half, b)
+        wells(sh, half, b)
+        out.merge(half if b.side == "L" else half.mirrored())
+    if S.HEAD:
+        half = Soup()
+        lamps(bl_, half)
+        plow(bl_, half)
+        roof_pad(sh, half)
+        out.merge(half).merge(half.mirrored())
+        wiper(sh, out)
+    return out
