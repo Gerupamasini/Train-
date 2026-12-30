@@ -94,6 +94,22 @@ model-viewer {
   background: transparent;
 }
 
+.stage.night { background: radial-gradient(120% 90% at 50% 35%, #1b2029 0%, #0d1015 55%, #06070a 100%); }
+
+/* 灯のにじみ。大きさと濃さは app.js が決める */
+.glow {
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.glow i {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: radial-gradient(closest-side, #fff 0%, rgb(var(--c) / 0.85) 9%, rgb(var(--c) / 0.42) 22%, rgb(var(--c) / 0.14) 48%, rgb(var(--c) / 0.04) 74%, transparent 100%);
+}
+.glow i.red { background: radial-gradient(closest-side, rgb(255 90 70 / 0.9) 0%, rgb(var(--c) / 0.6) 18%, rgb(var(--c) / 0.22) 45%, rgb(var(--c) / 0.05) 75%, transparent 100%); }
+
 .stage-head {
   position: absolute;
   top: 16px;
@@ -146,15 +162,21 @@ model-viewer {
   gap: 6px;
 }
 
-.motion {
+.controls {
   flex: 1 0 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 22px;
+}
+
+.motion {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 10px;
 }
 .motion[hidden] { display: none; }
-.motion-label { font-size: 0.8rem; opacity: 0.75; }
+.motion-label { font-size: 0.8rem; opacity: 0.85; text-shadow: 0 0 4px #000; }
 .motion .chip { border-color: var(--accent); }
 .motion input[type="range"] { width: min(220px, 40vw); }
 .motion input[type="range"]:disabled { opacity: 0.4; }

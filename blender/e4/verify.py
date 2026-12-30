@@ -1,7 +1,7 @@
 """E4 系 8 両編成と 16 両編成の検証（numpy / scipy だけ。bpy は使わない）。
 
   python3 blender/e4/verify.py            全部（組ごとに同時に実行する）
-  python3 blender/e4/verify.py glb | size | side | marks | skin | inside | couple | photo      1 組だけ
+  python3 blender/e4/verify.py glb | size | side | marks | skin | inside | couple | lights | photo      1 組だけ
 
 glb     書き出した GLB: 数値の異常、法線の長さ、裏返った面の割合
 size    寸法: 目標値（公表値。台車中心間と軸距は標準値）との差、車両どうしの重なり、座席の数と定員
@@ -10,6 +10,7 @@ marks   標記: ロゴやマークの色の付いた所が、窓・表示器・�
 skin    外板: GLB の塗装面が、写真計測で決めた曲面 (hull.py) からどれだけ離れているか
 inside  室内: 内装と座席が、外板の外や台車の空間へはみ出していないか
 couple  連結: 16 両編成の寸法・座席・号車、カバーと連結器の動きの途中で部品がぶつからないか、連結面が合うか
+lights  灯: 点け方の切り替えごとに、どの端が前照灯・尾灯・消灯になるか。灯が外板の内側に収まり、目印が灯の中心にあるか
 photo   写真: 曲面・カメラと、写真で読み取った点との差（photo.py）
 問題があれば終了コード 1 を返す。
 """
@@ -313,6 +314,55 @@ def check_couple(path):
     return fail + row("連結の動きの始まりの間隔", 12000, 1000 * (g.at[9][0, 3] - x[9]), 1) + row("連結の動きの終わりのずれ", 0, 1000 * (end - x[9]), .5)
 
 
+def check_lights(path):
+    """灯の切り替え（KHR_materials_variants）と、灯の位置"""
+    two = {"Forward": {16: "head", 1: "tail"}, "Reverse": {16: "tail", 1: "head"}, "Off": {}, "Join": {16: "tail", 9: "head", 8: "tail", 1: "head"}, "Split": {16: "head", 9: "tail", 8: "tail", 1: "tail"}}
+    one = {n: {8 if c == 16 else c: v for c, v in two[n].items()} for n in ("Forward", "Reverse", "Off")}
+    fail, h, inner = 0, hull.load(), []
+    S.use(8)
+    catalog = next(m for m in json.load(open(os.path.join(ROOT, "site", "catalog.json"), encoding="utf-8"))["models"] if m["id"] == "e4")
+    for v in S.VARIANTS:
+        for sets, want, conf in ((1, one, catalog), (2, two, catalog["layouts"]["16"])):
+            for x in ("", "_lod1"):
+                g, bad = Glb(path(v, "_16" * (sets - 1) + x)), []
+                names = [q["name"] for q in g.j["extensions"]["KHR_materials_variants"]["variants"]]
+                if sorted(names) != sorted(want):
+                    bad.append(f"切り替えの名前が違う: {names}")
+                used = {q["variant"] for q in catalog["lights"]} | {n for a in conf["actions"] for n in a.get("lights", {}).values()}
+                bad += [f"カタログの {n} が GLB にない" for n in sorted(used - set(names))]
+                for no in (1, 8) if sets == 1 else (1, 8, 9, 16):
+                    k = next(k for name, _m, k in g.cars()[no] if name.endswith("_Lights"))
+                    now = {None: set(), **{n: set() for n in names}}         # 切り替えごとの材質。None = 切り替えないとき
+                    for p in g.j["meshes"][k]["primitives"]:
+                        mat = lambda i: g.j["materials"][i]["name"][3:]
+                        maps = p.get("extensions", {}).get("KHR_materials_variants", {}).get("mappings", [])
+                        for i, n in [(None, None), *enumerate(names)]:
+                            now[n].add(mat(next((q["material"] for q in maps if i in q["variants"]), p["material"])))
+                    for n, m in now.items():
+                        head, tail = {"hid_on", "beam_core_on", "beam_bowl_on", "lamp_house_head"}, {"led_red_on", "lamp_house_tail"}
+                        lit = "head" if head <= m and not tail & m else "tail" if tail <= m and not head & m else "off" if not (head | tail) & m else "混ざっている"
+                        if lit != want[n or "Forward"].get(no, "off"):
+                            bad.append(f"{no} 号車 {n}: {lit}")
+                    # 灯の形は外板の内側に。目印は、その灯の形の中心に
+                    for a, P, _i in g.mesh(k):
+                        if a not in ("lamp_house", "lamp_house_head", "lamp_house_tail", "glass_lamp", "glass_lamp_on"):
+                            inner.append(h.inside(S.X_TIP - P[:, 0], P[:, 1], P[:, 2]).min() * 1000)
+                    for q in [q for q in g.j["nodes"] if q["name"].startswith(f"Car{no}_Lamp_")]:
+                        role, side = re.fullmatch(r"Car\d+_Lamp_(\w+)_([LR])", q["name"]).groups()
+                        shape = "beam_bowl" if role == "beam_core" else role       # シールドビームの大きさは反射鏡で見る
+                        P = np.concatenate([P for a, P, _i in g.mesh(k) if a in (shape, shape + "_on")])
+                        P = P[P[:, 1] * (1 if side == "L" else -1) > 0]
+                        t = q["translation"]
+                        c, w = (P.min(0) + P.max(0)) / 2, np.ptp(P, 0) / 2
+                        off, size = np.abs(c - [t[0], -t[2], t[1]]).max(), q["scale"][0] / w[1]
+                        if off > .025 or not .8 < size < 1.5:
+                            bad.append(f"目印 {q['name']} が灯の中心から {off * 1000:.0f} mm、大きさが灯の {size:.2f} 倍")
+                fail += bool(bad)
+                print(f"  {v} {8 * sets} 両{'（軽量版）' if x else '（詳細版）'} {'・'.join(want)}: " + ("どの端の点き方も合っている" if not bad else "違いあり"), *bad, sep="\n    " if bad else "")
+    print(f"  灯の部品と外板の面の間（最小） {min(inner):.1f} mm" + ("  ← 外へ出ている" if min(inner) < 0 else ""))
+    return fail + (min(inner) < 0)
+
+
 def section_d(d):
     """hull の断面を引く位置。中間車は、先頭車の断面が一定になった所を使う"""
     return d if S.HEAD else np.full(np.shape(d), hull.END + 1.0)
@@ -390,7 +440,7 @@ def check_interior(g):
     return fail
 
 
-GROUPS = ("glb", "size", "side", "marks", "skin", "inside", "couple", "photo")
+GROUPS = ("glb", "size", "side", "marks", "skin", "inside", "couple", "lights", "photo")
 
 
 def run(what):
@@ -408,6 +458,9 @@ def run(what):
     if what == "couple":
         print("連結と動き")
         return check_couple(path)
+    if what == "lights":
+        print("灯")
+        return check_lights(path)
     title, f = {"size": ("寸法と定員", check_size), "side": ("側ごとの部品", check_side), "skin": ("外板と計測した曲面", check_skin), "inside": ("室内", check_interior)}[what]
     print(title)
     return f(Glb(path("toki")))

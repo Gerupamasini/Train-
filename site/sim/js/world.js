@@ -9,6 +9,7 @@ import { TrackView } from "./track-view.js";
 import { LandView } from "./land-view.js";
 import { TrainView } from "./car-view.js";
 import { Sun, loadSky } from "./sky.js";
+import { TunnelLight } from "./lamps.js";
 import { Scenery } from "./scenery.js";
 
 export const QUALITY = {
@@ -43,7 +44,7 @@ export class World {
     this.speed = 1;
     this.time = 0;
     this.quality = "mid";
-    this.inside = null; // {train, car}: 車内のカメラ
+    this.inside = null; // {train, car, seat}: 車内のカメラ。seat = 客室
   }
 
   /** 素材を読む。catalog は models.json、real は実在の路線の景色（routes.js の land。架空の路線では null） */
@@ -79,6 +80,7 @@ export class World {
       tick(texture(`${A}grass.jpg`, true)), texture(`${A}grass_normal.jpg`, false), tick(texture(`${A}forest.jpg`, true)), tick(texture(`${A}soil.jpg`, true)),
     ]);
     this.sun = new Sun(this.scene, sky.sun);
+    this.tunnel = new TunnelLight(this.scene, this.ground);
     this.scene.fog = new THREE.FogExp2(sky.haze, 0.00012);
     const max = this.renderer.capabilities.getMaxAnisotropy();
     const kits = { narrow, standard, slab, turnout, viaduct, catenary, station, tunnel, misc };
@@ -275,7 +277,11 @@ export class World {
   /** 描画の準備。focus: 影の中心、size: 影の範囲、speed: カメラの速さ (m/s) */
   prepare(focus, size, speed, budget = 6) {
     const cam = this.camera.position;
-    for (const [t, v] of this.views) this._show(t, v);
+    for (const [t, v] of this.views) {
+      v.dark = this.tunnel.dark;
+      this._show(t, v);
+    }
+    this.tunnel.update(cam, this.views.values(), Boolean(this.inside?.seat));
     const a = this.tracks.update(cam, budget);
     const b = this.land.update(cam, budget, speed);
     const c = this.scenery ? this.scenery.update(cam) : 0;
