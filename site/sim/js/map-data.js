@@ -80,7 +80,8 @@ export function through(net, edge) {
   const m = edge.pair ? null : mainNear(net, edge);
   if (m) {
     const c = walkThrough(net, m), t = trace(c), q = shape(edge);
-    if (q.x.every((x, i) => project(t, x, q.z[i]).d < 60)) return c;
+    // 本線の下をくぐる支線などは、近くても高さが違う
+    if (q.x.every((x, i) => ((p) => p.d < 60 && Math.abs(pointAt(t, p.u).y - q.y[i]) < 4)(project(t, x, q.z[i])))) return c;
   }
   return walkThrough(net, edge);
 }

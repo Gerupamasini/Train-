@@ -95,7 +95,7 @@ def operate(B, net):
         u = O.station(l, s, name, 420, side, own=True)
         O.way(name, k, l, n, d, u)
     O.station("G1", -34, "越後湯沢", 420, 1, d=-17, own=True), O.station("G2", -34, "越後湯沢", 420, -1, d=22, own=True)
-    O.station("G1", (-888, -1601), "ガーラ湯沢", 300, 1, own=True), O.station("G2", (-888, -1601), "ガーラ湯沢", 300, -1, own=True)
+    O.station("G1", (-888, -1601), "ガーラ湯沢", 300, 1, own=True, turn=1), O.station("G2", (-888, -1601), "ガーラ湯沢", 300, -1, own=True, turn=1)
     omiya(O), niigata(O)
     # 上越線
     local = [("石打", (-493, -5916), 90), ("塩沢", (3417, -11725), 120), ("六日町", (5864, -14580), 150)]

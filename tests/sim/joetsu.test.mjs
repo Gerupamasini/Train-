@@ -231,6 +231,7 @@ test("列車を駅へ移す: 向きと停止位置が合い、そこから発車
     const l = t.route.locate(t.u), st = n.stationsOn(l.edge).find((q) => q.name === name);
     assert.ok(st && Math.abs(st.s - l.s) < 0.01 && t.v === 0 && t.doors, name);
     assert.ok(n.flows(l.edge, l.dir * t.heading), `${name} の向き`);
+    if (st.turn) assert.equal(l.dir * t.heading, -st.turn, `${name}（終点）では、出発する向き`);
     const o = t.odo;
     for (let k = 0; k < 5 * 300 && Math.abs(t.odo - o) < 300; k++) step(0.2);
     assert.ok(Math.abs(t.odo - o) > 200, `${name} から発車しない`);
@@ -246,6 +247,15 @@ test("地図の通しの経路に、すべての新幹線の列車と、地面�
   for (const d of route.trains.slice(0, 12)) {
     const p = net.edges.get(d.edge).path.at(d.s, {});
     assert.ok(project(line, p.x, p.z).d < 60, d.service);
+  }
+  // 駅の副本線は本線の経路、本線の下をくぐるガーラ湯沢支線は支線の経路になる
+  const ends = (e) => along(trace(through(net, e)), stations(net)).filter((q) => q.u !== null).map((q) => q.name);
+  for (const name of ["大宮", "高崎", "新潟"]) for (const st of net.stations.values()) if (st.name === name) assert.ok(ends(net.edges.get(st.edge)).includes("長岡"), `${name} ${st.id}`);
+  const gala = load(route.trains[12]);
+  for (let u = 0; u < 1500; u += 100) {
+    gala.route.reach(u);
+    const e = gala.route.locate(u).edge;
+    assert.ok(ends(e).includes("ガーラ湯沢"), `支線 ${e.id}`);
   }
   let over = 0, under = 0;
   for (let i = 0; i < g.p.length; i += 30) {
