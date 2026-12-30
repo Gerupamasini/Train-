@@ -560,7 +560,7 @@ python3 blender/e2/render.py n nose
 | --- | --- |
 | `e5.blend`、`e6.blend` | 編集用マスター |
 | `game/e5_u.glb`、`game/e6_z.glb` | ゲーム・Web 用 LOD0（31.1 MB、27.0 MB） |
-| `game/e5_u_lod1.glb`、`game/e6_z_lod1.glb` | 室内を除いた、外装だけの軽量版（13.4 MB、11.4 MB） |
+| `game/e5_u_lod1.glb`、`game/e6_z_lod1.glb` | 室内を除いた、外装だけの軽量版（13.4 MB、11.5 MB） |
 | `textures/` | シンボルマーク・標記、表示器、座席の柄、床、汚れ |
 | `renders/` | プレビュー画像 |
 | `REFERENCES.md` | 資料一覧、写真計測の結果 |

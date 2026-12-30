@@ -53,7 +53,7 @@ def views(variant):
         "doors": at(half - D, (0.0, 8.0, 2.3), (0.0, 1.6, 2.1), 42),
         "logo": at(half - S.LOGO_D, (0.0, 8.5, 2.4), (0.0, 1.6, 2.25), 50),
         "saloon": at(c[ord_], (-.30 * L, 0.0, 2.65), (1.0, -0.06, 2.3), 20),
-        "saloon_green": at(c[green], (-.24 * L, 0.0, 2.65), (3.0, 0.0, 2.25), 20),
+        "saloon_green": at(c[green], (-.24 * L if S.ID == "e5" else -8.8, 0.0, 2.65), (3.0 if S.ID == "e5" else -1.0, 0.0, 2.25), 20),
         "cab": at(half, (-S.CAB["back"] + .25, 0.0, 2.75 + S.CAB["dz"]), (-S.CAB["front"] - .5, 0.1, 2.25 + S.CAB["dz"]), 17),
     }
     if S.ID == "e5":

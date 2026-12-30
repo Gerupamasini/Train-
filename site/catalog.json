@@ -107,7 +107,7 @@
         { "name": "屋根", "orbit": "30deg 48deg 26m", "target": "47.65m 3.4m 0m", "fov": "40deg" },
         { "name": "車両の間", "orbit": "0deg 86deg 8m", "target": "30.75m 2.3m 0m", "fov": "38deg" },
         { "name": "普通車の客室", "orbit": "-90deg 83deg 3m", "target": "18.17m 2.33m 0m", "fov": "72deg", "interior": true },
-        { "name": "グリーン車の客室", "orbit": "-90deg 83deg 3m", "target": "61.69m 2.33m 0m", "fov": "72deg", "interior": true },
+        { "name": "グリーン車の客室", "orbit": "-90deg 83deg 3m", "target": "56.79m 2.33m 0m", "fov": "72deg", "interior": true },
         { "name": "運転台", "orbit": "-90deg 74deg 2m", "target": "67.13m 2.18m 0m", "fov": "78deg", "interior": true }
       ]
     },

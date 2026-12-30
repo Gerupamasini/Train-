@@ -248,7 +248,9 @@ class Builder:
         """前頭カバー（連結器を納める左右 2 枚のふた）の継ぎ目と、中央の合わせ目"""
         q = self.loop_seam("H", .012, .016)
         P = self.sh.pos(q)
+        tip = self.sh.G[0, 0, 2]                                                # 鼻先のごく近くは、線が面の上で急に曲がるので細かく取る
         z = np.linspace(P[0, 2] - .010, P[-1, 2] + .010, 60)
+        z = np.unique(np.r_[z, tip + np.sinh(np.linspace(-1, 1, 81) * 4) / np.sinh(4) * .04])[::-1]
         c = self.sh.front(np.stack([z * 0 + .0014, z], 1))
         c = c[c[:, 0] < np.interp(np.linspace(0, 1, len(c)), [0, 1], [q[0, 0], q[-1, 0]]) - .004]
         self.region(np.vstack([[(0.0, 0.0), (c[0, 0], 0.0)], c, [(c[-1, 0], 1.0), (0.0, 1.0)]]), ("mat", "gap", .0015), False)
