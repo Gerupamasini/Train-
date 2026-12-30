@@ -27,6 +27,7 @@ import bogies                       # noqa: E402
 import coupler                      # noqa: E402
 import details                      # noqa: E402
 import interior                     # noqa: E402
+import lights                       # noqa: E402
 import materials                    # noqa: E402
 import motion                       # noqa: E402
 import roofgear                     # noqa: E402
@@ -134,6 +135,21 @@ class Train:
         self.put(no, "CoverR", self.mesh("CoverR", lambda: left().mirrored(), M), coupler.cover_matrix(0, True))
         self.put(no, "Coupler", self.mesh("Coupler", lambda: coupler.coupler(lite), M), coupler.coupler_matrix(0))
 
+    def lamps(self, no, soups, M, lite=False):
+        """前照灯と尾灯。形は 2 両で共通で、点け方だけが端ごとに違う。soups（外板とガラス）から灯の部分を移す"""
+        s = lights.build(soups, lite)
+        if "Lights" not in self.meshes:
+            lights.register(self.sets)
+            self.mesh("Lights", lambda: s, M)
+        end = lambda u: lights.end_of(no + 8 * u, self.sets)
+        for u in range(self.sets):
+            if f"Lights_{end(u)}" not in self.meshes:
+                self.meshes[f"Lights_{end(u)}"] = lights.mesh_for(self.meshes["Lights"], end(u), self.sets, M)
+        self.put(no, "Lights", lambda u: self.meshes[f"Lights_{end(u)}"])
+        for u in range(self.sets):
+            for name, p, r in lights.sockets():
+                self.empty(f"Car{no + 8 * u}_{name}", self.cars[no + 8 * u], Matrix.Translation(p) @ Matrix.Diagonal((r, r, r, 1)))
+
     def animate(self):
         """動きを付け、静止しているときの姿にする（16 両編成は連結した姿）"""
         part = lambda no: {n: self.coll.objects[f"Car{no}_{n}"] for n in ("CoverL", "CoverR", "Coupler")}
@@ -197,6 +213,7 @@ def build(variant="toki", reuse=False, sets=1):
             half = coupler.mouth(bs[0]) if "NoseBody" not in t.meshes else Soup()
             q["skin"].merge(half).merge(half.mirrored())
             t.nose(no, bs[0], M)
+            t.lamps(no, (q["skin"], q["glass"]), M)
         for key, name in (("skin", "Body"), ("glass", "Glass")):
             rest = q[key]
             if S.HEAD:                                      # 先頭部は 2 両で共通
@@ -276,6 +293,7 @@ def build_light(variant="toki", reuse=False, sets=1):
             half = coupler.mouth(bs[0]) if "NoseBody" not in t.meshes else Soup()
             rest.merge(half).merge(half.mirrored())
             t.nose(no, bs[0], M, True)
+            t.lamps(no, (rest,), M, True)
             front, rest = rest.cut_x(S.X_TIP - S.CUT)
             t.put(no, "NoseBody", t.mesh("NoseBody", lambda: front, M))
         t.put(no, "Body", t.mesh(f"Body_{form}", lambda: rest, M))

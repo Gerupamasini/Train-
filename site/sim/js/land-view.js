@@ -10,10 +10,12 @@ const VERT_HEAD = `
 attribute vec4 mixw;
 varying vec4 vMix;
 varying vec3 vWorld;
+varying vec2 vTile;
 `;
 const FRAG_HEAD = `
 varying vec4 vMix;
 varying vec3 vWorld;
+varying vec2 vTile; // 模様の座標。原点から遠くても細かさが落ちないよう、8192 m ごとに 0 へ戻す
 uniform sampler2D tForest, tSoil;
 uniform vec4 uPortal[8];
 uniform vec3 uPortalY[8]; // 高さ、坑内の半幅、手前が高架のとき床版の分だけ下まで抜く深さ
@@ -61,7 +63,7 @@ const FRAG_COLOR = `
     // 手前は本来の切土より上だけ、壁の厚みの中は全部、奥は坑内だけを抜く
     if (a < 0.0 ? up > (b < 1.55 ? -0.3 : 0.25) - uPortalY[i].z + max(0.0, b - 2.95) * 0.85 : (a < 1.2 || b < uPortalY[i].y)) discard;
   }
-  vec2 w = mod(vWorld.xz, 8192.0); // 原点から遠くても模様が崩れないように
+  vec2 w = vTile;
   float dist = length(vViewPosition);
   vec3 g1 = texture2D(map, w / 3.1).rgb, g2 = texture2D(map, w.yx / 23.0 + 0.37).rgb;
   float patchy = vn(w / 9.0) * 0.6 + vn(w / 41.0) * 0.4;
@@ -191,7 +193,8 @@ class Terrain {
       s.vertexShader = VERT_HEAD + s.vertexShader.replace("#include <uv_vertex>", `
         vec3 wp = (modelMatrix * vec4(position, 1.0)).xyz;
         vWorld = wp; vMix = mixw;
-        vMapUv = wp.xz / 3.1; vNormalMapUv = wp.xz / 3.1;`);
+        vTile = position.xz + mod(modelMatrix[3].xz, 8192.0);
+        vMapUv = vTile / 3.1; vNormalMapUv = vMapUv;`);
       s.fragmentShader = FRAG_HEAD + s.fragmentShader.replace("#include <map_fragment>", FRAG_COLOR);
     };
     this.photos = real ? new Photos(real, m, this.portals) : null;
@@ -337,8 +340,10 @@ class Terrain {
     const ci = Math.floor(cam.x / ROOT), cj = Math.floor(cam.z / ROOT);
     for (let j = cj - 2; j <= cj + 2; j++) for (let i = ci - 2; i <= ci + 2; i++) visit(this._node(ROOT, i, j));
     todo.sort((a, b) => a.d - b.d);
-    const t0 = performance.now();
+    const t0 = performance.now(), T = realTerrain();
     for (const t of todo) {
+      // 標高をまだ読んでいない場所は、読み終えてから作る
+      if (T && !T.ready(t.n.x + t.n.size / 2, t.n.z + t.n.size / 2, t.n.size <= 512)) continue;
       this._build(t.n);
       if (performance.now() - t0 > budget) break;
     }
@@ -401,6 +406,8 @@ class Trees {
     this.kits = kits;
     this.root = new THREE.Group();
     scene.add(this.root);
+    this.close = new THREE.Group(); // 近くの木と草。原点から遠くても揺れないよう、カメラの近くを原点にして並べる
+    scene.add(this.close);
     this.cells = new Map();
     this.near = 95;
     this.far = 1300;
@@ -430,7 +437,7 @@ class Trees {
         im.count = 0;
         im.castShadow = im.receiveShadow = true;
         im.frustumCulled = false;
-        this.root.add(im);
+        this.close.add(im);
         return im;
       });
     }
@@ -439,7 +446,7 @@ class Trees {
       im.count = 0;
       im.receiveShadow = true;
       im.frustumCulled = false;
-      this.root.add(im);
+      this.close.add(im);
       return im;
     });
     this.grassOn = true;
@@ -508,8 +515,9 @@ class Trees {
     this.uNear.value = this.near;
     const R = this.far, i0 = Math.floor((cam.x - R) / TREE_CELL), i1 = Math.floor((cam.x + R) / TREE_CELL);
     const j0 = Math.floor((cam.z - R) / TREE_CELL), j1 = Math.floor((cam.z + R) / TREE_CELL);
-    const todo = [];
+    const todo = [], T = realTerrain();
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      if (T && !this.cells.has(`${i}:${j}`) && !T.ready((i + 0.5) * TREE_CELL, (j + 0.5) * TREE_CELL)) continue;
       const d = Math.hypot((i + 0.5) * TREE_CELL - cam.x, (j + 0.5) * TREE_CELL - cam.z);
       if (d < R + 60 && !this.cells.has(`${i}:${j}`)) todo.push({ i, j, d });
     }
@@ -527,6 +535,11 @@ class Trees {
         this.cells.delete(k);
       }
     }
+    const O = this.close.position, ox = Math.round(cam.x / 512) * 512, oz = Math.round(cam.z / 512) * 512;
+    if (O.x !== ox || O.z !== oz) {
+      O.set(ox, 0, oz);
+      this.last.x = this.lastG.x = 1e9;
+    }
     if (built || Math.hypot(cam.x - this.last.x, cam.z - this.last.z) > 6) {
       this.last.copy(cam);
       const n = this.kits.map(() => 0), col = new THREE.Color();
@@ -536,7 +549,7 @@ class Trees {
         if (dx * dx + dz * dz > lim) continue;
         for (const q of c.list) {
           if ((q[0] - cam.x) ** 2 + (q[2] - cam.z) ** 2 > lim || n[q[5]] >= this.maxNear) continue;
-          const m = this._mat(q), i = n[q[5]]++;
+          const m = this._mat(q, ox, oz), i = n[q[5]]++;
           for (const im of this.kits[q[5]].live) {
             im.setMatrixAt(i, m);
             im.setColorAt(i, col.setScalar(q[6]));
@@ -564,7 +577,7 @@ class Trees {
         if (h > 0.4 + 0.55 * noise(x / 6, z / 6)) continue;
         const y = this.ground.height(x, z, 0, o);
         if (o.near < 0.5 || (o.near >= 1000 && land(x, z).field > 0.4)) continue;
-        const m = this._mat([x, y - 0.02, z, 0.55 + 0.7 * hash(i, j, 14), h * 40]);
+        const m = this._mat([x, y - 0.02, z, 0.55 + 0.7 * hash(i, j, 14), h * 40], ox, oz);
         for (const im of G) im.setMatrixAt(n, m);
         n++;
       }

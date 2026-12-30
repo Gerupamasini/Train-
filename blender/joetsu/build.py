@@ -1,4 +1,4 @@
-"""上越新幹線 越後湯沢〜浦佐の駅・高架橋・街並みを、種類（key）ごとに組み立てる。"""
+"""上越新幹線の駅と、越後湯沢〜浦佐の高架橋・街並みを、種類（key）ごとに組み立てる。"""
 import os
 import sys
 
@@ -12,12 +12,16 @@ for p in (HERE, os.path.dirname(HERE)):
 from lib import bl          # noqa: E402
 import materials as M       # noqa: E402
 import viaduct              # noqa: E402
+from stations_spec import STATIONS  # noqa: E402
 
 
 def module(key):
     import importlib
     if key in ("yuzawa", "yuzawa_east", "gala", "urasa"):
         return importlib.import_module(key).build
+    if key in STATIONS:
+        import stations
+        return lambda lod: stations.build(key, lod)
     if key.startswith("town"):
         import town
         return lambda lod: town.build(key, lod)
@@ -26,7 +30,7 @@ def module(key):
 
 def keys():
     import town
-    return ["yuzawa", "yuzawa_east", "gala", "urasa", *viaduct.keys(), *town.keys()]
+    return ["yuzawa", "yuzawa_east", "gala", "urasa", *STATIONS, *viaduct.keys(), *town.keys()]
 
 
 def build(key, lod=0):

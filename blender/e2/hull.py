@@ -15,6 +15,7 @@
 
 各係数は d の滑らかな関数で、節点の値は写真から最小二乗で決めた（photo.py → shape.json）。
 """
+import functools
 import json
 import os
 
@@ -187,8 +188,23 @@ def section(h, d, n=97, rays=361):
     return out
 
 
+def _shape(path=None):
+    with open(path or os.path.join(os.path.dirname(os.path.abspath(__file__)), "shape.json")) as f:
+        return json.load(f)
+
+
 def load(path=None):
-    path = path or os.path.join(os.path.dirname(os.path.abspath(__file__)), "shape.json")
-    with open(path) as f:
-        j = json.load(f)
+    j = _shape(path)
     return Hull(j["coef"], j["corr"])
+
+
+@functools.lru_cache
+def _band(first, low):
+    s = _shape()
+    return CubicSpline(np.sqrt(s["band_d"]), s[("band_bottom" if low else "band_top") + ("_e223" if first else "")], bc_type=("natural", (1, 0.0))), s["band_d"][-1]
+
+
+def band(d, first, low=False):
+    """帯の上端（low なら下端）の高さ。first = E223 形。先端の 2 m では E223 形と E224 形で少し違う"""
+    f, end = _band(bool(first), bool(low))
+    return f(np.sqrt(np.clip(d, 0, end)))

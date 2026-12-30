@@ -25,6 +25,7 @@ import json
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 from dataclasses import dataclass, field
@@ -143,6 +144,80 @@ def copy_glb(f: GlbFile, dest: Path) -> None:
         raise RuntimeError(f"{dest}: size mismatch")
 
 
+def read_glb(path: Path) -> tuple[dict, bytes]:
+    """GLB の JSON と、バイナリの部分"""
+    b = path.read_bytes()
+    n = struct.unpack_from("<I", b, 12)[0]
+    return json.loads(b[20 : 20 + n]), b[28 + n :]
+
+
+def floats(j: dict, data: bytes, i: int) -> list[tuple[float, ...]]:
+    a = j["accessors"][i]
+    v = j["bufferViews"][a["bufferView"]]
+    k = {"SCALAR": 1, "VEC3": 3, "VEC4": 4}[a["type"]]
+    at = v.get("byteOffset", 0) + a.get("byteOffset", 0)
+    return list(struct.iter_unpack(f"<{k}f", data[at : at + 4 * k * a["count"]]))
+
+
+def turned(q: tuple[float, ...], p: tuple[float, ...]) -> tuple[float, ...]:
+    """点 p を四元数 q (x, y, z, w) で回す"""
+    x, y, z, w = q
+    cx, cy, cz = y * p[2] - z * p[1] + w * p[0], z * p[0] - x * p[2] + w * p[1], x * p[1] - y * p[0] + w * p[2]
+    return (p[0] + 2 * (y * cz - z * cy), p[1] + 2 * (z * cx - x * cz), p[2] + 2 * (x * cy - y * cx))
+
+
+def lamps(path: Path) -> dict | None:
+    """灯のにじみを描くための一覧。灯の目印のノード（<名前>_Lamp_<役割>_<L|R>）が無いモデルでは None。
+
+    返り値: {"spots": [{at, dir, r, color, on, move}], "moves": [{clip, keys}]}
+      at = 位置、dir = 光の向き、r = 灯の半径、color = 点いているときの色、on = 点く切り替えの名前
+      move = 灯の載った車両が動くときの、moves の番号。keys = [[時刻, dx, dy, dz], ...] は位置のずれ
+    """
+    j, data = read_glb(path)
+    names = [v["name"] for v in j.get("extensions", {}).get("KHR_materials_variants", {}).get("variants", [])]
+    nodes = j["nodes"]
+    up = {c: i for i, n in enumerate(nodes) for c in n.get("children", ())}
+    out, moves = [], []
+    for i, n in enumerate(nodes):
+        m = re.search(r"_Lamp_(\w+)_[LR]$", n.get("name", ""))
+        if not m or not names:
+            continue
+        # 同じ車両の灯のメッシュで、<役割>_on の材質になる切り替えを探す
+        on, color = set(), None
+        for c in nodes[up[i]]["children"]:
+            for p in j["meshes"][nodes[c]["mesh"]]["primitives"] if "mesh" in nodes[c] else ():
+                for q in p.get("extensions", {}).get("KHR_materials_variants", {}).get("mappings", ()):
+                    mat = j["materials"][q["material"]]
+                    if mat["name"].endswith(f"_{m[1]}_on"):
+                        on.update(q["variants"])
+                        color = [round(255 * min(1, c) ** (1 / 2.2)) for c in mat["emissiveFactor"]]
+        at, ahead, move, k = (0.0, 0.0, 0.0), (1.0, 0.0, 0.0), None, i
+        while k is not None:                      # 目印から根元まで、置き方を重ねる
+            n = nodes[k]
+            r, t = n.get("rotation", (0, 0, 0, 1)), n.get("translation", (0, 0, 0))
+            for a in j.get("animations", ()):
+                for c in a["channels"]:
+                    if c["target"]["node"] == k and c["target"]["path"] == "translation":
+                        s = a["samplers"][c["sampler"]]
+                        keys = list(zip(floats(j, data, s["input"]), floats(j, data, s["output"])))
+                        keys = keys[:-1:6] + keys[-1:]
+                        keys = [[round(u[0], 3), *(round(p - q, 3) for p, q in zip(v, t))] for u, v in keys]
+                        if any(abs(x) > 1e-3 for key in keys for x in key[1:]):
+                            move = {"clip": a["name"], "keys": keys}
+            at = tuple(p + q for p, q in zip(turned(r, at), t))
+            ahead = turned(r, ahead)
+            k = up.get(k)
+        if not on:                                # どの切り替えでも点かない灯
+            continue
+        spot = {"at": [round(v, 3) for v in at], "dir": [round(v, 3) for v in ahead], "r": round(nodes[i].get("scale", (1,))[0], 3), "color": color, "on": [names[v] for v in sorted(on)]}
+        if move:
+            if move not in moves:
+                moves.append(move)
+            spot["move"] = moves.index(move)
+        out.append(spot)
+    return {"spots": out, "moves": moves} if out else None
+
+
 def build(out: Path, default_branch: str, use_branches: bool) -> dict:
     catalog = json.loads((SITE / "catalog.json").read_text(encoding="utf-8"))
     entries = {m["id"]: m for m in catalog["models"]}
@@ -191,6 +266,8 @@ def build(out: Path, default_branch: str, use_branches: bool) -> dict:
                     url = f"models/{model}/{name}.glb"
                     copy_glb(files[name], out / url)
                     v[lod] = {"url": url, "bytes": files[name].size}
+            if "lights" in meta and "full" in v:
+                v["lamps"] = lamps(out / v["full"]["url"])
             if "full" not in v:  # LOD1 だけのときは軽量版を詳細版として出す
                 v["full"] = v.pop("lite")
             variants.append(v)

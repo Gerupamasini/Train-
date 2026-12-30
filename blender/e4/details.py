@@ -1,4 +1,4 @@
-"""外装の部品: 灯具、ワイパー、排障器、手すり、水切り、屋根の機器、連結面、マーク、床下。
+"""外装の部品: ワイパー、排障器、手すり、水切り、屋根の機器、連結面、マーク、床下。
 
 位置はすべて車体の曲面 (surf.Shell) と spec.py の寸法から決まる。左半分を作って鏡像にするものと、
 左右で違うもの（ワイパー、連結面、文字）を分けて返す。基本形状 (disc / box / tube / lathe) は
@@ -91,36 +91,6 @@ def lathe(soup, c, axis, prof, mat, seg=28):
 
 
 # ---- 先頭部 ---------------------------------------------------------------------
-def lamps(sh, soup):
-    """透明なカバーの奥の灯: 大小の丸い前照灯と、上側の赤い尾灯 LED"""
-    fwd = unit(np.array([1.0, 0.05, 0.02]))
-    for ((d, y, z), r), refl in zip(S.LAMPS, ("reflector", "reflector_w")):
-        c = np.array([X(d), y, z])
-        lathe(soup, c, fwd, [(r * .90, -.070), (r * 1.02, .000), (r * 1.10, .010), (r * 1.10, .018), (r * 1.0, .022)], "lamp_bezel", 32)
-        # 反射鏡: 放物面。写真で輪に見える段を 1 つ入れる
-        bowl = [(q, -.066 + .078 * q * q) for q in (.90, .80, .70, .58, .44, .30, .0)]
-        lathe(soup, c, fwd, [(r * 1.0, .022), (r * .93, .010)] + [(r * q, h - (.007 if q < .6 else 0)) for q, h in bowl], refl, 40)
-        a = np.linspace(0, math.pi / 2, 7)
-        lathe(soup, c, fwd, [(r * .36 * math.cos(q), -.058 + .030 * math.sin(q)) for q in a], "lens", 24)
-    # 後部標識灯: 後ろの縁に沿った黒い台と、2 段の LED
-    P = np.array(body.SHAPE["lamp"])
-    rear = P[P[:, 0] > np.interp(P[:, 1], *zip(*sorted((p[1], p[0]) for p in ((2.75, .95), (2.95, 1.45)))))]
-    rear = rear[np.argsort(rear[:, 1])]
-    y = np.linspace(*S.TAIL_Y, 7)
-    d = np.interp(y, rear[:, 1], rear[:, 0])
-    rows = []
-    for k in range(2):
-        q = sh.top(np.stack([d - .036 - .024 * k, y], 1))
-        rows.append(sh.pos(q, -.026))
-        for p, n in zip(rows[-1], sh.nor(q)):
-            disc(soup, p, unit(fwd + .6 * n), .0085, "tail", 10, .004, .004)
-    a, b = rows
-    e = unit(a[-1] - a[0])
-    u = unit((b - a).mean(0) - e * ((b - a).mean(0) @ e))
-    n = np.cross(e, u) * np.sign(np.cross(e, u)[2])
-    box(soup, .25 * (a[0] + a[-1] + b[0] + b[-1]) - n * .012, [e, u, n], (.5 * np.linalg.norm(a[-1] - a[0]) + .018, .028, .007), "desk_dark", .003)
-
-
 def wiper(sh, soup):
     """1 本だけのワイパー（車体の左寄りに軸がある）"""
     on = lambda d, y, h: (lambda q: sh.pos(q)[0] + sh.nor(q)[0] * h)(sh.top([(d, y)]))
@@ -804,7 +774,6 @@ def build(bl_, br_, variant):
     wells(sh, sym, bl_)
     roof(sh, sym)
     if S.HEAD:
-        lamps(sh, sym)
         plow(sh, sym)
         wiper(sh, out)
     out.merge(sym).merge(sym.mirrored())

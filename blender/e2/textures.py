@@ -1,10 +1,10 @@
 """E2 系の小さな画像をコードで描く（numpy + Pillow）。
 
-  mark        エンブレム、車号、号車札、禁煙、編成番号の透過画像
+  mark        エンブレム、車号、号車札、禁煙、四つ葉、編成番号の透過画像
   led*        行先と座席種別の表示器（3 色 LED のドット表示）
-  seat_*      モケット 3 色（緑・紫・青）
-  floor       通路の床
-  grime       塗装に掛ける汚れと影
+  seat_*      モケット（普通車の緑・紫・青と、グリーン車の灰色）
+  floor       普通車の通路の床。carpet はグリーン車
+  grime       塗装に掛ける汚れと影。縦に ROWS 段、車体の種類ごとに 1 段
 
 2 種類のエンブレム（そよ風、りんご）は、写真を真横から見た形に直して輪郭を読み取った点で、ベクトルとして描く。
 """
@@ -22,9 +22,11 @@ LATIN = "/usr/share/fonts/truetype/liberation/LiberationSans-%s.ttf"
 KANJI = "/usr/share/fonts/opentype/ipafont-gothic/ipag.ttf"
 ATLAS = (2640, 1400)
 RECT = {   # 名前: (x, y, 幅, 高さ)
-    "emblem": (0, 0, 2044, 1388), "car_no": (2060, 0, 264, 250), "nosmoke": (2060, 270, 220, 220), "round": (2300, 270, 160, 160),
-    "number": (2060, 510, 560, 90), "unit": (2060, 620, 240, 110), "unit_front": (2060, 750, 420, 150),
+    "emblem": (0, 0, 2044, 1388), **{f"no{i + 1}": (2056 + 116 * (i % 5), 110 * (i // 5), 110, 104) for i in range(10)},
+    "nosmoke": (2056, 226, 150, 150), "round": (2216, 226, 120, 120), "unit_front": (2346, 226, 290, 104), "unit": (2346, 340, 200, 92),
+    "clover": (2056, 440, 260, 280), **{f"mark{i + 1}": (2056 + 292 * (i % 2), 740 + 62 * (i // 2), 284, 46) for i in range(10)},
 }
+MARK_W = .055                                               # 車号の 1 文字の幅 [m] [写真]
 SS = 2                                                      # 縮小前の倍率
 PAPER = S.WHITE
 JR_GREEN = (0, 128, 72)
@@ -191,33 +193,62 @@ def mark_atlas(var):
         x, y, w, h = RECT[name]
         A.paste(im if im.size == (w, h) else im.resize((w, h), Image.BOX), (x, y))
     put("emblem", breeze() if v["emblem"] == "breeze" else apple())
-    plate = (92, 116, 146)
-    im, d, w, h = _small("car_no", (*plate, 0))
-    d.rectangle((4, 4, w - 4, h - 4), fill=(*plate, 255))
-    _fit(d, (0, 6, w, h + 6), "1", LATIN % "Bold", (248, 250, 250, 255), .74)
-    put("car_no", im)
+    plate, pale = (92, 116, 146), (196, 202, 212)
+    for no, car in S.CARS[var].items():
+        im, d, w, h = _small(f"no{no}", (*plate, 0))
+        d.rectangle((2, 2, w - 3, h - 3), fill=(*plate, 255))
+        _fit(d, (8, 4, w - 8, h + 4), str(no), LATIN % "Bold", (248, 250, 250, 255), .74)
+        put(f"no{no}", im)
+        # 車号: 枠いっぱいに伸ばして描く（板の大きさは文字数で決まる）
+        name = ("JR " if car["kind"][:4] in ("e223", "e224") else "") + car["form"]
+        im, d, w, h = _small(f"mark{no}", (*pale, 0))
+        f = ImageFont.truetype(LATIN % "Bold", 160)
+        t = Image.new("L", (160 * len(name), 300), 0)
+        ImageDraw.Draw(t).text((40, 40), name, font=f, fill=255)
+        t = t.crop(t.getbbox()).resize((w - 8, h - 8), Image.LANCZOS)
+        im.paste(Image.new("RGBA", t.size, (*pale, 255)), (4, 4))
+        a = Image.new("L", im.size, 0)
+        a.paste(t, (4, 4))
+        im.putalpha(a)
+        put(f"mark{no}", im)
     red = (190, 62, 56, 255)
     im, d, w, h = _small("nosmoke", (*red[:3], 0))
-    d.ellipse((6, 6, w - 6, h - 6), fill=red)
-    d.ellipse((42, 42, w - 42, h - 42), fill=(236, 236, 232, 255))
-    d.rectangle((96, 214, 268, 250), fill=(64, 60, 60, 255))
-    d.rectangle((280, 214, 318, 250), fill=red)
-    d.line([(300, 196), (300, 170), (270, 160), (270, 128)], fill=(64, 60, 60, 255), width=12)
-    d.line((92, 92, w - 92, h - 92), fill=red, width=34)
+    k = w / 440
+    q = lambda *a: tuple(x * k for x in a)
+    d.ellipse(q(6, 6, 434, 434), fill=red)
+    d.ellipse(q(42, 42, 398, 398), fill=(236, 236, 232, 255))
+    d.rectangle(q(96, 214, 268, 250), fill=(64, 60, 60, 255))
+    d.rectangle(q(280, 214, 318, 250), fill=red)
+    d.line([q(300, 196), q(300, 170), q(270, 160), q(270, 128)], fill=(64, 60, 60, 255), width=int(12 * k))
+    d.line(q(92, 92, 348, 348), fill=red, width=int(34 * k))
     put("nosmoke", im)
-    pale = (196, 202, 212)
     im, d, w, h = _small("round", (*pale, 0))
-    d.ellipse((10, 10, w - 10, h - 10), outline=(*pale, 255), width=26)
-    d.line((w / 2, 60, w / 2, h - 60), fill=(*pale, 255), width=22)
+    d.ellipse((8, 8, w - 8, h - 8), outline=(*pale, 255), width=20)
+    d.line((w / 2, 46, w / 2, h - 46), fill=(*pale, 255), width=17)
     put("round", im)
-    im, d, w, h = _small("number", (*pale, 0))
-    _fit(d, (0, 0, w, h), "JR " + v["number"], LATIN % "Bold", (*pale, 255), .95)
-    put("number", im)
+    put("clover", clover())
     for n, col, k in (("unit", (224, 232, 232), .9), ("unit_front", (178, 226, 210), .85)):
         im, d, w, h = _small(n, (*col, 0))
         _fit(d, (0, 0, w, h), v["unit"][0] + " " + v["unit"][1:], LATIN % "BoldItalic", (*col, 255), k)
         put(n, im)
     return A
+
+
+def clover():
+    """グリーン車の四つ葉: 緑の 4 枚の葉と、下の細い文字 [写真 057]"""
+    col = (98, 204, 92)
+    im, d, w, h = _small("clover", (*col, 0))
+    c, r = w / 2, w / 2 - 6
+    for sx in (-1, 1):                                          # 葉は斜めの白い線で分かれた、上下左右の 4 枚
+        for ax in (0, 1):
+            t = np.linspace(-np.pi / 4 + .015, np.pi / 4 - .015, 40)
+            rad = r * (1.0 - .05 * np.exp(-(t / .14) ** 2)) / np.cos(np.clip(t, -.5, .5)) ** .8 * (1 - .17 * np.clip((np.abs(t) - .52) / .24, 0, 1) ** 2)
+            p = np.stack([np.cos(t) * rad, np.sin(t) * rad], 1) * sx
+            p = np.vstack([[(4 * sx, 0)], p])
+            p = p if ax == 0 else p[:, ::-1]
+            d.polygon([(c + x, c + y) for x, y in p], fill=(*col, 255))
+    _fit(d, (6, w + 2, w - 6, h - 2), "GREEN CAR", LATIN % "Bold", (*col, 255), .9)
+    return im
 
 
 def led(kind, var):
@@ -234,7 +265,7 @@ def led(kind, var):
         d.text((98, 13), no, font=kj(16), fill=amber, anchor="mm")
         d.text((64, 33), dest, font=kj(18), fill=amber, anchor="mm")
     else:
-        d.text((28, 12), "自由席", font=kj(17), fill=amber, anchor="mm")
+        d.text((28, 12), "指定席" if kind == "led_res" else "自由席", font=kj(17), fill=green if kind == "led_res" else amber, anchor="mm")
     k = 8
     a = np.asarray(im, float).repeat(k, 0).repeat(k, 1)
     q = np.arange(k) - (k - 1) / 2
@@ -268,12 +299,12 @@ def moquette(kind):
     return Image.fromarray(np.uint8(np.clip(a * (.86 + .28 * rng.random((n, n)))[..., None], 0, 255)))
 
 
-def floor_tile():
-    """通路の床: 緑がかった灰色の細かい斑 [写真]"""
+def speckle(col, seed, cell=3, k=.40):
+    """細かい斑。普通車の床は緑がかった灰色 [写真]、グリーン車の床は灰色のじゅうたん、座席は明るい灰色の織物 [推]"""
     n = 384
-    rng = np.random.default_rng(7)
-    g = np.asarray(Image.fromarray(np.uint8(rng.random((n // 3, n // 3)) * 255)).resize((n, n), Image.BICUBIC), float) / 255
-    return Image.fromarray(np.uint8(np.clip(np.array([112, 112, 92.0]) * (.80 + .40 * g)[..., None], 0, 255)))
+    rng = np.random.default_rng(seed)
+    g = np.asarray(Image.fromarray(np.uint8(rng.random((n // cell, n // cell)) * 255)).resize((n, n), Image.BICUBIC), float) / 255
+    return Image.fromarray(np.uint8(np.clip(np.array(col, float) * (1 - k / 2 + k * g)[..., None], 0, 255)))
 
 
 def _noise(h, w, cells, rng):
@@ -281,52 +312,67 @@ def _noise(h, w, cells, rng):
     return np.asarray(Image.fromarray(np.uint8(g * 255)).resize((w, h), Image.BICUBIC), float) / 255
 
 
-def grime(sh):
+def grime(shells):
     """塗装に掛ける画像。屋根の茶色い汚れ（パンタグラフと架線の摩耗粉）、床下カバーの砂ぼこり、縁の影。
-    鼻先は d の方向に模様が伸びてしまうので汚さない。
-    横 = d / TEX_D、縦 = 屋根の中心からの弧長 / TEX_S (surf.Shell.tex と同じ)"""
-    W, H = 4096, 1024
-    rng = np.random.default_rng(700)
+    鼻先は d の方向に模様が伸びてしまうので汚さない。shells = {号車: Shell}。車体の種類ごとに 1 段。
+    横 = d / TEX_D、縦 = (段 + (屋根の中心からの弧長 + TEX_PAD) / TEX_S) / ROWS (surf.Shell.tex と同じ)"""
+    W, H = 2048, 448
+    out = np.full((H * surf.ROWS, W, 3), 255, np.uint8)
+    done = set()
+    for no, sh in shells.items():
+        if sh.row in done:
+            continue
+        done.add(sh.row)
+        S.use(no)
+        out[H * sh.row:H * (sh.row + 1)] = _grime_row(sh, W, H, np.random.default_rng(700 + sh.row))
+    return Image.fromarray(out)
+
+
+def _grime_row(sh, W, H, rng):
     d = (np.arange(W) + .5) / W * surf.TEX_D
-    s = (np.arange(H) + .5) / H * surf.TEX_S
+    s = (np.arange(H) + .5) / H * surf.TEX_S - surf.TEX_PAD
     i = np.clip(np.searchsorted(sh.d, d), 0, len(sh.d) - 1)
     z = np.stack([np.interp(s, sh.s[k], sh.G[k, :, 2]) for k in i], 1)
     y = np.stack([np.interp(s, sh.s[k], sh.G[k, :, 1]) for k in i], 1)
     D = np.broadcast_to(d, (H, W))
     up = np.broadcast_to(s[:, None], (H, W)) < 2.6
-    n1, n2, st = _noise(H, W, (10, 60), rng), _noise(H, W, (16, 110), rng), _noise(H, W, (260, 24), rng)
-    # 屋根（前面窓の後ろから始まり、肩で消える）
-    r = np.clip((D - 4.6) / 2.6, 0, 1) * np.clip((1.36 - y) / .34, 0, 1) * up
+    n1, n2, st = _noise(H, W, (10, 60), rng), _noise(H, W, (16, 110), rng), _noise(H, W, (150, 24), rng)
+    nose = np.clip((D - 4.6) / 2.6, 0, 1) if S.HEAD else 1.0
+    # 屋根（先頭車では前面窓の後ろから始まり、肩で消える）
+    r = nose * np.clip((1.36 - y) / .34, 0, 1) * up
     roof = r * (.075 + .08 * n1 + .06 * st)
     # 床下カバーと裾
-    low = np.clip((.80 - z) / .45, 0, 1) * np.clip((D - 1.2) / 5, 0, 1) * ~up
+    low = np.clip((.80 - z) / .45, 0, 1) * (np.clip((D - 1.2) / 5, 0, 1) if S.HEAD else 1.0) * ~up
     dust = low * (.10 + .14 * n1 + .07 * n2)
     for c in S.BOGIE_D:
         dust += .15 * np.clip(1.15 - np.hypot((D - c) / 2.4, (z - .30) / .45), 0, 1) * (.4 + .8 * n2) * ~up
-    dust += .035 * np.clip((1.5 - z) / .6, 0, 1) * np.clip(D - 1, 0, 1) * n1 * ~up
+    dust += .035 * np.clip((1.5 - z) / .6, 0, 1) * (np.clip(D - 1, 0, 1) if S.HEAD else 1.0) * n1 * ~up
     a = np.zeros((H, W))
 
     def edge(x0, x1, z0, z1, w, k):
         ax, az = np.maximum(x0 - D, D - x1), np.maximum(z0 - z, z - z1)
         o = np.hypot(np.maximum(ax, 0), np.maximum(az, 0)) + np.minimum(np.maximum(ax, az), 0)
         return k * np.exp(-(o / w) ** 2) * (y > 1.0)
-    for q in (S.CREW_DOOR, S.DOOR_F, S.DOOR_R):
+    for q in ([S.CREW_DOOR] if S.HEAD else []) + [q["box"] for q in S.STYLE["doors"]]:
         a = np.maximum(a, edge(*q[:4], .022, .10))
-    for c in S.WINDOWS:
-        a = np.maximum(a, edge(c - S.WIN_W / 2, c + S.WIN_W / 2, *S.WIN_Z, .020, .08))
+    for q in S.WINDOWS:
+        a = np.maximum(a, edge(*q[:4], .020, .08))
     tone = np.array([[.62, 1.0, 1.38], [.70, 1.0, 1.30]])               # 屋根の薄いベージュ [写真]、砂ぼこり（赤は残り、青が減る）
     g = 1 - roof[..., None] * tone[0] - dust[..., None] * tone[1] - a[..., None]
-    return Image.fromarray(np.uint8(np.clip(g, .30, 1.0) * 255))
+    return np.uint8(np.clip(g, .30, 1.0) * 255)
 
 
-def build(var, sh, outdir):
-    """画像を outdir に書き、{名前: bpy の画像} を返す"""
+def build(var, shells, outdir, reuse=False):
+    """画像を outdir に書き、{名前: bpy の画像} を返す。reuse なら、すでにあるファイルを描き直さない"""
     os.makedirs(outdir, exist_ok=True)
-    ims = {"mark": mark_atlas(var), "led": led("led", var), "led_small": led("led_small", var), "floor": floor_tile(), "grime": grime(sh), **{k: moquette(k) for k in MOQUETTE}}
+    make = {"mark": lambda: mark_atlas(var), "led": lambda: led("led", var), "led_small": lambda: led("led_small", var), "led_res": lambda: led("led_res", var),
+            "floor": lambda: speckle((112, 112, 92), 7), "carpet": lambda: speckle((98, 96, 96), 8, 2, .30), "seat_gc": lambda: speckle((150, 146, 142), 9, 2, .34),
+            "grime": lambda: grime(shells), **{k: lambda k=k: moquette(k) for k in MOQUETTE}}
     out = {}
-    for k, im in ims.items():
-        path = os.path.join(outdir, f"e2_{var}_{k}.png" if k in ("mark", "led") else f"e2_{k}.{'jpg' if k == 'grime' else 'png'}")
-        im.save(path, quality=90)
+    for k, f in make.items():
+        path = os.path.join(outdir, f"e2_{var}_{k}.{'jpg' if k == 'grime' else 'png'}" if k in ("mark", "led", "grime") else f"e2_{k}.png")
+        if not (reuse and os.path.exists(path)):
+            f().save(path, quality=88)
         b = bpy.data.images.load(path, check_existing=True)
         b.name = os.path.basename(path)
         out[k] = b
