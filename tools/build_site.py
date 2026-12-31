@@ -7,6 +7,9 @@
   作業ツリーにないモデルは、ほかのブランチ（`refs/remotes/*`）のうち
   最後のコミットが新しいものから探します。ブランチを既定ブランチにマージすれば、
   以後は既定ブランチの版が使われます。
+- GitHub Pages のサイトは 1 GB までなので、ほかのブランチのモデルは軽量版（LOD1）だけを
+  載せます（軽量版がなければ詳細版）。載せなかった詳細版の大きさは `models.json` の
+  `fullBytes` に書き、ビューアがそのことを知らせます。
 - 表示名・塗装名・視点は `site/catalog.json` で決めます。
   カタログにないモデルも、ファイル名から名前をつけて表示します。
   `"parts": true` のモデルは、カタログに書いた種類だけをビューアに並べます（残りは
@@ -37,6 +40,8 @@ GLB_RE = re.compile(r"^models/([^/]+)/game/([^/]+)\.glb$")
 LOD1_SUFFIX = "_lod1"
 # site/ のうち出力しないファイル
 SITE_EXCLUDE = {"catalog.json"}
+# GitHub Pages のサイトの大きさの上限
+SITE_LIMIT = 1_000_000_000
 
 
 def git(*args: str) -> str:
@@ -262,13 +267,16 @@ def build(out: Path, default_branch: str, use_branches: bool) -> dict:
             if meta.get("parts") and key not in names:
                 v["part"] = True
             for lod, name in (("full", stem), ("lite", stem + LOD1_SUFFIX)):
+                if lod == "full" and not src.default and stem + LOD1_SUFFIX in files:
+                    v["fullBytes"] = files[name].size  # 軽量版だけを載せる
+                    continue
                 if name in files:
                     url = f"models/{model}/{name}.glb"
                     copy_glb(files[name], out / url)
                     v[lod] = {"url": url, "bytes": files[name].size}
             if "lights" in meta and "full" in v:
                 v["lamps"] = lamps(out / v["full"]["url"])
-            if "full" not in v:  # LOD1 だけのときは軽量版を詳細版として出す
+            if "full" not in v and "fullBytes" not in v:  # LOD1 だけのときは軽量版を詳細版として出す
                 v["full"] = v.pop("lite")
             variants.append(v)
 
@@ -319,7 +327,11 @@ def main() -> int:
         total += size
         where = "既定ブランチ" if m["source"]["default"] else f"ブランチ {m['source']['branch']}"
         print(f"{m['id']:<10} {len(m['variants'])} 種  {size / 1e6:7.1f} MB  {where}")
-    print(f"合計 {total / 1e6:.1f} MB -> {args.out}")
+    site = sum(p.stat().st_size for p in args.out.rglob("*") if p.is_file())
+    print(f"モデル {total / 1e6:.1f} MB、サイト全体 {site / 1e6:.1f} MB -> {args.out}")
+    if site > SITE_LIMIT:
+        head = "::warning title=サイトの大きさ::" if os.environ.get("GITHUB_ACTIONS") else "警告: "
+        print(f"{head}サイト全体が {site / 1e6:.0f} MB で、GitHub Pages の上限（{SITE_LIMIT / 1e6:.0f} MB）を超えています")
     if not data["models"]:
         print("モデルが見つかりません", file=sys.stderr)
         return 1
