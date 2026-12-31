@@ -293,11 +293,15 @@ function renderVariantState() {
   for (const b of document.querySelectorAll(".variant")) {
     b.setAttribute("aria-pressed", String(b.dataset.key === v.key));
   }
-  const lite = state.lite && Boolean(v.lite);
+  const lite = showsLite();
   $("q-full").setAttribute("aria-pressed", String(!lite));
   $("q-lite").setAttribute("aria-pressed", String(lite));
+  $("q-full").disabled = !v.full;
   $("q-lite").disabled = !v.lite;
-  $("q-full-size").textContent = mb(v.full.bytes);
+  $("q-full-size").textContent = v.full ? mb(v.full.bytes) : "マージ後";
+  $("q-note").textContent = v.full
+    ? "軽量版は外装のみで、車内や内部の部品を省いています。"
+    : `まだマージしていないモデルなので、軽量版（外装のみ）だけを載せています。詳細版（${mb(v.fullBytes)}）は、既定ブランチにマージすると見られます。`;
   $("q-lite-size").textContent = v.lite ? mb(v.lite.bytes) : "なし";
 
   // 車内の視点は詳細版でだけ使える
@@ -340,8 +344,13 @@ function renderFacts() {
   if (repo) link.href = `${repo}/tree/${encodeURIComponent(src.branch).replace(/%2F/g, "/")}/models/${m.id}`;
 }
 
+/** 軽量版を出しているか。まだマージしていないブランチのモデルには、詳細版（full）がないことがある */
+function showsLite() {
+  return Boolean(state.variant.lite) && (state.lite || !state.variant.full);
+}
+
 function currentFile() {
-  return state.lite && state.variant.lite ? state.variant.lite : state.variant.full;
+  return showsLite() ? state.variant.lite : state.variant.full;
 }
 
 // ---- 切り替え ----
@@ -385,7 +394,7 @@ function selectVariant(key) {
 }
 
 function setLite(lite) {
-  if (lite === state.lite || (lite && !state.variant.lite)) return;
+  if (lite === showsLite() || !state.variant[lite ? "lite" : "full"]) return;
   state.lite = lite;
   rememberCamera();
   load();
